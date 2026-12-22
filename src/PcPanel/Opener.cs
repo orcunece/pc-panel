@@ -14,6 +14,7 @@ internal static class Opener
         catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException) { Store.Log($"could not open {Path.GetFileName(file)}: {e.Message}"); }
     }
 
+    public static void NewVersion() => Start(Updates.PageUrl);
     public static void Tasks() => Start("taskmgr.exe");
     public static void Services() => Start("services.msc");
     public static void Network() => Start("control.exe", "/name Microsoft.NetworkAndSharingCenter");

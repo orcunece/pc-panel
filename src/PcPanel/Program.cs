@@ -28,11 +28,24 @@ internal static class Program
             Store.Log("ERROR " + e.Exception);
             e.Handled = ++errors < 20;
         };
+        bool first = Store.IsNew;
         Settings settings = Store.Load();
         Texts.Language = settings.Language;
         Store.Log($"start {typeof(Program).Assembly.GetName().Version}, Windows {Environment.OSVersion.Version}");
+        if (first)
+        {
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            var welcome = new FirstStart(settings);
+            welcome.ShowDialog();
+            if (!welcome.Finished) return 0;
+            Store.Save(settings);
+        }
         Store.ApplyStart(settings.StartWithWindows);
-        app.Run(new PanelWindow(settings));
+        _ = Task.Run(Store.RemoveOldCopy);
+        var panel = new PanelWindow(settings);
+        app.MainWindow = panel;
+        app.ShutdownMode = ShutdownMode.OnMainWindowClose;
+        app.Run(panel);
         single.ReleaseMutex();
         return 0;
     }

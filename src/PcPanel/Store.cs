@@ -11,6 +11,21 @@ internal static class Store
     private static readonly string SettingsFile = Path.Combine(Folder, "settings.json"), LogFile = Path.Combine(Folder, "panel.log"), EnergyFile = Path.Combine(Folder, "energy.json");
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "PcPanel";
 
+    /// <summary>No settings yet: the first start on this account.</summary>
+    public static bool IsNew => !File.Exists(SettingsFile);
+
+    /// <summary>
+    /// Until 0.5.2 the program was in a folder of the person. The installed panel in Program Files replaces it and removes the
+    /// old files here, because the setup program may run as another administrator.
+    /// </summary>
+    public static void RemoveOldCopy()
+    {
+        string old = Path.Combine(Folder, "app"), programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar;
+        if (!AppContext.BaseDirectory.StartsWith(programs, StringComparison.OrdinalIgnoreCase) || !File.Exists(Path.Combine(old, "PcPanel.exe"))) return;
+        try { Directory.Delete(old, true); Log("removed the older copy of the program in " + old); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("older copy not removed: " + e.Message); }
+    }
+
     public static Settings Load()
     {
         try

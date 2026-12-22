@@ -56,7 +56,7 @@ public sealed class Collector : IDisposable
     private IReadOnlyList<SensorValue> Measured => service.Latest?.Sensors ?? [];
 
     /// <summary>The sensor service of this PC, for the settings.</summary>
-    public (bool Installed, bool Live, string? Driver) Service => sample is not null ? (true, true, "2.2.0") : (service.Installed, service.Latest is not null, service.Latest?.Driver);
+    public (bool Installed, bool Live, string? Driver) Service => sample is not null ? SampleService : (service.Installed, service.Latest is not null, service.Latest?.Driver);
 
     /// <summary>Names of the cards; without a graphics driver that answers, the numbers of AIDA64.</summary>
     public IReadOnlyList<string> GraphicsCards => sample is null ? [.. machine.Cards.Select(c => c.Name)] : ["Example Graphics"];
@@ -72,6 +72,8 @@ public sealed class Collector : IDisposable
     private (IReadOnlyList<Drives.Volume> Volumes, string[] Disks, string[] Adapters)? sample;
 
     /// <summary>Fixed drives and adapters for pictures of the settings window.</summary>
+    public bool IsSample => sample is not null;
+    public (bool Installed, bool Live, string? Driver) SampleService { get; set; } = (true, true, "2.2.0");
     public void UseSample(IReadOnlyList<Drives.Volume> volumes, string[] disks, string[] adapterNames) => sample = (volumes, disks, adapterNames);
 
     public Snapshot Read(Settings settings)

@@ -1,0 +1,265 @@
+﻿; Builds one setup program with the panel, the sensor service and .NET inside. See "For developers" in README.md.
+; The files must be published to out\app first. Needs Inno Setup 7 (https://jrsoftware.org).
+
+#define Files "..\out\app"
+#define Major
+#define Minor
+#define Build
+#define Rest
+#expr GetVersionComponents(Files + "\PcPanel.exe", Major, Minor, Build, Rest)
+#define Version Str(Major) + "." + Str(Minor) + "." + Str(Build)
+
+[Setup]
+AppId=PC Panel
+AppName=PC Panel
+AppVersion={#Version}
+AppVerName=PC Panel {#Version}
+AppPublisher=PC Panel
+AppPublisherURL=https://github.com/orcunece/pc-panel
+VersionInfoVersion={#Version}
+; Always Program Files: the sensor service has the rights of the system, so no normal user may change its files.
+DefaultDirName={autopf}\PC Panel
+DisableDirPage=yes
+UsePreviousAppDir=no
+PrivilegesRequired=admin
+SetupArchitecture=x64
+ArchitecturesAllowed=x64os
+ArchitecturesInstallIn64BitMode=x64os
+MinVersion=10.0.17763
+DisableProgramGroupPage=yes
+DisableReadyPage=yes
+; The box of the sensor part follows what is there now, not the choice of the last time.
+UsePreviousTasks=no
+RestartApplications=no
+OutputDir=..\out
+OutputBaseFilename=PcPanel-Setup-{#Version}
+SetupIconFile=..\src\PcPanel\panel.ico
+WizardSmallImageFile=panel.png
+WizardImageFile=side.png
+WizardStyle=modern dynamic
+UninstallDisplayIcon={app}\PcPanel.exe
+UninstallDisplayName=PC Panel
+#ifdef Fast
+; For trying things out: larger, but built in seconds.
+Compression=zip/1
+#else
+Compression=lzma2/max
+#endif
+SolidCompression=yes
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
+
+[Messages]
+en.WizardSelectTasks=Install PC Panel
+tr.WizardSelectTasks=PC Panel kurulumu
+en.SelectTasksDesc=Clock, weather, load and temperatures at the edge of your screen
+tr.SelectTasksDesc=Saat, hava durumu, yük ve sıcaklıklar ekranınızın kenarında
+en.SelectTasksLabel2=Windows gives some values only to a driver. The part below reads them: a small Windows service and the signed driver PawnIO, which is downloaded from its official page when it is missing.%n%nYou can remove or add this part later in the settings of the panel.
+tr.SelectTasksLabel2=Windows bazı değerleri yalnız bir sürücüye verir. Aşağıdaki parça bunları okur: küçük bir Windows servisi ve yoksa resmî sayfasından indirilen imzalı PawnIO sürücüsü.%n%nBu parçayı daha sonra panelin ayarlarından kaldırabilir veya ekleyebilirsiniz.
+en.FinishedHeadingLabel=PC Panel is installed
+tr.FinishedHeadingLabel=PC Panel kuruldu
+en.FinishedLabel=To change it, right-click the panel or its icon next to the clock.
+tr.FinishedLabel=Değiştirmek için panele veya saatin yanındaki simgesine sağ tıklayın.
+en.ClickFinish=
+tr.ClickFinish=
+
+[CustomMessages]
+en.Sensors=Processor temperature, fan and temperature of all disks
+tr.Sensors=İşlemci sıcaklığı, fan ve bütün disklerin sıcaklığı
+en.Start=Start PC Panel
+tr.Start=PC Panel'i başlat
+en.StartLater=Open PC Panel from the Start menu. To change it, right-click the panel or its icon next to the clock.
+tr.StartLater=PC Panel'i Başlat menüsünden açın. Değiştirmek için panele veya saatin yanındaki simgesine sağ tıklayın.
+en.WrongFolder=PC Panel can only be installed in "%1". Start the setup program without /DIR.
+tr.WrongFolder=PC Panel yalnız "%1" klasörüne kurulabilir. Kurulumu /DIR olmadan başlatın.
+en.StopOld=Closing the running panel ...
+tr.StopOld=Çalışan panel kapatılıyor ...
+en.AddSensors=Setting up the sensor service. PawnIO is downloaded when it is missing ...
+tr.AddSensors=Sensör servisi kuruluyor. PawnIO yoksa indiriliyor ...
+en.RemoveSensors=Removing the sensor service ...
+tr.RemoveSensors=Sensör servisi kaldırılıyor ...
+en.NoDownload=The panel is installed, but the driver PawnIO could not be downloaded. The temperature of the processor and the fan are missing until then.%n%nCheck the connection and press "Install" in the settings of the panel: General, Sensors.
+tr.NoDownload=Panel kuruldu ama PawnIO sürücüsü indirilemedi. O zamana kadar işlemci sıcaklığı ve fan görünmez.%n%nBağlantıyı kontrol edip panelin ayarlarında Genel, Sensörler bölümünde "Kur" düğmesine basın.
+en.NoDriver=The panel is installed, but the driver PawnIO is not (code %1). The temperature of the processor and the fan are missing.%n%nYou can try again in the settings of the panel: General, Sensors. Details: %2
+tr.NoDriver=Panel kuruldu ama PawnIO sürücüsü kurulamadı (kod %1). İşlemci sıcaklığı ve fan görünmez.%n%nPanelin ayarlarında Genel, Sensörler bölümünden yeniden deneyebilirsiniz. Ayrıntılar: %2
+en.NoService=The panel is installed, but the sensor service does not run (code %1). The temperature of the processor and the fan are missing.%n%nYou can try again in the settings of the panel: General, Sensors. Details: %2
+tr.NoService=Panel kuruldu ama sensör servisi çalışmıyor (kod %1). İşlemci sıcaklığı ve fan görünmez.%n%nPanelin ayarlarında Genel, Sensörler bölümünden yeniden deneyebilirsiniz. Ayrıntılar: %2
+en.NotRemoved=The sensor service could not be removed (code %1). Details: %2
+tr.NotRemoved=Sensör servisi kaldırılamadı (kod %1). Ayrıntılar: %2
+
+[Tasks]
+Name: "sensors"; Description: "{cm:Sensors}"; Check: SensorsWanted
+Name: "sensors"; Description: "{cm:Sensors}"; Flags: unchecked; Check: not SensorsWanted
+
+[Files]
+Source: "{#Files}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\THIRD-PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\PC Panel"; Filename: "{app}\PcPanel.exe"
+
+[Run]
+; As the person at the PC, not as the administrator who allowed the setup.
+Filename: "{app}\PcPanel.exe"; Description: "{cm:Start}"; Flags: postinstall nowait runasoriginaluser; Check: HasPerson
+
+[UninstallDelete]
+Type: files; Name: "{app}\install.log"
+Type: filesandordirs; Name: "{app}\pawnio"
+; The folder may be older than this setup program.
+Type: dirifempty; Name: "{app}"
+
+[Code]
+const
+  ServiceKey = 'SYSTEM\CurrentControlSet\Services\PcPanelSensors';
+  UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PC Panel_is1';
+  RunKey = '\Software\Microsoft\Windows\CurrentVersion\Run';
+  // Exit codes of PcPanel.Sensors.exe, see SensorSetup.cs.
+  NoDownload = 20;
+  WrongFile = 21;
+  DriverFailed = 22;
+  RestartFirst = 3010;
+
+var
+  Restart: Boolean;
+
+function HasService: Boolean;
+begin
+  Result := RegKeyExists(HKLM64, ServiceKey);
+end;
+
+// The first time: yes. An update keeps what is there, also when it was changed in the settings of the panel.
+function SensorsWanted: Boolean;
+begin
+  Result := HasService or not RegKeyExists(HKLM64, UninstallKey);
+end;
+
+// Setup started itself again with administrator rights, so it knows the person at the PC. When it was started with these
+// rights already, the panel would get them too, or start in the account of another administrator.
+function HasPerson: Boolean;
+begin
+  Result := Pos('/SPAWNWND=', Uppercase(GetCmdTail)) > 0;
+end;
+
+// Asks the panels to close, so that they save, and ends those that do not.
+procedure ClosePanels;
+var
+  I, Code: Integer;
+begin
+  for I := 1 to 12 do
+  begin
+    // 128: no such program runs.
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM PcPanel.exe', '', SW_HIDE, ewWaitUntilTerminated, Code) or (Code = 128) then Exit;
+    Sleep(500);
+  end;
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM PcPanel.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Sleep(500);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Code: Integer;
+begin
+  // Before any file is written: /DIR could name a folder that a normal user can change.
+  if CompareText(RemoveBackslashUnlessRoot(ExpandConstant('{app}')), ExpandConstant('{commonpf64}\PC Panel')) <> 0 then
+  begin
+    Result := FmtMessage(CustomMessage('WrongFolder'), [ExpandConstant('{commonpf64}\PC Panel')]);
+    Exit;
+  end;
+  WizardForm.PreparingLabel.Caption := CustomMessage('StopOld');
+  ClosePanels;
+  if HasService then
+    Exec(ExpandConstant('{sys}\net.exe'), 'stop PcPanelSensors', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := '';
+end;
+
+function Sensors(const What: String): Integer;
+begin
+  if not Exec(ExpandConstant('{app}\PcPanel.Sensors.exe'), What, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Result) then Result := 1;
+  Log('Sensor service, ' + What + ': ' + IntToStr(Result));
+end;
+
+// This is the only page before the installation.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpSelectTasks then WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+  if (CurPageID = wpFinished) and not HasPerson then WizardForm.FinishedLabel.Caption := CustomMessage('StartLater');
+end;
+
+procedure Tell(const Name: String; Code: Integer);
+begin
+  SuppressibleMsgBox(FmtMessage(CustomMessage(Name), [IntToStr(Code), ExpandConstant('{app}\install.log')]), mbError, MB_OK, IDOK);
+end;
+
+// Entries that start the panel with Windows, of the people who are signed in. An entry for the copy that install.ps1 made
+// is changed to the new program, also when the panel is not started now; that copy is removed by the panel itself.
+procedure ChangeStarts(const Part, NewCommand: String);
+var
+  People: TArrayOfString;
+  I: Integer;
+  Command: String;
+begin
+  if not RegGetSubkeyNames(HKU, '', People) then Exit;
+  for I := 0 to GetArrayLength(People) - 1 do
+    if RegQueryStringValue(HKU, People[I] + RunKey, 'PcPanel', Command) and (Pos(Lowercase(Part), Lowercase(Command)) > 0) then
+      if NewCommand = '' then RegDeleteValue(HKU, People[I] + RunKey, 'PcPanel')
+      else RegWriteStringValue(HKU, People[I] + RunKey, 'PcPanel', NewCommand);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  ChangeStarts('\PcPanel\app\PcPanel.exe', '"' + ExpandConstant('{app}\PcPanel.exe') + '"');
+  Code := 0;
+  if WizardIsTaskSelected('sensors') then
+  begin
+    WizardForm.StatusLabel.Caption := CustomMessage('AddSensors');
+    WizardForm.FilenameLabel.Caption := '';
+    Code := Sensors('--install');
+    case Code of
+      0: ;
+      RestartFirst: Restart := True;
+      NoDownload: Tell('NoDownload', Code);
+      WrongFile, DriverFailed: Tell('NoDriver', Code);
+    else
+      Tell('NoService', Code);
+    end;
+  end
+  else if HasService then
+  begin
+    WizardForm.StatusLabel.Caption := CustomMessage('RemoveSensors');
+    Code := Sensors('--remove');
+    if Code <> 0 then Tell('NotRemoved', Code);
+  end;
+  // Until 0.5.2 the service had a folder of its own.
+  if (Code = 0) or (Code = NoDownload) or (Code = WrongFile) or (Code = DriverFailed) or (Code = RestartFirst) then
+    DelTree(ExpandConstant('{app}\Sensors'), True, True, True);
+end;
+
+function NeedRestart: Boolean;
+begin
+  Result := Restart;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Code: Integer;
+begin
+  if CurUninstallStep <> usUninstall then Exit;
+  ClosePanels;
+  if HasService then
+  begin
+    Code := Sensors('--remove');
+    if Code <> 0 then
+    begin
+      // The service still uses its files: nothing is removed, so that uninstalling can be tried again.
+      Tell('NotRemoved', Code);
+      Abort;
+    end;
+  end;
+  ChangeStarts(ExpandConstant('{app}\'), '');
+end;

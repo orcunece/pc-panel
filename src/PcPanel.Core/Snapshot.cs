@@ -33,6 +33,8 @@ public sealed record DetailLine(string Id, string Group, string? Value);
 public sealed record Snapshot
 {
     public DateTime Now { get; init; }
+    /// <summary>A newer version of the panel, such as 0.7.0.</summary>
+    public string? NewVersion { get; init; }
     public string Machine { get; init; } = Environment.MachineName;
     public TimeSpan Uptime { get; init; }
     /// <summary>State of the program that measures temperatures, when this PC has one; otherwise Live.</summary>

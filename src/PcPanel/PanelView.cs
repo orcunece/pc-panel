@@ -10,7 +10,7 @@ using static PcPanel.Texts;
 namespace PcPanel;
 
 /// <summary>What a click opens. Null when clicks are turned off.</summary>
-internal sealed record PanelActions(Action Tasks, Action Gpu, Action Aida, Action Service, Action Network, Action<string> Drive, Action<City> Forecast, Action Changed);
+internal sealed record PanelActions(Action Tasks, Action Gpu, Action Aida, Action Service, Action Network, Action<string> Drive, Action<City> Forecast, Action NewVersion, Action Changed);
 
 /// <summary>
 /// Builds the panel from the settings and fills it with values. The parts are built again only when
@@ -114,8 +114,9 @@ internal sealed class PanelView
     /// <summary>Everything that changes which parts exist.</summary>
     private string Key()
     {
-        WeatherService.State w = weather(settings.Cities[city]);
-        return string.Join('|', revision, issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject)) : "",
+        // Hidden weather is not asked for either.
+        WeatherService.State w = settings.Shows("weather") ? weather(settings.Cities[city]) : new(null, false);
+        return string.Join('|', revision, data.NewVersion, issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject)) : "",
             string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null))),
             string.Join(',', data.Absent.Order()), data.GpuSecondName, data.VideoTotal is null, data.TopCpu.Count, data.TopMemory.Count, data.GpuLoad is null, city, w.Report?.Fetched.UtcTicks, w.Failed, Today(settings.Cities[city]), settings.DetailsOpen);
     }
@@ -305,6 +306,12 @@ internal sealed class PanelView
 
     private FrameworkElement Status()
     {
+        // A newer version is worth a word only while nothing is wrong.
+        if (state.Issues.Count == 0 && data.NewVersion is string version)
+        {
+            string news = string.Format(T("PC Panel {0} is available"), version);
+            return Click(Txt(() => news, look.Text), T("Open the download page"), actions.NewVersion);
+        }
         if (state.Issues.Count == 0) return Txt(() => T("Everything is within your limits"), look.Dim);
         Issue? Top() => state.Issues.FirstOrDefault();
         var warn = Warning(() => Top()?.Level ?? Level.Ok, 1.15);

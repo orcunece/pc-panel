@@ -64,6 +64,8 @@ public sealed class Settings
         new() { Name = "London", Short = "LON", Latitude = 51.5085, Longitude = -0.1257, TimeZone = "Europe/London" },
     ];
     public bool StartWithWindows { get; set; } = true;
+    /// <summary>Ask once a day whether a newer version was published.</summary>
+    public bool LookForUpdates { get; set; } = true;
     public bool LockPosition { get; set; } = true;
     public bool Clicks { get; set; } = true;
     public bool WarnVpn { get; set; } = true;

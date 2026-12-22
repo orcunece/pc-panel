@@ -29,6 +29,7 @@ internal static class Demo
         Draw("16-without-aida-turkish", s => s.Language = "tr", s => s with { CpuTemperature = null, CpuFan = null, Absent = new HashSet<string> { "cputemp", "cpufan" }, Drives = [s.Drives[0], s.Drives[1] with { Temperature = null, HasSensor = false }, s.Drives[2] with { Temperature = null, HasSensor = false }, s.Drives[3]] });
         Draw("17-own-card", s => Theme(s, "Daylight"), s => s with { GpuPower = 210, Power = PowerParts.From(62, 45, 210, GpuKind.Separate), CoresPowerHistory = Step(20, 45, 1), GpuPowerHistory = Step(25, 210, 2), RestPowerHistory = Step(12, 17, 3) });
         Draw("18-chip-only", _ => { }, s => s with { Power = PowerParts.From(34, null, null, GpuKind.Integrated), GpuPower = null, Absent = new HashSet<string> { "pwcores", "pwgpu", "pwrest", "gpupw" } });
+        Draw("19-new-version", _ => { }, s => s with { NewVersion = "9.0.0" });
         Draw("7-large-font", s => s.GraphStyle = GraphStyle.Bars, s => s, fontSize: 20);
         foreach ((string page, string[] open) in ((string, string[])[])[("Appearance", []), ("Show and hide", ["cpu", "net"]), ("Weather", []), ("Warnings", []), ("General", [])])
         {
@@ -42,6 +43,12 @@ internal static class Demo
             settings.Close();
             window.Close();
         }
+        Sensors("not-installed", "en", (false, false, null));
+        Sensors("not-installed-turkish", "tr", (false, false, null));
+        Sensors("no-values", "en", (true, false, null));
+        Sensors("no-driver-turkish", "tr", (true, true, null));
+        Welcome("welcome", "en", null);
+        Welcome("welcome-turkish", "tr", new City { Name = "London" });
         Menu();
         Draw("10-download-peaks", _ => { }, s => s with { Adapters = [.. s.Adapters.Select(a => a.Id is "eth" or "vpn" ? a with { Down = 94_000, Up = 1_130_000, DownHistory = Bursts(8.4), UpHistory = Wave(1_100_000, 250_000, 3) } : a)] });
         Draw("11-laptop", _ => { }, s => s with { Adapters = [s.Adapters[0] with { Connected = false }, s.Adapters[1] with { Name = "VPN", Exists = false, Connected = false }, s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Address = "192.168.0.23" }] });
@@ -50,6 +57,34 @@ internal static class Demo
         Draw("14-four-drives", _ => { }, s => s with { Drives = [.. s.Drives, new("H", "PHOTOS", DriveKind.Hdd, 12, 900L << 30, 30, true, Always(100))] });
         Draw("9-large-details", s => s.DetailsOpen = true, s => s, fontSize: 20);
         Draw("8-graphite-low-opacity", s => { Theme(s, "Graphite"); s.Opacity = 75; s.GraphStyle = GraphStyle.Line; s.Icons = false; }, s => s);
+    }
+
+    /// <summary>The settings page with one state of the sensor service, and a newer version in the bar below.</summary>
+    private static void Sensors(string name, string language, (bool, bool, string?) state)
+    {
+        Texts.Language = language;
+        var window = new PanelWindow(Settings.FromJson(null));
+        window.Settings.Language = language;
+        window.Collector.UseSample([], [], ["Ethernet"]);
+        window.Collector.SampleService = state;
+        window.Updates.Newer = "9.0.0";
+        // After reading this PC the page knows that there is no AIDA64.
+        if (language == "tr") window.ReadNow();
+        var settings = new SettingsWindow(window);
+        Save(settings.Picture("General"), 744, 860, Path.Combine(folder, "s-sensors-" + name + ".png"), 1);
+        settings.Close();
+        window.Close();
+        Texts.Language = "en";
+    }
+
+    private static void Welcome(string name, string language, City? city)
+    {
+        var window = new FirstStart(Settings.FromJson(null));
+        FrameworkElement page = window.Picture(language, city);
+        page.Measure(new Size(624, double.PositiveInfinity));
+        Save(page, 624, Math.Ceiling(page.DesiredSize.Height), Path.Combine(folder, name + ".png"));
+        window.Close();
+        Texts.Language = "en";
     }
 
     private static void Menu()
@@ -82,7 +117,7 @@ internal static class Demo
         Assessment state = assessor.Assess(data, settings, TimeSpan.FromSeconds(6));
         PanelView? view = null;
         void Again() => view!.Show(data, state);
-        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, Again), _ => new WeatherService.State(Weather(), false));
+        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, () => { }, Again), _ => new WeatherService.State(Weather(), false));
         view.Apply(settings, fontSize, 372, 1368);
         view.Show(data, state);
         if (openList) { typeof(PanelView).GetField("issuesOpen", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, true); view.Show(data, state); }

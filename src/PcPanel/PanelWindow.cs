@@ -16,6 +16,7 @@ internal sealed class PanelWindow : Window
     private readonly DesktopLayer layer;
     private readonly Collector collector = new(Store.LoadEnergy(), Store.Log);
     private readonly WeatherService weather = new();
+    private readonly UpdateService updates = new(Program.Version);
     private readonly Assessor assessor = new();
     private readonly PanelView view;
     private readonly DispatcherTimer tick = new(DispatcherPriority.Background), save = new() { Interval = TimeSpan.FromMilliseconds(600) };
@@ -30,6 +31,7 @@ internal sealed class PanelWindow : Window
     public Settings Settings { get; private set; }
     public WeatherService Weather => weather;
     public Collector Collector => collector;
+    public UpdateService Updates => updates;
 
     public PanelWindow(Settings settings)
     {
@@ -42,13 +44,14 @@ internal sealed class PanelWindow : Window
         ShowActivated = false;
         Background = Brushes.Transparent;
 
-        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, () => { Redraw(); SaveSoon(); }), weather.Get);
+        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, Opener.NewVersion, () => { Redraw(); SaveSoon(); }), weather.Get);
         Content = view.Root;
 
         layer = new DesktopLayer(this) { MeasureHeight = Fit };
         layer.Happened += Store.Log;
         layer.DisplayChanged += d => { display = $"{d.Screen.Width}x{d.Screen.Height}"; ApplySettings(false); };
         weather.Changed += Redraw;
+        updates.Changed += () => { snapshot = snapshot with { NewVersion = updates.Newer }; MakeMenus(); Redraw(); };
         tick.Tick += (_, _) => Tick();
         save.Tick += (_, _) => { save.Stop(); Store.Save(Settings); };
 
@@ -71,6 +74,7 @@ internal sealed class PanelWindow : Window
             Store.SaveEnergy(collector.Energy);
             collector.Dispose();
             weather.Dispose();
+            updates.Dispose();
             Store.Log("exit");
         };
     }
@@ -86,7 +90,8 @@ internal sealed class PanelWindow : Window
 
     private void Tick()
     {
-        snapshot = collector.Read(Settings);
+        updates.Tick(Settings.LookForUpdates);
+        ReadNow();
         if (collector.Feed != lastFeed) Store.Log($"AIDA64 data: {collector.Feed}");
         lastFeed = collector.Feed;
         if (collector.Feed == FeedState.Live && Settings is { UseAida: true, KnownAida: false })
@@ -109,7 +114,7 @@ internal sealed class PanelWindow : Window
     }
 
     /// <summary>Reads all sources at once, so a new choice shows without waiting.</summary>
-    public void ReadNow() => snapshot = collector.Read(Settings);
+    public void ReadNow() => snapshot = collector.Read(Settings) with { NewVersion = updates.Newer };
 
     private void Redraw()
     {
@@ -168,8 +173,16 @@ internal sealed class PanelWindow : Window
             i.Click += (_, _) => run();
             menu.Items.Add(i);
         }
+        string? newer = updates.Newer is string version ? string.Format(T("Get version {0}"), version) : null;
+        if (newer is not null)
+        {
+            var get = new MenuItem { Header = newer };
+            get.Click += (_, _) => Opener.NewVersion();
+            menu.Items.Insert(0, get);
+        }
         ContextMenu = menu;
         var strip = new System.Windows.Forms.ContextMenuStrip { Renderer = new Styles.TrayMenu(), ForeColor = System.Drawing.Color.WhiteSmoke, ShowImageMargin = false };
+        if (newer is not null) strip.Items.Add(newer, null, (_, _) => Opener.NewVersion());
         strip.Items.Add(T("Show or hide"), null, (_, _) => ToggleVisible());
         strip.Items.Add(T("Settings"), null, (_, _) => OpenSettings());
         strip.Items.Add(T("Exit"), null, (_, _) => Close());
@@ -219,6 +232,13 @@ internal sealed class PanelWindow : Window
 internal static class TrayIcon
 {
     [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool DestroyIcon(nint icon);
+
+    /// <summary>The same picture for the title bar of a window.</summary>
+    public static System.Windows.Media.ImageSource Picture()
+    {
+        using System.Drawing.Icon icon = Make();
+        return System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+    }
 
     public static System.Drawing.Icon Make()
     {

@@ -7,10 +7,9 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>panel.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
-    <Version>0.5.2</Version>
     <Product>PC Panel</Product>
-    <DebugType>none</DebugType>
     <TieredPGO>false</TieredPGO>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>

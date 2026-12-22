@@ -13,17 +13,17 @@ namespace PcPanel;
 /// <summary>The settings window. Every change is applied and saved at once.</summary>
 internal sealed class SettingsWindow : Window
 {
-    private static readonly Brush Back = Look.Make("#1e1e23"), Edge = Look.Make("#34343c"), Field = Look.Make("#2b2b31"), FieldEdge = Look.Make("#80808f"), Ink = Look.Make("#f3f3f5"), Soft = Look.Make("#c9c9d3"), Accent = Look.Make("#a9c7ff"), OnAccent = Look.Make("#14203a");
+    internal static readonly Brush Back = Look.Make("#1e1e23"), Edge = Look.Make("#34343c"), Field = Look.Make("#2b2b31"), FieldEdge = Look.Make("#80808f"), Ink = Look.Make("#f3f3f5"), Soft = Look.Make("#c9c9d3"), Accent = Look.Make("#a9c7ff"), OnAccent = Look.Make("#14203a"), Attention = Look.Make("#f3b562");
     private static readonly string[] Pages = ["Appearance", "Show and hide", "Weather", "Warnings", "General"];
 
     private readonly PanelWindow panel;
     private readonly ScrollViewer content = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(22, 20, 22, 20) };
     private readonly StackPanel tabs = new() { Width = 150, Margin = new Thickness(10, 14, 10, 14) };
     private readonly DockPanel frame = new();
+    private readonly Border footerFrame = new();
     private readonly HashSet<string> open = [];
     private string page = Pages[0];
     private (string Label, string Json)? undo;
-    private CancellationTokenSource? search;
 
     private Settings S => panel.Settings;
 
@@ -34,16 +34,11 @@ internal sealed class SettingsWindow : Window
         Height = Math.Min(960, SystemParameters.WorkArea.Height - 60);
         MinWidth = 720;
         MinHeight = 420;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Background = Back;
-        Foreground = Ink;
-        FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI, Arial");
-        FontSize = 14;
-        UseLayoutRounding = true;
-        SourceInitialized += (_, _) => Styles.DarkTitleBar(this);
-        Closed += (_, _) => search?.Cancel();
+        Dress(this);
         Content = frame;
         Build();
+        panel.Updates.Changed += Footer;
+        Closed += (_, _) => panel.Updates.Changed -= Footer;
     }
 
     /// <summary>One page without the window, for pictures.</summary>
@@ -53,11 +48,27 @@ internal sealed class SettingsWindow : Window
         open.UnionWith(opened);
         Build();
         Content = null;
-        frame.Background = Back;
-        System.Windows.Documents.TextElement.SetForeground(frame, Ink);
-        System.Windows.Documents.TextElement.SetFontFamily(frame, FontFamily);
-        System.Windows.Documents.TextElement.SetFontSize(frame, 14);
-        return frame;
+        return DressPicture(frame);
+    }
+
+    private static readonly FontFamily Letters = new("Segoe UI Variable Text, Segoe UI, Arial");
+
+    /// <summary>The look of the settings, also for the window of the first start.</summary>
+    internal static void Dress(Window w)
+    {
+        w.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        (w.Background, w.Foreground, w.FontFamily, w.FontSize, w.UseLayoutRounding) = (Back, Ink, Letters, 14, true);
+        w.SourceInitialized += (_, _) => Styles.DarkTitleBar(w);
+    }
+
+    /// <summary>The same for the contents of a window that is only drawn.</summary>
+    internal static FrameworkElement DressPicture(FrameworkElement e)
+    {
+        e.SetValue(e is Border ? Border.BackgroundProperty : Panel.BackgroundProperty, Back);
+        System.Windows.Documents.TextElement.SetForeground(e, Ink);
+        System.Windows.Documents.TextElement.SetFontFamily(e, Letters);
+        System.Windows.Documents.TextElement.SetFontSize(e, 14);
+        return e;
     }
 
     private void Build()
@@ -70,22 +81,37 @@ internal sealed class SettingsWindow : Window
         DockPanel.SetDock(side, Dock.Right);
         header.Children.Add(side);
         Dockk(header, Dock.Top, new Thickness(0, 0, 0, 1));
-        var footer = new DockPanel { Margin = new Thickness(20, 10, 20, 10), LastChildFill = false };
-        footer.Children.Add(Push(T("Reset to defaults"), Reset));
-        Button close = Push(T("Close"), Close, true);
-        DockPanel.SetDock(close, Dock.Right);
-        footer.Children.Add(close);
-        TextBlock version = Label(string.Format(T("Version {0}"), Program.Version), 13, false, Soft);
-        version.Margin = new Thickness(0, 0, 16, 0);
-        DockPanel.SetDock(version, Dock.Right);
-        footer.Children.Add(version);
-        Dockk(footer, Dock.Bottom, new Thickness(0, 1, 0, 0));
+        if (footerFrame.Parent is Border last) last.Child = null;
+        Dockk(footerFrame, Dock.Bottom, new Thickness(0, 1, 0, 0));
+        Footer();
         tabs.Children.Clear();
         foreach (string p in Pages) tabs.Children.Add(Tab(p));
         if (tabs.Parent is Border old) old.Child = null;
         Dockk(tabs, Dock.Left, new Thickness(0, 0, 1, 0));
         content.Content = page switch { "Show and hide" => ShowAndHide(), "Weather" => Weather(), "Warnings" => Warnings(), "General" => General(), _ => Appearance() };
         frame.Children.Add(content);
+    }
+
+    /// <summary>Built again on its own when a newer version is found: typed text on the page stays.</summary>
+    private void Footer()
+    {
+        var footer = new DockPanel { Margin = new Thickness(20, 10, 20, 10), LastChildFill = false };
+        footerFrame.Child = footer;
+        footer.Children.Add(Push(T("Reset to defaults"), Reset));
+        Button close = Push(T("Close"), Close, true);
+        DockPanel.SetDock(close, Dock.Right);
+        footer.Children.Add(close);
+        if (panel.Updates.Newer is string newer)
+        {
+            Button get = Push(string.Format(T("Get version {0}"), newer), Opener.NewVersion);
+            get.Margin = new Thickness(0, 0, 16, 0);
+            DockPanel.SetDock(get, Dock.Right);
+            footer.Children.Add(get);
+        }
+        TextBlock version = Label(string.Format(T("Version {0}"), Program.Version), 13, false, Soft);
+        version.Margin = new Thickness(0, 0, 16, 0);
+        DockPanel.SetDock(version, Dock.Right);
+        footer.Children.Add(version);
     }
 
     private void Dockk(UIElement e, Dock side, Thickness line)
@@ -112,7 +138,7 @@ internal sealed class SettingsWindow : Window
 
     // ---------------------------------------------------------------- controls
 
-    private static TextBlock Label(string text, double size = 14, bool bold = false, Brush? color = null) =>
+    internal static TextBlock Label(string text, double size = 14, bool bold = false, Brush? color = null) =>
         new() { Text = text, FontSize = size, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Foreground = color ?? Ink, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
 
     private static readonly ControlTemplate Flat = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(
@@ -122,7 +148,7 @@ internal sealed class SettingsWindow : Window
         "<ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter TargetName='b' Property='Opacity' Value='0.85'/></Trigger><Trigger Property='IsKeyboardFocused' Value='True'><Setter TargetName='b' Property='BorderBrush' Value='#a9c7ff'/></Trigger>" +
         "<Trigger Property='IsEnabled' Value='False'><Setter TargetName='b' Property='Opacity' Value='0.45'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
 
-    private static Button Push(string text, Action run, bool primary = false)
+    internal static Button Push(string text, Action run, bool primary = false)
     {
         var b = new Button { Template = Flat, Content = text, Padding = new Thickness(14, 6, 14, 6), MinHeight = 34, Background = primary ? Accent : Field, Foreground = primary ? OnAccent : Ink, BorderBrush = primary ? Accent : FieldEdge, BorderThickness = new Thickness(1), FontWeight = primary ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Left };
         b.Click += (_, _) => run();
@@ -143,13 +169,13 @@ internal sealed class SettingsWindow : Window
         return b;
     }
 
-    private static T Gap<T>(T e, double top = 0, double left = 0) where T : FrameworkElement
+    internal static T Gap<T>(T e, double top = 0, double left = 0) where T : FrameworkElement
     {
         e.Margin = new Thickness(e.Margin.Left + left, e.Margin.Top + top, e.Margin.Right, e.Margin.Bottom);
         return e;
     }
 
-    private static StackPanel Stack(double gap, params FrameworkElement[] parts)
+    internal static StackPanel Stack(double gap, params FrameworkElement[] parts)
     {
         var s = new StackPanel();
         foreach (FrameworkElement p in parts) s.Children.Add(s.Children.Count == 0 ? p : Gap(p, gap));
@@ -163,7 +189,7 @@ internal sealed class SettingsWindow : Window
         return g;
     }
 
-    private static CheckBox Check(string text, bool value, Action<bool> set, bool enabled = true)
+    internal static CheckBox Check(string text, bool value, Action<bool> set, bool enabled = true)
     {
         var c = new CheckBox { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Foreground = Ink }, IsChecked = value, IsEnabled = enabled, VerticalContentAlignment = VerticalAlignment.Center, MinHeight = 24, Opacity = enabled ? 1 : 0.5 };
         c.Click += (_, _) => set(c.IsChecked == true);
@@ -183,7 +209,7 @@ internal sealed class SettingsWindow : Window
         return Stack(0, top, s);
     }
 
-    private static FrameworkElement Choice<T>(string name, T value, (T Value, string Text)[] options, Action<T> set, double labelWidth = 150)
+    internal static FrameworkElement Choice<T>(string name, T value, (T Value, string Text)[] options, Action<T> set, double labelWidth = 150)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         TextBlock label = Label(name);
@@ -454,39 +480,42 @@ internal sealed class SettingsWindow : Window
         }
         StackPanel page = Stack(18, Choice(T("Forecast"), S.ForecastDays, [(3, T("3 days")), (5, T("5 days"))], v => { S.ForecastDays = v; Changed(); }),
             Stack(8, Label(T("Cities"), 14, true), Label(T("Up to five. The first one opens by default; the short name goes on its tab."), 14, false, Soft), list));
-        if (S.Cities.Count < Settings.MaxCities) page.Children.Add(Gap(CitySearch(), 18));
+        if (S.Cities.Count < Settings.MaxCities) page.Children.Add(Gap(Stack(8, Label(T("Add a city"), 14, true), CitySearch(panel.Weather, S.Language, city =>
+        {
+            if (S.Cities.Count >= Settings.MaxCities || S.Cities.Any(c => c.Latitude == city.Latitude && c.Longitude == city.Longitude)) return;
+            S.Cities.Add(city);
+            Changed(true);
+        })), 18));
         page.Children.Add(Gap(Label(T("Weather data: Open-Meteo.com (CC BY 4.0)"), 13, false, Soft), 18));
         return page;
     }
 
-    private FrameworkElement CitySearch()
+    /// <summary>A search field; the places it finds are buttons.</summary>
+    internal static FrameworkElement CitySearch(WeatherService weather, string language, Action<City> chosen, double tallest = double.PositiveInfinity)
     {
         TextBox box = Input("", 260, T("Add a city"), null);
         var results = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        CancellationTokenSource? search = null;
+        box.Unloaded += (_, _) => search?.Cancel();
         async void Find()
         {
             if (box.Text.Trim().Length < 2) return;
             search?.Cancel();
             var mine = search = new CancellationTokenSource();
-            var found = await panel.Weather.Search(box.Text, S.Language, mine.Token);
+            var found = await weather.Search(box.Text, language, mine.Token);
             if (mine.IsCancellationRequested) return;
             results.Children.Clear();
             if (found is null || found.Count == 0) { results.Children.Add(Label(T(found is null ? "The search did not work. Check the connection." : "No city found"), 14, false, Soft)); return; }
             foreach ((City city, string place) in found)
             {
-                Button b = Push(city.Name + (place.Length > 0 ? ", " + place : ""), () =>
-                {
-                    if (S.Cities.Count >= Settings.MaxCities || S.Cities.Any(c => c.Latitude == city.Latitude && c.Longitude == city.Longitude)) return;
-                    S.Cities.Add(city);
-                    Changed(true);
-                });
+                Button b = Push(city.Name + (place.Length > 0 ? ", " + place : ""), () => chosen(city));
                 b.Margin = new Thickness(0, 0, 0, 4);
                 results.Children.Add(b);
             }
         }
         box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Find(); } };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { box, Gap(Push(T("Search"), Find), left: 8) } };
-        return Stack(8, Label(T("Add a city"), 14, true), row, results);
+        return Stack(0, row, new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = tallest, Content = results });
     }
 
     // ---- warnings
@@ -520,6 +549,7 @@ internal sealed class SettingsWindow : Window
             Check(T("Clicking a value opens its app or folder"), S.Clicks, v => { S.Clicks = v; Changed(); }),
             Check(T("Remember font size and width for each display (monitor, TV)"), S.PerDisplay, v => { S.PerDisplay = v; Changed(); }),
             Check(T("Start with Windows"), S.StartWithWindows, v => { S.StartWithWindows = v; Changed(); }),
+            Check(T("Tell me when there is a new version"), S.LookForUpdates, v => { S.LookForUpdates = v; Changed(); }),
             Check(T("Lock the position"), S.LockPosition, v => { S.LockPosition = v; Changed(); }),
             Label(T("Unlocked: drag the clock up or down to move the panel."), 13, false, Soft));
         page.Children.Add(Gap(Stack(10, Label(T("Sensors"), 14, true), SensorTable()), 18));
@@ -623,18 +653,64 @@ internal sealed class SettingsWindow : Window
         else if (source.AidaCards.Count > 0)
             lines.Add(("gpu", T("Graphics card"), Source(null, source.AidaCards.Select(n => (n.ToString(), "GPU " + n)), S.GpuNumber == 0 ? "" : S.GpuNumber.ToString(), v => S.GpuNumber = v.Length == 0 ? 0 : int.Parse(v))));
         var all = new List<FrameworkElement>();
-        all.Add(new Border
-        {
-            BorderBrush = Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10),
-            Child = Stack(2, Label(T("Processor temperature, fan and disks")), Label(
-                live ? driver is null ? T("The sensor service runs, but PawnIO is missing: only disks have a temperature. The README says how to add it.") : string.Format(T("The sensor service runs, PawnIO {0}"), driver)
-                : installed ? T("The sensor service gives no values. Look at \"PC Panel sensors\" in Windows Services.")
-                : aida ? T("From AIDA64. The sensor service of PC Panel is not installed.")
-                : T("Windows gives these values only to a driver. The README says how to install the sensor service."), 13, false, Soft)),
-        });
+        all.Add(SensorCard(installed, live, driver, aida));
         if (lines.Count > 0) all.Add(ChoiceTable([.. lines]));
         all.Add(Check(T("Use AIDA64 for missing values when it is running"), S.UseAida, v => { S.UseAida = v; panel.ReadNow(); Changed(true); }));
         return Stack(10, [.. all]);
+    }
+
+    private string? working, sensorProblem;
+
+    /// <summary>What the sensor service does, with buttons to add and remove it.</summary>
+    private Border SensorCard(bool installed, bool live, string? driver, bool aida)
+    {
+        string now = working
+            ?? (live ? driver is null ? T("The sensor service runs, but the driver PawnIO is missing: only disks have a temperature.") : string.Format(T("The sensor service runs, PawnIO {0}"), driver)
+            : installed ? T("The sensor service gives no values. \"Repair\" sets it up again.")
+            : aida ? T("From AIDA64. The sensor service of PC Panel is not installed.")
+            : T("Not installed. Windows gives these values only to a driver. Installing asks for administrator rights and downloads PawnIO when it is missing."));
+        StackPanel text = Stack(2, Label(T("Processor temperature, fan and disks")), Label(now, 13, false, Soft));
+        if (sensorProblem is not null) text.Children.Add(Gap(Label(sensorProblem, 13, false, Attention), 4));
+        var line = new DockPanel();
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        void Add(string name, bool install, bool primary)
+        {
+            Button b = Push(name, () => ChangeSensors(install), primary);
+            b.IsEnabled = working is null;
+            b.Margin = new Thickness(buttons.Children.Count == 0 ? 14 : 8, 0, 0, 0);
+            buttons.Children.Add(b);
+        }
+        if (SensorPart.Possible || panel.Collector.IsSample)
+        {
+            if (!installed) Add(T("Install"), true, true);
+            else if (!live) Add(T("Repair"), true, true);
+            else if (driver is null) Add(T("Install PawnIO"), true, true);
+            if (installed) Add(T("Remove"), false, false);
+        }
+        DockPanel.SetDock(buttons, Dock.Right);
+        line.Children.Add(buttons);
+        line.Children.Add(text);
+        return new Border { BorderBrush = Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10), Child = line };
+    }
+
+    private async void ChangeSensors(bool install)
+    {
+        (working, sensorProblem) = (T(install ? "Installing. This can take a minute ..." : "Removing ..."), null);
+        Build();
+        SensorSetup? result = await SensorPart.Run(install);
+        sensorProblem = result switch
+        {
+            null or SensorSetup.Done => null,
+            SensorSetup.Restart => T("Restart Windows to finish the driver."),
+            SensorSetup.NoDownload => T("PawnIO could not be downloaded. Check the connection and try again."),
+            SensorSetup.WrongFile or SensorSetup.DriverFailed => string.Format(T("PawnIO was not installed (code {0}). See install.log in the folder of the program."), (int)result),
+            _ => string.Format(T(install ? "The sensor service was not installed (code {0}). See install.log in the folder of the program." : "The sensor service was not removed (code {0}). See install.log in the folder of the program."), (int)result),
+        };
+        // The panel looks for the service every five seconds.
+        if (result is not null) for (int i = 0; i < 12 && (install ? !panel.Collector.Service.Live : panel.Collector.Service.Installed); i++) await Task.Delay(1000);
+        working = null;
+        panel.ReadNow();
+        if (IsLoaded) Build();
     }
 
     /// <summary>Which adapter the main line and the VPN line show.</summary>

@@ -10,4 +10,7 @@ Remote: `git@github.com:orcunece/pc-panel.git` (private). Read `README.md` befor
 - Ids of AIDA64 are read only through `SensorPicker`. Add new ones there with a test.
 - A missing value is null and shows "No data" or a dash, never 0.
 - Every text on screen goes through `Texts.T` and needs a Turkish entry in `Texts.cs`.
+- What an administrator starts lies in Program Files and nowhere else. `PcPanel.Sensors.exe --install` is the only place that
+  sets up the service and PawnIO; the setup program and the settings call it. Exit codes: `SensorSetup.cs`, also used in
+  `setup/PcPanel.iss`.
 - Check: `dotnet test tests/PcPanel.Core.Tests`; pictures of all states: `PcPanel.exe --pictures FOLDER`.
