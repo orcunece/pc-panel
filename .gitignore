@@ -1,0 +1,5 @@
+bin/
+obj/
+out/
+# private notes of the owner, never published
+local/

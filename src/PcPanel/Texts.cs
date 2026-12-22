@@ -1,0 +1,40 @@
+namespace PcPanel;
+
+/// <summary>Texts of the panel. English is the key; Turkish is looked up.</summary>
+internal static class Texts
+{
+    public static string Language { get; set; } = "en";
+
+    public static string T(string english) => Language == "tr" && Turkish.TryGetValue(english, out string? t) ? t : english;
+
+    private static readonly Dictionary<string, string> Turkish = new()
+    {
+        ["Processor"] = "İşlemci", ["Graphics"] = "Ekran kartı", ["Memory"] = "Bellek", ["Video memory"] = "Ekran belleği", ["Network"] = "Ağ", ["Drives"] = "Diskler", ["Details"] = "Ayrıntılar",
+        ["Weather"] = "Hava durumu", ["Clock and mascot"] = "Saat ve maskot", ["Board"] = "Anakart", ["Download"] = "İndirme", ["Upload"] = "Yükleme", ["Background"] = "Arka plan",
+        ["Speed"] = "Hız", ["Chip"] = "Çip", ["Fan"] = "Fan", ["Humidity"] = "Nem", ["Wind"] = "Rüzgâr", ["Rain today"] = "Bugün yağış", ["Today"] = "Bugün",
+        ["Feels like {0}, sunset {1}"] = "Hissedilen {0}, gün batımı {1}", ["Feels like {0}"] = "Hissedilen {0}", ["Updated {0}"] = "Güncelleme {0}", ["Offline, {0}"] = "Bağlantı yok, {0}", ["Weather is not available"] = "Hava durumu alınamadı", ["Loading the weather"] = "Hava durumu alınıyor",
+        ["up {0}"] = "{0} açık", ["{0}d {1}h {2}m"] = "{0}g {1}s {2}dk", ["{0}h {1}m"] = "{0}s {1}dk", ["No data"] = "Veri yok", ["Disconnected"] = "Bağlı değil", ["includes VPN"] = "VPN dahil", ["Peak"] = "En çok", ["Peak {0}"] = "En çok {0}", ["now"] = "şimdi", ["{0} s ago"] = "{0} sn önce",
+        ["{0} free"] = "{0} boş", ["{0} of {1} GB"] = "{0} / {1} GB",
+        ["Sunny"] = "güneşli", ["Clear"] = "açık", ["Partly cloudy"] = "parçalı bulutlu", ["Cloudy"] = "bulutlu", ["Fog"] = "sisli", ["Rain"] = "yağmurlu", ["Snow"] = "karlı", ["Thunderstorm"] = "fırtınalı",
+        ["Everything is within your limits"] = "Her şey sınırların içinde", ["{0} at {1}"] = "{0} {1}", ["Drive {0}"] = "{0} sürücüsü", ["Drive {0} is {1} full, {2} left"] = "{0} sürücüsü {1} dolu, {2} kaldı", ["{0} is {1} full"] = "{0} {1} dolu",
+        ["{0} is disconnected"] = "{0} bağlı değil", ["No sensor data. Open AIDA64"] = "Sensör verisi yok. AIDA64'ü aç", ["{0} things need attention"] = "{0} konu dikkat istiyor",
+        ["Shortened to fit: programs hidden"] = "Sığması için programlar gizlendi", ["Shortened to fit: programs and forecast hidden"] = "Sığması için programlar ve tahmin gizlendi", ["Shortened to fit: programs, forecast and details hidden"] = "Sığması için programlar, tahmin ve ayrıntılar gizlendi",
+        ["Open Task Manager"] = "Görev Yöneticisi'ni aç", ["Open the graphics software"] = "Ekran kartı yazılımını aç", ["Open AIDA64"] = "AIDA64'ü aç", ["Open Network and Sharing Center"] = "Ağ ve Paylaşım Merkezi'ni aç", ["Open the detailed forecast"] = "Ayrıntılı tahmini aç", ["{0}, open in Explorer"] = "{0}, Explorer'da aç",
+        ["Settings"] = "Ayarlar", ["Update the weather"] = "Hava durumunu güncelle", ["Hide the panel"] = "Paneli gizle", ["Show or hide"] = "Göster veya gizle", ["Exit"] = "Çıkış",
+        ["Board sensor"] = "Kart sensörü", ["Multiplier"] = "Çarpan", ["Core voltage"] = "Çekirdek voltajı", ["Power"] = "Güç", ["Shared memory"] = "Paylaşılan bellek", ["Free memory"] = "Boş bellek", ["Virtual memory"] = "Sanal bellek", ["Type"] = "Tür", ["DRAM:FSB ratio"] = "DRAM:FSB oranı", ["Timings"] = "Zamanlamalar",
+        ["Link speed"] = "Bağlantı hızı", ["External IP"] = "Dış IP", ["Second drive sensor"] = "İkinci disk sensörü", ["Disk 1 activity"] = "1. disk etkinliği", ["Disk 2 activity"] = "2. disk etkinliği", ["Disk 3 activity"] = "3. disk etkinliği", ["Hot spot"] = "En sıcak nokta", ["Motherboard"] = "Anakart",
+        ["PC Panel settings"] = "PC Panel ayarları", ["Changes apply right away"] = "Değişiklikler hemen uygulanır", ["Undo theme change"] = "Temayı geri al", ["Undo reset"] = "Sıfırlamayı geri al", ["Reset to defaults"] = "Varsayılana dön", ["Close"] = "Kapat",
+        ["Appearance"] = "Görünüm", ["Show and hide"] = "Göster ve gizle", ["Warnings"] = "Uyarılar", ["General"] = "Genel", ["Theme"] = "Tema", ["Colors"] = "Renkler", ["Font size"] = "Yazı boyutu", ["Graph height"] = "Grafik yüksekliği", ["Panel width"] = "Panel genişliği", ["Spacing"] = "Boşluk", ["Background opacity"] = "Arka plan opaklığı", ["Corner rounding"] = "Köşe yuvarlaklığı",
+        ["Font"] = "Yazı tipi", ["Graph style"] = "Grafik türü", ["Area"] = "Alan", ["Line"] = "Çizgi", ["Bars"] = "Çubuk", ["Show section icons"] = "Bölüm ikonlarını göster",
+        ["Choose what the panel shows. Drag the dotted handle to change the order, or focus it and press Alt with an arrow key."] = "Panelde ne görüneceğini seç. Sırayı değiştirmek için noktalı tutamacı sürükle ya da seçip Alt ve ok tuşuna bas.",
+        ["{0} of {1} shown"] = "{1} satırdan {0} görünüyor", ["Hidden"] = "Gizli", ["Graph"] = "Grafik", ["Graphs"] = "Grafikler", ["Chip power"] = "Çip gücü", ["Top programs"] = "En çok kullanan programlar", ["SoC temperature"] = "SoC sıcaklığı", ["Address"] = "Adres", ["Free space"] = "Boş alan", ["Temperatures"] = "Sıcaklıklar",
+        ["Clock"] = "Saat", ["Date"] = "Tarih", ["Uptime"] = "Açık kalma süresi", ["Mascot"] = "Maskot", ["Status line"] = "Durum satırı", ["Feels like, sunset"] = "Hissedilen, gün batımı", ["Humidity and wind"] = "Nem ve rüzgâr", ["Forecast"] = "Tahmin", ["Number of programs"] = "Program sayısı", ["{0} (only while connected)"] = "{0} (yalnızca bağlıyken)",
+        ["3 days"] = "3 gün", ["5 days"] = "5 gün", ["Cities"] = "Şehirler", ["Up to five. The first one opens by default; the short name goes on its tab."] = "En fazla beş. İlk şehir açılışta görünür, kısa ad sekmede yazar.", ["Remove"] = "Kaldır", ["Add a city"] = "Şehir ekle", ["Search"] = "Ara", ["No city found"] = "Şehir bulunamadı", ["The search did not work. Check the connection."] = "Arama yapılamadı. Bağlantıyı kontrol et.",
+        ["A value turns amber at the first limit and red at the second. A temperature must stay over the limit for 5 seconds, so short peaks do not flicker."] = "Değer ilk sınırda sarı, ikincide kırmızı olur. Sıcaklık 5 saniye sınırın üstünde kalmalı, kısa sıçramalar uyarı vermez.",
+        ["Temperature"] = "Sıcaklık", ["Space in use"] = "Doluluk", ["{0}, amber"] = "{0}, sarı", ["{0}, red"] = "{0}, kırmızı", ["Memory and video"] = "Bellek ve ekran belleği", ["Warn in the panel when the VPN disconnects"] = "VPN kopunca panelde uyar",
+        ["Screen edge"] = "Ekran kenarı", ["Right"] = "Sağ", ["Left"] = "Sol", ["Layer"] = "Katman", ["Behind windows"] = "Pencerelerin arkasında", ["Always on top"] = "Hep üstte", ["When too tall"] = "Sığmazsa", ["Shorten"] = "Kısalt", ["Scroll"] = "Kaydır", ["Refresh every"] = "Yenileme", ["Language"] = "Dil",
+        ["Clicking a value opens its app or folder"] = "Değere tıklayınca ilgili uygulama veya klasör açılsın", ["Remember font size and width for each display (monitor, TV)"] = "Yazı boyutu ve genişliği her ekran için ayrı hatırla (monitör, TV)", ["Start with Windows"] = "Windows ile başlat", ["Lock the position"] = "Konumu kilitle", ["Unlocked: drag the clock up or down to move the panel."] = "Kilit açıkken: paneli taşımak için saati yukarı veya aşağı sürükle.",
+        ["Drive"] = "Disk", ["Sensors"] = "Sensörler", ["Graphics card"] = "Ekran kartı", ["Second temperature"] = "İkinci sıcaklık", ["AIDA64 sends no data. In AIDA64 open Preferences, Hardware Monitoring, External Applications and turn on \"Enable writing sensor values to Registry\"."] = "AIDA64'ten veri gelmiyor. AIDA64'te Preferences, Hardware Monitoring, External Applications sayfasını aç ve \"Enable writing sensor values to Registry\" kutusunu işaretle.", ["Networks"] = "Ağlar", ["Adapter"] = "Bağdaştırıcı", ["Main network"] = "Ana ağ", ["Automatic: {0}"] = "Otomatik: {0}", ["{0} (not found)"] = "{0} (bulunamadı)", ["Temperature from"] = "Sıcaklık kaynağı", ["Automatic"] = "Otomatik", ["Cloud"] = "Bulut", ["No temperature"] = "Sıcaklık yok",
+        ["Weather data: Open-Meteo.com (CC BY 4.0)"] = "Hava durumu verisi: Open-Meteo.com (CC BY 4.0)",
+    };
+}

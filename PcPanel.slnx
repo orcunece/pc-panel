@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/PcPanel.Core/PcPanel.Core.csproj" />
+  <Project Path="src/PcPanel.Desktop/PcPanel.Desktop.csproj" />
+  <Project Path="src/PcPanel/PcPanel.csproj" />
+  <Project Path="tests/PcPanel.Core.Tests/PcPanel.Core.Tests.csproj" />
+</Solution>

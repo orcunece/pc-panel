@@ -1,0 +1,64 @@
+namespace PcPanel.Core;
+
+/// <summary>One minute of values, one per second. Missing seconds are null and stay visible as gaps.</summary>
+public sealed class History
+{
+    public const int Length = 60;
+    private readonly double?[] values = new double?[Length];
+
+    public IReadOnlyList<double?> Values => values;
+    public double Peak => values.Max() ?? 0;
+    public double? Last => values[^1];
+
+    public void Clear() => Array.Clear(values);
+
+    public void Add(double? value, int seconds = 1)
+    {
+        int n = Math.Clamp(seconds, 1, Length);
+        Array.Copy(values, n, values, 0, Length - n);
+        // A step of several seconds (slow refresh) holds the new value; a long gap stays empty.
+        for (int i = Length - n; i < Length; i++) values[i] = n <= 10 || i == Length - 1 ? value : null;
+    }
+}
+
+public sealed record ProgramUse(string Name, double Value);
+
+public sealed record AdapterInfo(string Id, string Name, bool Exists, bool Connected, string? Address, double? Down, double? Up, long? LinkSpeed, History DownHistory, History UpHistory);
+
+public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, double UsedPercent, long FreeBytes, double? Temperature, bool HasSensor = true);
+
+public sealed record DetailLine(string Id, string Group, string? Value);
+
+/// <summary>All values shown at one moment. Null means: no data.</summary>
+public sealed record Snapshot
+{
+    public DateTime Now { get; init; }
+    public string Machine { get; init; } = Environment.MachineName;
+    public TimeSpan Uptime { get; init; }
+    public FeedState Sensors { get; init; }
+    public double? CpuLoad { get; init; }
+    public double? CpuTemperature { get; init; }
+    public double? CpuClock { get; init; }
+    public double? CpuPower { get; init; }
+    public double? CpuFan { get; init; }
+    public double? GpuLoad { get; init; }
+    public double? GpuTemperature { get; init; }
+    public double? GpuClock { get; init; }
+    public double? GpuSecondTemperature { get; init; }
+    public string GpuSecondName { get; init; } = "SoC";
+    /// <summary>Values this PC does not have. They are left out instead of showing a dash for ever.</summary>
+    public IReadOnlySet<string> Absent { get; init; } = new HashSet<string>();
+    public long MemoryUsed { get; init; }
+    public long MemoryTotal { get; init; }
+    public long? VideoUsed { get; init; }
+    public long? VideoTotal { get; init; }
+    public History CpuHistory { get; init; } = new();
+    public History GpuHistory { get; init; } = new();
+    public IReadOnlyList<ProgramUse> TopCpu { get; init; } = [];
+    public IReadOnlyList<ProgramUse> TopMemory { get; init; } = [];
+    public IReadOnlyList<AdapterInfo> Adapters { get; init; } = [];
+    public IReadOnlyList<DriveInfoLine> Drives { get; init; } = [];
+    public IReadOnlyDictionary<string, string?> Details { get; init; } = new Dictionary<string, string?>();
+
+    public static double? Percent(long? used, long? total) => used is long u && total is long t && t > 0 ? 100.0 * u / t : null;
+}

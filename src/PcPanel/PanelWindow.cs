@@ -1,0 +1,229 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using PcPanel.Core;
+using PcPanel.Desktop;
+using static PcPanel.Texts;
+
+namespace PcPanel;
+
+internal sealed class PanelWindow : Window
+{
+    private const double Gap = 12;
+
+    private readonly DesktopLayer layer;
+    private readonly Collector collector = new();
+    private readonly WeatherService weather = new();
+    private readonly Assessor assessor = new();
+    private readonly PanelView view;
+    private readonly DispatcherTimer tick = new(DispatcherPriority.Background), save = new() { Interval = TimeSpan.FromMilliseconds(600) };
+    private readonly System.Windows.Forms.NotifyIcon tray;
+    private SettingsWindow? settingsWindow;
+    private Snapshot snapshot = new();
+    private string display = "all";
+    private FeedState? lastFeed;
+    private double? dragFrom, dragTop;
+
+    public Settings Settings { get; private set; }
+    public WeatherService Weather => weather;
+    public Collector Collector => collector;
+
+    public PanelWindow(Settings settings)
+    {
+        Settings = settings;
+        Title = "PC Panel";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        AllowsTransparency = true;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        Background = Brushes.Transparent;
+
+        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Network, Opener.Drive, Opener.Forecast, () => { Redraw(); SaveSoon(); }), weather.Get);
+        Content = view.Root;
+
+        layer = new DesktopLayer(this) { MeasureHeight = Fit };
+        layer.Happened += Store.Log;
+        layer.DisplayChanged += d => { display = $"{d.Screen.Width}x{d.Screen.Height}"; ApplySettings(false); };
+        weather.Changed += Redraw;
+        tick.Tick += (_, _) => Tick();
+        save.Tick += (_, _) => { save.Stop(); Store.Save(Settings); };
+
+        tray = new System.Windows.Forms.NotifyIcon { Icon = TrayIcon.Make(), Text = "PC Panel", Visible = true };
+        tray.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) ToggleVisible(); };
+        MakeMenus();
+
+        PreviewMouseLeftButtonDown += StartDrag;
+        PreviewMouseMove += Drag;
+        PreviewMouseLeftButtonUp += EndDrag;
+        SourceInitialized += (_, _) => { ApplySettings(false); Tick(); tick.Start(); };
+        Closed += (_, _) =>
+        {
+            tick.Stop();
+            if (save.IsEnabled) Store.Save(Settings);
+            settingsWindow?.Close();
+            tray.Visible = false;
+            tray.Dispose();
+            layer.Dispose();
+            collector.Dispose();
+            weather.Dispose();
+            Store.Log("exit");
+        };
+    }
+
+    private double Fit(double most)
+    {
+        DisplaySize size = Settings.SizeFor(display);
+        if (Math.Abs(most - fitted) > 0.5) { fitted = most; view.Apply(Settings, size.FontSize, size.Width, most); view.Show(snapshot, assessor.Assess(snapshot, Settings, collector.Elapsed)); }
+        return Math.Min(most, view.WantedHeight);
+    }
+
+    private double fitted = 1360;
+
+    private void Tick()
+    {
+        snapshot = collector.Read(Settings);
+        if (snapshot.Sensors != lastFeed) Store.Log($"AIDA64 data: {snapshot.Sensors}");
+        lastFeed = snapshot.Sensors;
+        if (Settings.VpnAdapter.Length == 0 && snapshot.Adapters.FirstOrDefault(a => a is { Id: "vpn", Exists: true }) is AdapterInfo vpn && vpn.Name != Settings.KnownVpn)
+        {
+            Settings.KnownVpn = vpn.Name;
+            SaveSoon();
+        }
+        if (IsVisible) Redraw();
+    }
+
+    /// <summary>Reads all sources at once, so a new choice shows without waiting.</summary>
+    public void ReadNow() => snapshot = collector.Read(Settings);
+
+    private void Redraw()
+    {
+        if (view.Show(snapshot, assessor.Assess(snapshot, Settings, collector.Elapsed))) layer.Place();
+    }
+
+    /// <summary>Brings changed settings to the screen; the settings window calls this for every change.</summary>
+    public void ApplySettings(bool store = true)
+    {
+        DisplaySize size = Settings.SizeFor(display);
+        view.Apply(Settings, size.FontSize, size.Width, fitted);
+        layer.PanelWidth = view.Width;
+        layer.Margin = Gap;
+        layer.Top = size.Top;
+        layer.Edge = Settings.Edge;
+        if (layer.Layer != Settings.Layer) { layer.Layer = Settings.Layer; layer.ApplyLayer(); }
+        tick.Interval = TimeSpan.FromSeconds(Settings.RefreshSeconds);
+        MakeMenus();
+        Redraw();
+        layer.Place();
+        if (!store) return;
+        Store.ApplyStart(Settings.StartWithWindows);
+        SaveSoon();
+    }
+
+    public string AdapterName(string id) => snapshot.Adapters.FirstOrDefault(a => a.Id == id)?.Name is { Length: > 0 } name ? name : id switch { "eth" => "Ethernet", "vpn" => "VPN", "ts" => "Tailscale", "wsl" => "WSL", _ => "Wi-Fi" };
+
+    public DisplaySize Size() => Settings.SizeFor(display);
+
+    public void Replace(Settings s)
+    {
+        Settings = s;
+        ApplySettings();
+    }
+
+    private void SaveSoon() { save.Stop(); save.Start(); }
+
+    private void OpenSettings()
+    {
+        if (settingsWindow is null)
+        {
+            settingsWindow = new SettingsWindow(this);
+            settingsWindow.Closed += (_, _) => settingsWindow = null;
+            settingsWindow.Show();
+        }
+        settingsWindow.Activate();
+    }
+
+    private void MakeMenus()
+    {
+        (string Text, Action Run)[] items = [(T("Settings"), OpenSettings), (T("Open AIDA64"), Opener.Aida), (T("Update the weather"), () => { weather.RefreshAll(); Redraw(); }), (T("Hide the panel"), ToggleVisible), (T("Exit"), Close)];
+        var menu = new ContextMenu();
+        foreach ((string text, Action run) in items)
+        {
+            var i = new MenuItem { Header = text };
+            i.Click += (_, _) => run();
+            menu.Items.Add(i);
+        }
+        ContextMenu = menu;
+        var strip = new System.Windows.Forms.ContextMenuStrip { Renderer = new Styles.TrayMenu(), ForeColor = System.Drawing.Color.WhiteSmoke, ShowImageMargin = false };
+        strip.Items.Add(T("Show or hide"), null, (_, _) => ToggleVisible());
+        strip.Items.Add(T("Settings"), null, (_, _) => OpenSettings());
+        strip.Items.Add(T("Exit"), null, (_, _) => Close());
+        System.Windows.Forms.ContextMenuStrip? old = tray.ContextMenuStrip;
+        tray.ContextMenuStrip = strip;
+        old?.Dispose();
+    }
+
+    private void ToggleVisible()
+    {
+        if (IsVisible) { Hide(); return; }
+        Show();
+        Redraw();
+        layer.Place();
+    }
+
+    // Unlocked: the clock area moves the panel up and down.
+    private void StartDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (Settings.LockPosition || view.DragArea is not { IsMouseOver: true }) return;
+        dragFrom = PointToScreen(e.GetPosition(this)).Y;
+        dragTop = Size().Top;
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void Drag(object sender, MouseEventArgs e)
+    {
+        if (dragFrom is not double from || dragTop is not double top) return;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        Size().Top = Math.Clamp(Math.Round(top + (PointToScreen(e.GetPosition(this)).Y - from) / scale), 0, 2000);
+        layer.Top = Size().Top;
+        layer.Place();
+    }
+
+    private void EndDrag(object sender, MouseButtonEventArgs e)
+    {
+        if (dragFrom is null) return;
+        dragFrom = dragTop = null;
+        ReleaseMouseCapture();
+        ApplySettings();
+        e.Handled = true;
+    }
+}
+
+/// <summary>The mascot's head as an icon next to the clock.</summary>
+internal static class TrayIcon
+{
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool DestroyIcon(nint icon);
+
+    public static System.Drawing.Icon Make()
+    {
+        using var bitmap = new System.Drawing.Bitmap(32, 32);
+        using (var g = System.Drawing.Graphics.FromImage(bitmap))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var body = new System.Drawing.SolidBrush(System.Drawing.ColorTranslator.FromHtml("#f3b562"));
+            using var face = new System.Drawing.Pen(System.Drawing.ColorTranslator.FromHtml("#38220f"), 3) { StartCap = System.Drawing.Drawing2D.LineCap.Round, EndCap = System.Drawing.Drawing2D.LineCap.Round };
+            using var shape = new System.Drawing.Drawing2D.GraphicsPath();
+            shape.AddArc(1, 5, 12, 12, 180, 90); shape.AddArc(19, 5, 12, 12, 270, 90); shape.AddArc(19, 17, 12, 12, 0, 90); shape.AddArc(1, 17, 12, 12, 90, 90); shape.CloseFigure();
+            g.FillPath(body, shape);
+            g.DrawLine(face, 11, 13, 11, 16);
+            g.DrawLine(face, 21, 13, 21, 16);
+            g.DrawArc(face, 11, 15, 10, 8, 20, 140);
+        }
+        nint handle = bitmap.GetHicon();
+        try { return (System.Drawing.Icon)System.Drawing.Icon.FromHandle(handle).Clone(); }
+        finally { DestroyIcon(handle); }
+    }
+}
