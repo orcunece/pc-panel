@@ -42,7 +42,7 @@ internal sealed class PanelWindow : Window
         ShowActivated = false;
         Background = Brushes.Transparent;
 
-        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Network, Opener.Drive, Opener.Forecast, () => { Redraw(); SaveSoon(); }), weather.Get);
+        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, () => { Redraw(); SaveSoon(); }), weather.Get);
         Content = view.Root;
 
         layer = new DesktopLayer(this) { MeasureHeight = Fit };

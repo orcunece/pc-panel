@@ -38,7 +38,12 @@ internal static class Texts
         ["Cores"] = "Çekirdek", ["Rest"] = "Kalan", ["Today {0} kWh"] = "Bugün {0} kWh", ["Energy today"] = "Bugünkü tüketim",
         ["Processor and graphics, measured for {0} h {1} m. Not the whole PC."] = "İşlemci ve ekran kartı, {0} s {1} dk ölçüldü. Bütün PC değil.",
         ["Use AIDA64 for missing values when it is running"] = "Eksik değerleri açıkken AIDA64'ten al",
-        ["Processor temperature and fan come from AIDA64, which sends no data now. In AIDA64 open Preferences, Hardware Monitoring, External Applications and turn on \"Enable writing sensor values to Registry\"."] = "İşlemci sıcaklığı ve fan AIDA64'ten gelir, şu an veri yok. AIDA64'te Preferences, Hardware Monitoring, External Applications sayfasını aç ve \"Enable writing sensor values to Registry\" kutusunu işaretle.",
+        ["Processor temperature, fan and disks"] = "İşlemci sıcaklığı, fan ve diskler", ["The sensor service runs, PawnIO {0}"] = "Sensör servisi çalışıyor, PawnIO {0}",
+        ["The sensor service runs, but PawnIO is missing: only disks have a temperature. The README says how to add it."] = "Sensör servisi çalışıyor ama PawnIO yok: yalnız disklerin sıcaklığı var. Nasıl ekleneceği README'de.",
+        ["The sensor service gives no values. Look at \"PC Panel sensors\" in Windows Services."] = "Sensör servisinden değer gelmiyor. Windows Hizmetler'de \"PC Panel sensors\" satırına bak.",
+        ["From AIDA64. The sensor service of PC Panel is not installed."] = "AIDA64'ten geliyor. PC Panel'in sensör servisi kurulu değil.",
+        ["Windows gives these values only to a driver. The README says how to install the sensor service."] = "Windows bu değerleri yalnız bir sürücüye verir. Sensör servisinin nasıl kurulacağı README'de.",
+        ["No sensor data. The sensor service does not run"] = "Sensör verisi yok. Sensör servisi çalışmıyor",
         ["Weather data: Open-Meteo.com (CC BY 4.0)"] = "Hava durumu verisi: Open-Meteo.com (CC BY 4.0)",
     };
 }

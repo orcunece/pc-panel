@@ -11,9 +11,12 @@ public sealed class SourceChooser
     public static readonly TimeSpan Hold = TimeSpan.FromSeconds(16);
     private readonly Dictionary<string, Entry> entries = [];
 
+    /// <summary>Told when a value gets another source: value, old source, new source.</summary>
+    public Action<string, string?, string>? Changed { get; set; }
+
     public string? SourceOf(string value) => entries.GetValueOrDefault(value)?.Source;
 
-    /// <param name="candidates">All sources of this value, the best first.</param>
+    /// <param name="candidates">All sources of this value, the best first. A program that is closed is left out: waiting for it makes no sense.</param>
     public double? Pick(string value, TimeSpan now, params (string Source, double? Value)[] candidates)
     {
         int first = Array.FindIndex(candidates, c => c.Value is not null);
@@ -30,7 +33,9 @@ public sealed class SourceChooser
 
         double? Take((string Source, double? Value) c)
         {
+            string? before = SourceOf(value);
             entries[value] = new Entry { Source = c.Source, Seen = now };
+            if (before != c.Source) Changed?.Invoke(value, before, c.Source);
             return c.Value;
         }
     }

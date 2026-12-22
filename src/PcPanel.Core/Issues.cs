@@ -37,7 +37,7 @@ public sealed class LevelWatch
 
 public enum IssueKind { Temperature, Space, Vpn, NoSensors }
 
-/// <param name="Subject">cpu, gpu, mem, vram, vpn, sensors or a drive letter.</param>
+/// <param name="Subject">cpu, gpu, mem, vram, vpn, sensors, service or a drive letter.</param>
 public sealed record Issue(IssueKind Kind, Level Level, string Subject, double Value = 0, long Free = 0)
 {
     /// <summary>Red first, then a lost VPN, then amber values, then missing sensor data.</summary>
@@ -85,7 +85,7 @@ public sealed class Assessor
         AdapterInfo? vpn = s.Adapters.FirstOrDefault(a => a.Id == "vpn");
         vpnSeen |= vpn is { Exists: true } or { Connected: true };
         if (settings.WarnVpn && vpn is { Connected: false } && (vpnSeen || vpn.Exists || settings.VpnAdapter.Length > 0)) issues.Add(new Issue(IssueKind.Vpn, Level.Amber, "vpn"));
-        if (s.Sensors != FeedState.Live) issues.Add(new Issue(IssueKind.NoSensors, Level.Ok, "sensors"));
+        if (s.Sensors != FeedState.Live) issues.Add(new Issue(IssueKind.NoSensors, Level.Ok, s.ServiceMissing ? "service" : "sensors"));
         return new Assessment([.. issues.OrderByDescending(i => i.Rank)], levels);
     }
 }

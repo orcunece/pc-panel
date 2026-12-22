@@ -11,7 +11,7 @@ namespace PcPanel.Desktop;
 /// </summary>
 public sealed class Drives
 {
-    public sealed record Volume(string Letter, string Label, DriveKind Kind, long Total, long Free, string Model = "", double? Temperature = null);
+    public sealed record Volume(string Letter, string Label, DriveKind Kind, long Total, long Free, string Model = "", double? Temperature = null, int? Disk = null);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint creation, uint flags, nint template);
@@ -51,7 +51,7 @@ public sealed class Drives
                 // A letter can go to another disk later: label and size are part of the memory.
                 string identity = $"{letter}|{d.VolumeLabel}|{d.TotalSize}";
                 if (!kinds.TryGetValue(identity, out (DriveKind Kind, string Model) disk)) kinds[identity] = disk = Describe(letter, d);
-                list.Add(new Volume(letter, d.VolumeLabel, disk.Kind, d.TotalSize, d.TotalFreeSpace, disk.Model, disk.Kind == DriveKind.Ssd ? Temperature(letter, identity) : null));
+                list.Add(new Volume(letter, d.VolumeLabel, disk.Kind, d.TotalSize, d.TotalFreeSpace, disk.Model, disk.Kind == DriveKind.Ssd ? Temperature(letter, identity) : null, NumberOf(letter)));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the drive went away */ }
         }
@@ -80,6 +80,18 @@ public sealed class Drives
         int times = silent.GetValueOrDefault(identity).Times + 1;
         silent[identity] = (times, times < 3 ? 0 : Environment.TickCount64 + 15 * 60_000);
         return null;
+    }
+
+    /// <summary>
+    /// The number of the physical disk joins a letter with the disk of the sensor service. Asked every
+    /// time: a disk that was unplugged can come back with another number.
+    /// </summary>
+    private static int? NumberOf(string letter)
+    {
+        const uint DeviceNumber = 0x2D1080;
+        using SafeFileHandle h = CreateFileW($@"\\.\{letter}:", 0, 3, 0, 3, 0, 0);
+        var output = new byte[12];
+        return !h.IsInvalid && DeviceIoControl(h, DeviceNumber, [], 0, output, output.Length, out int n, 0) && n >= 12 && BitConverter.ToInt32(output, 4) is >= 0 and int number ? number : null;
     }
 
     private static (DriveKind, string) Describe(string letter, DriveInfo drive)

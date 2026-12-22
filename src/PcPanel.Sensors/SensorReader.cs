@@ -1,0 +1,120 @@
+using System.Reflection;
+using System.Runtime.InteropServices;
+using LibreHardwareMonitor.Hardware;
+using LibreHardwareMonitor.Hardware.Storage;
+using LibreHardwareMonitor.PawnIo;
+using Microsoft.Win32.SafeHandles;
+using PcPanel.Core;
+using SensorValue = PcPanel.Core.SensorValue;
+
+namespace PcPanel.Sensors;
+
+/// <summary>Reads processor, board and disks. One part that fails does not stop the others.</summary>
+internal sealed class SensorReader(Action<string> log) : IDisposable
+{
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint creation, uint flags, nint template);
+    [DllImport("kernel32.dll")] private static extern bool GetDevicePowerState(SafeFileHandle device, out bool on);
+
+    private const long DiskInterval = 30_000, DiskRetry = 5_000, DiskMemory = 120_000, Pause = 10 * 60_000;
+    private static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
+
+    private readonly Dictionary<string, (int Failures, long Next)> parts = [];
+    private sealed class DiskState { public List<SensorValue> Values = []; public long Next, Good; public int Misses; public bool Ever; }
+    private readonly Dictionary<string, DiskState> disks = [];
+    private Computer? computer;
+
+    public SensorMessage Read()
+    {
+        computer ??= Open();
+        long now = Environment.TickCount64;
+        var values = new List<SensorValue>();
+        IHardware[] all = [.. computer.Hardware];
+        foreach (IHardware h in all)
+        {
+            string id = h.Identifier.ToString();
+            (int failures, long next) = parts.GetValueOrDefault(id);
+            if (h is StorageDevice disk)
+            {
+                if (!disks.TryGetValue(id, out DiskState? state)) disks[id] = state = new DiskState();
+                if (now >= next && now >= state.Next) ReadDisk(disk, id, state, failures, now);
+                values.Add(new SensorValue(id, "disk", "present", "Disk", 1, SensorMessage.Clean(h.Name), disk.Storage.DriveNumber));
+                values.AddRange(state.Values);
+            }
+            else if (now >= next && Update(h, id, failures, now)) values.AddRange(Values(h, h.HardwareType == HardwareType.Cpu ? "cpu" : "board", null));
+        }
+        foreach (string gone in disks.Keys.Except(all.Select(h => h.Identifier.ToString())).ToList()) disks.Remove(gone);
+        return new SensorMessage(Version, PawnIo.Version?.ToString(3), values);
+    }
+
+    private void ReadDisk(StorageDevice disk, string id, DiskState state, int failures, long now)
+    {
+        int number = disk.Storage.DriveNumber;
+        // Asking a sleeping hard disk for its temperature would wake it. An SSD has nothing to spin up.
+        if (!disk.Storage.IsSSD && !disk.Storage.IsNVMe && !Awake(number)) { (state.Values, state.Next) = ([], now + DiskInterval); return; }
+        List<SensorValue> read = Update(disk, id, failures, now) ? [.. Values(disk, "disk", number)] : [];
+        if (read.Any(v => v is { Kind: "temperature", Value: > 0, Name: "Composite Temperature" or "Temperature" }))
+        {
+            if (state is { Misses: > 0, Ever: true }) log($"{SensorMessage.Clean(disk.Name)}: temperature is back after {state.Misses} tries");
+            (state.Values, state.Next, state.Good, state.Misses, state.Ever) = (read, now + DiskInterval, now, 0, true);
+            return;
+        }
+        // One failed answer is common when several programs ask at once: keep the last value for a while and ask again soon.
+        if (++state.Misses == 1 && state.Ever) log($"{SensorMessage.Clean(disk.Name)}: no temperature, asked again in 5 s");
+        state.Next = now + (state.Ever && state.Misses < 24 ? DiskRetry : DiskInterval);
+        if (!state.Ever || now - state.Good > DiskMemory) state.Values = read;
+    }
+
+    private Computer Open()
+    {
+        log($"PC Panel sensor service {Version}, PawnIO {PawnIo.Version?.ToString(3) ?? "is not installed: no processor and board values"}");
+        var c = new Computer();
+        c.Open();
+        foreach ((string name, Action start) in ((string, Action)[])[("processor", () => c.IsCpuEnabled = true), ("board", () => c.IsMotherboardEnabled = true), ("disks", () => c.IsStorageEnabled = true)])
+        {
+            try { start(); }
+            catch (Exception e) { log($"{name} not readable: {e}"); }
+        }
+        return c;
+    }
+
+    private bool Update(IHardware h, string id, int failures, long now)
+    {
+        try
+        {
+            h.Update();
+            foreach (IHardware sub in h.SubHardware) sub.Update();
+            parts[id] = (0, 0);
+            return true;
+        }
+        catch (Exception e)
+        {
+            // Five times in a row: leave it alone for ten minutes.
+            bool rest = failures + 1 >= 5;
+            if (rest) log($"{h.Name} not readable, next try in 10 minutes: {e}");
+            parts[id] = (rest ? 0 : failures + 1, rest ? now + Pause : 0);
+            return false;
+        }
+    }
+
+    private static IEnumerable<SensorValue> Values(IHardware h, string part, int? disk)
+    {
+        foreach (ISensor s in h.Sensors)
+        {
+            string? kind = s.SensorType switch { SensorType.Temperature => "temperature", SensorType.Fan => "fan", SensorType.Voltage when part == "board" => "voltage", SensorType.Level when part == "disk" && s.Name == "Life" => "life", _ => null };
+            if (kind is not null && s.Value is float v && float.IsFinite(v)) yield return new SensorValue(s.Identifier.ToString(), part, kind, s.Name, Math.Round(v, 3), SensorMessage.Clean(h.Name), disk);
+        }
+        foreach (IHardware sub in h.SubHardware) foreach (SensorValue v in Values(sub, part, disk)) yield return v;
+    }
+
+    private static bool Awake(int drive)
+    {
+        using SafeFileHandle h = CreateFileW($@"\\.\PhysicalDrive{drive}", 0, 3, 0, 3, 0, 0);
+        return !h.IsInvalid && (!GetDevicePowerState(h, out bool on) || on);
+    }
+
+    public void Dispose()
+    {
+        try { computer?.Close(); } catch (Exception e) { log("not closed: " + e.Message); }
+    }
+}

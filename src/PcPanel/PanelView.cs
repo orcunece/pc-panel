@@ -10,7 +10,7 @@ using static PcPanel.Texts;
 namespace PcPanel;
 
 /// <summary>What a click opens. Null when clicks are turned off.</summary>
-internal sealed record PanelActions(Action Tasks, Action Gpu, Action Aida, Action Network, Action<string> Drive, Action<City> Forecast, Action Changed);
+internal sealed record PanelActions(Action Tasks, Action Gpu, Action Aida, Action Service, Action Network, Action<string> Drive, Action<City> Forecast, Action Changed);
 
 /// <summary>
 /// Builds the panel from the settings and fills it with values. The parts are built again only when
@@ -289,7 +289,7 @@ internal sealed class PanelView
         return i.Kind switch
         {
             IssueKind.Vpn => string.Format(T("{0} is disconnected"), data.Adapters.FirstOrDefault(a => a.Id == "vpn")?.Name ?? "VPN"),
-            IssueKind.NoSensors => T("No sensor data. Open AIDA64"),
+            IssueKind.NoSensors => T(i.Subject == "service" ? "No sensor data. The sensor service does not run" : "No sensor data. Open AIDA64"),
             IssueKind.Temperature => string.Format(T("{0} at {1}"), subject, Temp(i.Value)),
             _ when i.Subject.Length == 1 => string.Format(T("Drive {0} is {1} full, {2} left"), i.Subject, Format.Percent(i.Value), Format.Space(i.Free)),
             _ => string.Format(T("{0} is {1} full"), subject, Format.Percent(i.Value)),
@@ -298,7 +298,7 @@ internal sealed class PanelView
 
     private Action ActionFor(Issue i) => i.Kind switch
     {
-        IssueKind.Vpn => actions.Network, IssueKind.NoSensors => actions.Aida, _ when i.Subject == "gpu" => actions.Gpu, _ when i.Subject.Length == 1 => () => actions.Drive(i.Subject), _ => actions.Tasks,
+        IssueKind.Vpn => actions.Network, IssueKind.NoSensors => i.Subject == "service" ? actions.Service : actions.Aida, _ when i.Subject == "gpu" => actions.Gpu, _ when i.Subject.Length == 1 => () => actions.Drive(i.Subject), _ => actions.Tasks,
     };
 
     private Glyph Unplugged() => new Glyph(look.Em(1.15), look.Em(1.15), 20, 20, 1.6).Add(Icons.Unplugged, null, () => look.Text);

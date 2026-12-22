@@ -14,6 +14,7 @@ public sealed class Collector : IDisposable
     private readonly Drives drives = new();
     private readonly DiskCounters counters = new();
     private readonly MachineReader machine;
+    private readonly ServiceFeed service;
     private readonly SourceChooser sources = new();
     private readonly EnergyDay energy;
     private readonly ProgramRanking ranking = new(Environment.ProcessorCount);
@@ -35,21 +36,34 @@ public sealed class Collector : IDisposable
     {
         this.energy = energy ?? new EnergyDay();
         machine = new MachineReader(log ?? (_ => { }));
+        // The first choice of each value is no news; a later change explains a number that jumps.
+        sources.Changed = (value, before, after) => { if (before is not null) log?.Invoke($"{value}: from {before} to {after}"); };
+        service = new ServiceFeed(() => clock.Elapsed, log ?? (_ => { }));
     }
 
     public EnergyDay Energy => energy;
     public TimeSpan Elapsed => clock.Elapsed;
     /// <summary>Names of the disks with a temperature, for the settings.</summary>
-    public IReadOnlyCollection<string> DiskNames => sample?.Disks ?? [.. SensorPicker.Disks(aida.Values).Keys];
-    public IReadOnlyList<(string Id, string Label)> TemperatureSensors => sample is null ? SensorPicker.Temperatures(aida.Values) : [("TCPUPKG", "CPU Package"), ("TMOBO", "Motherboard")];
+    public IReadOnlyCollection<string> DiskNames => sample?.Disks ?? [.. ServicePicker.DiskNames(Measured).Union(SensorPicker.Disks(aida.Values).Keys, StringComparer.OrdinalIgnoreCase)];
+    /// <summary>All sensors for the processor temperature: those of the service first, AIDA64 with its name.</summary>
+    public IReadOnlyList<(string Id, string Label)> TemperatureSensors => sample is not null ? [("/cpu", "Core (Tctl/Tdie)"), ("/board", "Temperature #1")]
+        : [.. ServicePicker.CpuChoices(Measured).Select(s => (s.Id, s.Name)), .. SensorPicker.Temperatures(aida.Values).Select(t => (t.Id, "AIDA64: " + t.Label))];
+    public IReadOnlyList<(string Id, string Label)> FanSensors => sample is not null ? [("/fan", "Fan #2")] : [.. ServicePicker.Fans(Measured).Select(s => (s.Id, s.Name))];
+    /// <summary>What the automatic choice found, for the settings.</summary>
+    public string? FoundCpuSensor => sample is not null ? "Core (Tctl/Tdie)" : ServicePicker.Cpu(Measured, "")?.Name ?? (SensorPicker.CpuTemperature(aida.Values, "") is string id ? "AIDA64: " + aida.Values[id].Label : null);
+    public string? FoundFan => sample is not null ? "Fan #2" : ServicePicker.Fan(Measured, "", foundFan)?.Name;
+    private string? foundFan;
+    private IReadOnlyList<SensorValue> Measured => service.Latest?.Sensors ?? [];
+
+    /// <summary>The sensor service of this PC, for the settings.</summary>
+    public (bool Installed, bool Live, string? Driver) Service => sample is not null ? (true, true, "2.2.0") : (service.Installed, service.Latest is not null, service.Latest?.Driver);
+
     /// <summary>Names of the cards; without a graphics driver that answers, the numbers of AIDA64.</summary>
     public IReadOnlyList<string> GraphicsCards => sample is null ? [.. machine.Cards.Select(c => c.Name)] : ["Example Graphics"];
     public IReadOnlyList<int> AidaCards => sample is null ? SensorPicker.Gpus(aida.Values) : [];
     public string? FoundCard => sample is null ? shownCard : "Example Graphics";
     private string? shownCard;
-    /// <summary>What the automatic choice found, for the settings.</summary>
-    public string? FoundCpuSensor => sample is null ? (SensorPicker.CpuTemperature(aida.Values, "") is string id ? aida.Values[id].Label : null) : "CPU Package";
-    public string? FoundDisk(string letter) => sources.SourceOf("disk " + letter) == "Windows" ? "Windows" : diskOf.TryGetValue(letter, out var known) ? known.Disk : null;
+    public string? FoundDisk(string letter) => sources.SourceOf("disk " + letter) switch { "Windows" => "Windows", "Service" => drives.Volumes.FirstOrDefault(v => v.Letter == letter)?.Model is { Length: > 0 } model ? model : "PC Panel", _ => null } is string found ? found : diskOf.TryGetValue(letter, out var known) ? known.Disk : null;
     public FeedState Feed => sample is null ? aida.State : FeedState.Live;
     public IReadOnlyList<Drives.Volume> Volumes => sample?.Volumes ?? drives.Volumes;
 
@@ -67,7 +81,11 @@ public sealed class Collector : IDisposable
         last = now;
 
         FeedState feed = aida.Refresh(now, settings.UseAida);
-        everLive |= feed == FeedState.Live;
+        SensorMessage? message = service.Latest;
+        IReadOnlyList<SensorValue> measured = message?.Sensors ?? [];
+        everLive |= feed == FeedState.Live || message is not null;
+        double? Pick(string value, TimeSpan at, params (string Source, double? Value)[] all) =>
+            sources.Pick(value, at, [.. all.Where(c => c.Source switch { "AIDA64" => feed != FeedState.Missing, "Service" => message is not null, _ => true })]);
         IReadOnlyDictionary<string, Sensor> all = aida.Values;
         machine.Refresh(now, settings.GraphicsCard);
         MachineReader.Processor? own = machine.LatestProcessor(now);
@@ -79,13 +97,12 @@ public sealed class Collector : IDisposable
         int gpuNumber = SensorPicker.SameGpu(all, machine.Cards.Count, settings.GpuNumber) ?? 0;
         string shown = card?.Name ?? (cardsKnown || gpuNumber == 0 ? shownGpu : "GPU " + gpuNumber);
         if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); } shownGpu = shown; }
-        double? Choose(string value, double? first, string? id) => sources.Pick(value, now, ("PC", first), ("AIDA64", aida.Number(id)));
+        double? Choose(string value, double? first, string? id) => Pick(value, now, ("PC", first), ("AIDA64", aida.Number(id)));
 
         double? load = system.CpuLoad(), gpuLoad = Choose("gpu load", card?.Load, SensorPicker.GpuUse(all, gpuNumber));
         (string Id, string Name)? aidaSecond = SensorPicker.GpuSecond(all, gpuNumber);
         double? second = Choose("gpu second", card?.Second, aidaSecond?.Id);
         if (second is not null) gpuSecondName = sources.SourceOf("gpu second") == "PC" ? card!.SecondName : aidaSecond!.Value.Name;
-        secondSensorDisk = SensorPicker.DiskOfSecond(all, SensorPicker.SecondDriveTemperature(all)) ?? secondSensorDisk;
         // The value AIDA64 calls GPU power is the whole chip when the graphics sits inside the processor.
         double? graphicsPower = Choose("gpu power", card?.Power ?? (card?.Kind == GpuKind.Integrated ? own?.Inside : null), card?.Kind == GpuKind.Separate ? SensorPicker.GpuPower(all, gpuNumber) : null);
         double? chip = Choose("chip power", own?.Chip, "PCPUPKG");
@@ -109,7 +126,23 @@ public sealed class Collector : IDisposable
             programs = ranking.Update(system.Processes(), now, 10);
         }
 
-        bool relied = settings is { UseAida: true, KnownAida: true };
+        // An own choice names one sensor of one source; without a choice the service comes before AIDA64.
+        double? heat = settings.CpuSensor.StartsWith('/') ? ServicePicker.Cpu(measured, settings.CpuSensor)?.Value
+            : settings.CpuSensor.Length > 0 ? aida.Number(SensorPicker.CpuTemperature(all, settings.CpuSensor))
+            : Pick("cpu temperature", now, ("Service", ServicePicker.Cpu(measured, "")?.Value), ("AIDA64", aida.Number(SensorPicker.CpuTemperature(all, ""))));
+        SensorValue? fan = ServicePicker.Fan(measured, settings.FanSensor, foundFan);
+        if (settings.FanSensor.Length == 0) foundFan = fan?.Id ?? foundFan;
+        double? volts = Pick("cpu voltage", now, ("Service", ServicePicker.CoreVoltage(measured)), ("AIDA64", aida.Number("VCPU")));
+        double? board = Pick("board temperature", now, ("Service", ServicePicker.Board(measured)), ("AIDA64", aida.Number("TMOBO")));
+        (string Disk, double Value)? extra = ServicePicker.SecondDisk(measured);
+        double? extraHeat = Pick("second disk", now, ("Service", extra?.Value), ("AIDA64", aida.Number(SensorPicker.SecondDriveTemperature(all))));
+        // The name comes from the source of the number, so it never belongs to another disk.
+        if (extraHeat is not null) secondSensorDisk = sources.SourceOf("second disk") == "Service" ? extra!.Value.Disk : SensorPicker.DiskOfSecond(all, SensorPicker.SecondDriveTemperature(all));
+
+        // Someone who measures with the service or with AIDA64 is told when no values come. The service
+        // needs a few seconds after the start.
+        bool set = service.Installed, relied = set || settings is { UseAida: true, KnownAida: true };
+        bool measuring = message is not null || feed == FeedState.Live || (set && now < TimeSpan.FromSeconds(15));
         drives.Refresh(now);
         IReadOnlyList<AdapterInfo> nics = adapters.Read(now, seconds, settings);
         const long MB = 1L << 20;
@@ -123,12 +156,13 @@ public sealed class Collector : IDisposable
         {
             Now = DateTime.Now,
             Uptime = TimeSpan.FromMilliseconds(Environment.TickCount64),
-            Sensors = relied ? feed : FeedState.Live,
+            Sensors = !relied || measuring ? FeedState.Live : set ? FeedState.Missing : feed,
+            ServiceMissing = set,
             CpuLoad = load,
-            CpuTemperature = aida.Number(SensorPicker.CpuTemperature(all, settings.CpuSensor)),
+            CpuTemperature = heat,
             CpuClock = Choose("cpu clock", own?.Clock, "SCPUCLK"),
             CpuPower = chip,
-            CpuFan = aida.Number(SensorPicker.CpuFan(all)),
+            CpuFan = settings.FanSensor.Length > 0 ? fan?.Value : Pick("cpu fan", now, ("Service", fan?.Value), ("AIDA64", aida.Number(SensorPicker.CpuFan(all)))),
             GpuLoad = gpuLoad,
             GpuTemperature = Choose("gpu temperature", card?.Temperature, SensorPicker.GpuTemperature(all, gpuNumber)),
             GpuClock = Choose("gpu clock", card?.Clock, SensorPicker.GpuClock(all, gpuNumber)),
@@ -145,7 +179,7 @@ public sealed class Collector : IDisposable
             SecondSensorDisk = secondSensorDisk,
             MemoryUsed = used,
             MemoryTotal = total,
-            VideoUsed = (long?)sources.Pick("video", now, ("PC", card?.Used), ("AIDA64", Video(SensorPicker.VideoUsed(all, gpuNumber)))),
+            VideoUsed = (long?)Pick("video", now, ("PC", card?.Used), ("AIDA64", Video(SensorPicker.VideoUsed(all, gpuNumber)))),
             VideoTotal = card?.Total ?? SystemInfo.VideoTotal,
             CpuHistory = cpu,
             GpuHistory = gpu,
@@ -153,14 +187,14 @@ public sealed class Collector : IDisposable
             TopMemory = programs.Memory,
             Adapters = nics,
             Drives = [.. drives.Volumes.Select(v => new DriveInfoLine(v.Letter, v.Label, settings.DriveKinds.GetValueOrDefault(v.Letter) is var k && k != DriveKind.Auto ? k : v.Kind,
-                100.0 * (v.Total - v.Free) / v.Total, v.Free, DiskHeat(v), sources.SourceOf("disk " + v.Letter) == "Windows" || DiskFor(v) is { Length: > 0 }, busy.GetValueOrDefault(v.Letter)))],
+                100.0 * (v.Total - v.Free) / v.Total, v.Free, DiskHeat(v), sources.SourceOf("disk " + v.Letter) is "Windows" or "Service" || DiskFor(v) is { Length: > 0 }, busy.GetValueOrDefault(v.Letter)))],
             Details = new Dictionary<string, string?>
             {
-                ["cpuboard"] = Temp("TCPU"), ["mult"] = Unit("SCPUMUL", "x", "0.0"), ["fsb"] = Unit("SCPUFSB", " MHz"), ["vcore"] = Unit("VCPU", " V", "0.000"), ["vid"] = Unit("VCPUVID", " V", "0.000"),
+                ["cpuboard"] = Temp("TCPU"), ["mult"] = Unit("SCPUMUL", "x", "0.0"), ["fsb"] = Unit("SCPUFSB", " MHz"), ["vcore"] = volts?.ToString("0.000", CultureInfo.CurrentCulture) is string v ? v + " V" : null, ["vid"] = Unit("VCPUVID", " V", "0.000"),
                 ["gpudyn"] = (card?.Shared ?? Video(SensorPicker.VideoShared(all, gpuNumber))) is long d ? Format.Gigabytes(d) + " GB" : null,
                 ["free"] = Format.Gigabytes(total - used) + " GB", ["virt"] = Format.Percent(commit), ["mclk"] = Unit("SMEMCLK", " MHz"), ["mspd"] = aida["SMEMSPEED"], ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
                 ["link"] = nics.FirstOrDefault(n => n.Id == "eth")?.LinkSpeed is long s && s > 0 ? (s / 1_000_000) + " Mbps" : null, ["extip"] = aida["SEXTIPADDR"],
-                ["d2"] = Temp(SensorPicker.SecondDriveTemperature(all)), ["board"] = Temp("TMOBO"), ["aux"] = Temp("TAUX"),
+                ["d2"] = extraHeat is double e ? Format.Temperature(e, settings.Fahrenheit) : null, ["board"] = board is double b ? Format.Temperature(b, settings.Fahrenheit) : null, ["aux"] = Temp("TAUX"),
             },
         };
         // What this PC never had is left out; what it had once shows a dash while it is missing. While AIDA64
@@ -174,8 +208,10 @@ public sealed class Collector : IDisposable
         double? DiskHeat(Drives.Volume v)
         {
             double? other = AidaFeed.Parse(DiskFor(v) is { Length: > 0 } disk ? disks.GetValueOrDefault(disk) : null);
-            // An own choice names a disk of AIDA64, or none.
-            return settings.DriveSensors.ContainsKey(v.Letter) ? sources.Pick("disk " + v.Letter, now, ("AIDA64", other)) : sources.Pick("disk " + v.Letter, now, ("Windows", v.Temperature), ("AIDA64", other));
+            string key = "disk " + v.Letter;
+            // An own choice names a disk, or none.
+            return settings.DriveSensors.TryGetValue(v.Letter, out string? own) ? own.Length == 0 ? null : Pick(key, now, ("Service", ServicePicker.Disk(measured, own)), ("AIDA64", other))
+                : Pick(key, now, ("Service", ServicePicker.Disk(measured, v.Disk)), ("Windows", v.Temperature), ("AIDA64", other));
         }
 
         string? DiskFor(Drives.Volume v)
@@ -195,6 +231,7 @@ public sealed class Collector : IDisposable
     public void Dispose()
     {
         machine.Dispose();
+        service.Dispose();
         adapters.Dispose();
         counters.Dispose();
     }

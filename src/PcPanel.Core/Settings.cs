@@ -82,8 +82,10 @@ public sealed class Settings
     public Dictionary<string, DriveKind> DriveKinds { get; set; } = [];
     /// <summary>Drive letter to the disk name AIDA64 uses. No entry: found automatically; empty: no temperature.</summary>
     public Dictionary<string, string> DriveSensors { get; set; } = [];
-    /// <summary>AIDA64 id of the processor temperature; empty means automatic.</summary>
+    /// <summary>Processor temperature: an id of the sensor service (starts with "/") or of AIDA64; empty means automatic.</summary>
     public string CpuSensor { get; set; } = "";
+    /// <summary>Fan: an id of the sensor service; empty means automatic.</summary>
+    public string FanSensor { get; set; } = "";
     /// <summary>Name of the graphics card; empty means automatic.</summary>
     public string GraphicsCard { get; set; } = "";
     /// <summary>Take values from AIDA64 that no other source has.</summary>
@@ -155,7 +157,7 @@ public sealed class Settings
         Hidden ??= [];
         Order = Complete(Order, SectionIds);
         AdapterOrder = Complete(AdapterOrder, AdapterIds);
-        (MainAdapter, VpnAdapter, KnownVpn, CpuSensor, GraphicsCard) = (MainAdapter ?? "", VpnAdapter ?? "", KnownVpn ?? "", CpuSensor ?? "", GraphicsCard ?? "");
+        (FanSensor, MainAdapter, VpnAdapter, KnownVpn, CpuSensor, GraphicsCard) = (FanSensor ?? "", MainAdapter ?? "", VpnAdapter ?? "", KnownVpn ?? "", CpuSensor ?? "", GraphicsCard ?? "");
         GpuNumber = Math.Clamp(GpuNumber, 0, 16);
         DriveOrder = [.. (DriveOrder ?? []).Distinct()];
         DriveKinds ??= [];

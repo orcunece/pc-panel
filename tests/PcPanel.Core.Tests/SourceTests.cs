@@ -37,6 +37,18 @@ public class SourceChooserTests
     }
 
     [Fact]
+    public void A_change_of_the_source_is_told_once()
+    {
+        var told = new List<string>();
+        var c = new SourceChooser { Changed = (value, before, after) => told.Add($"{value} {before ?? "-"} {after}") };
+        c.Pick("disk", S(0), ("service", null), ("aida", 36));
+        c.Pick("disk", S(1), ("service", 35), ("aida", 36));
+        Assert.Equal(35, c.Pick("disk", S(2), ("service", 35)));
+        Assert.Null(c.Pick("disk", S(3)));
+        Assert.Equal(["disk - aida", "disk aida service"], told);
+    }
+
+    [Fact]
     public void A_source_that_is_no_longer_asked_is_left_at_once()
     {
         var c = new SourceChooser();

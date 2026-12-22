@@ -615,13 +615,23 @@ internal sealed class SettingsWindow : Window
         Collector source = panel.Collector;
         var lines = new List<(string, string, ComboBox)>();
         bool aida = source.Feed == FeedState.Live;
-        if (aida) lines.Add(("cpu", T("Processor"), Source(source.FoundCpuSensor, source.TemperatureSensors, S.CpuSensor, v => S.CpuSensor = v)));
+        (bool installed, bool live, string? driver) = source.Service;
+        if (source.TemperatureSensors.Count > 0 || S.CpuSensor.Length > 0) lines.Add(("cpu", T("Processor"), Source(source.FoundCpuSensor, source.TemperatureSensors, S.CpuSensor, v => S.CpuSensor = v)));
+        if (source.FanSensors.Count > 0 || S.FanSensor.Length > 0) lines.Add(("fan", T("Fan"), Source(source.FoundFan, source.FanSensors, S.FanSensor, v => S.FanSensor = v)));
         if (source.GraphicsCards.Count > 0 || S.GraphicsCard.Length > 0)
             lines.Add(("gpu", T("Graphics card"), Source(source.FoundCard, source.GraphicsCards.Select(n => (n, n)), S.GraphicsCard, v => S.GraphicsCard = v)));
         else if (source.AidaCards.Count > 0)
             lines.Add(("gpu", T("Graphics card"), Source(null, source.AidaCards.Select(n => (n.ToString(), "GPU " + n)), S.GpuNumber == 0 ? "" : S.GpuNumber.ToString(), v => S.GpuNumber = v.Length == 0 ? 0 : int.Parse(v))));
         var all = new List<FrameworkElement>();
-        if (S.UseAida && !aida) all.Add(Label(T("Processor temperature and fan come from AIDA64, which sends no data now. In AIDA64 open Preferences, Hardware Monitoring, External Applications and turn on \"Enable writing sensor values to Registry\"."), 14, false, Soft));
+        all.Add(new Border
+        {
+            BorderBrush = Edge, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 10, 14, 10),
+            Child = Stack(2, Label(T("Processor temperature, fan and disks")), Label(
+                live ? driver is null ? T("The sensor service runs, but PawnIO is missing: only disks have a temperature. The README says how to add it.") : string.Format(T("The sensor service runs, PawnIO {0}"), driver)
+                : installed ? T("The sensor service gives no values. Look at \"PC Panel sensors\" in Windows Services.")
+                : aida ? T("From AIDA64. The sensor service of PC Panel is not installed.")
+                : T("Windows gives these values only to a driver. The README says how to install the sensor service."), 13, false, Soft)),
+        });
         if (lines.Count > 0) all.Add(ChoiceTable([.. lines]));
         all.Add(Check(T("Use AIDA64 for missing values when it is running"), S.UseAida, v => { S.UseAida = v; panel.ReadNow(); Changed(true); }));
         return Stack(10, [.. all]);

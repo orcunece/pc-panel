@@ -20,3 +20,4 @@ if ($RemoveSettings) {
 }
 if ((Test-Path $base) -and -not (Get-ChildItem $base -Force)) { Remove-Item $base }
 Write-Host 'PC Panel is removed.' -ForegroundColor Green
+if (Get-Service PcPanelSensors -ErrorAction SilentlyContinue) { Write-Host 'The sensor service is still there. To remove it, run as administrator: sensors.ps1 -Remove' -ForegroundColor Yellow }

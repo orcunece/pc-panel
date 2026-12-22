@@ -38,7 +38,7 @@ internal static class Demo
             window.Settings.Cities.Add(new City { Name = "New York", Short = "NYC" });
             foreach ((string letter, string disk) in ((string, string)[])[("C", "Example NVMe 2TB"), ("D", "Example SSD 1TB"), ("E", "Example HDD 8TB"), ("G", "")]) window.Settings.DriveSensors[letter] = disk;
             var settings = new SettingsWindow(window);
-            Save(settings.Picture(page, open), 744, page == "General" ? 1190 : 900, Path.Combine(folder, "s-" + page.Replace(' ', '-').ToLowerInvariant() + ".png"), 1);
+            Save(settings.Picture(page, open), 744, page == "General" ? 1300 : 900, Path.Combine(folder, "s-" + page.Replace(' ', '-').ToLowerInvariant() + ".png"), 1);
             settings.Close();
             window.Close();
         }
@@ -82,7 +82,7 @@ internal static class Demo
         Assessment state = assessor.Assess(data, settings, TimeSpan.FromSeconds(6));
         PanelView? view = null;
         void Again() => view!.Show(data, state);
-        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, Again), _ => new WeatherService.State(Weather(), false));
+        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, Again), _ => new WeatherService.State(Weather(), false));
         view.Apply(settings, fontSize, 372, 1368);
         view.Show(data, state);
         if (openList) { typeof(PanelView).GetField("issuesOpen", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, true); view.Show(data, state); }

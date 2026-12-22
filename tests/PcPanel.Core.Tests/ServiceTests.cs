@@ -1,0 +1,128 @@
+using PcPanel.Core;
+using Xunit;
+
+public class SensorMessageTests
+{
+    static readonly SensorValue Cpu = new("/amdcpu/0/temperature/2", "cpu", "temperature", "Core (Tctl/Tdie)", 64.1, "Example CPU"), Disk = new("/nvme/1/temperature/0", "disk", "temperature", "Composite Temperature", 36, "Example NVMe 2TB", 1);
+
+    [Fact]
+    public void Survives_the_way_through_the_pipe()
+    {
+        string line = new SensorMessage("0.5.0", "2.2.0", [Cpu, Disk]).ToJson();
+        Assert.DoesNotContain('\n', line);
+        SensorMessage m = SensorMessage.FromJson(line)!;
+        Assert.Equal(("0.5.0", "2.2.0"), (m.Service, m.Driver));
+        Assert.Equal([Cpu, Disk], m.Sensors);
+        Assert.Null(SensorMessage.FromJson(new SensorMessage("0.5.0", null, []).ToJson())!.Driver);
+    }
+
+    [Fact]
+    public void A_name_filled_with_zeros_is_found()
+    {
+        // As a real SSD tells it: 14 letters, then zeros up to 40.
+        SensorValue filled = Disk with { Hardware = "Example SSD 1T".PadRight(40, '\0') };
+        SensorMessage m = SensorMessage.FromJson(new SensorMessage("1", null, [filled]).ToJson())!;
+        Assert.Equal(36, ServicePicker.Disk(m.Sensors, "Example SSD 1T"));
+        Assert.Equal(["Example SSD 1T"], ServicePicker.DiskNames(m.Sensors));
+        Assert.Equal("Example HDD", SensorMessage.Clean("Example HDD     \0\0"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("hello")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("""{"v":2,"service":"9","sensors":[]}""")]
+    [InlineData("""{"v":1,"service":"1"}""")]
+    [InlineData("""{"v":1,"service":"1","sensors":[{"id":5}]}""")]
+    public void Anything_else_is_no_message(string line) => Assert.Null(SensorMessage.FromJson(line));
+
+    [Fact]
+    public void Bad_values_are_left_out()
+    {
+        SensorMessage m = SensorMessage.FromJson("""{"v":1,"service":"1","sensors":[null,{"id":"","part":"cpu","kind":"fan","name":"x","value":1},{"id":"/a","part":"cpu","kind":"fan","name":"x","value":7}]}""")!;
+        Assert.Equal(7, Assert.Single(m.Sensors).Value);
+        Assert.Single(SensorMessage.FromJson(new SensorMessage("1", null, [Cpu, Cpu with { Value = double.NaN }]).ToJson())!.Sensors);
+    }
+}
+
+public class ServicePickerTests
+{
+    static SensorValue T(string id, string part, string name, double value, string hardware = "", int? disk = null) => new(id, part, "temperature", name, value, hardware, disk);
+    static SensorValue F(string id, string name, double rpm) => new(id, "board", "fan", name, rpm, "ITE IT0000");
+
+    static readonly SensorValue[] Amd =
+    [
+        T("/cpu/t2", "cpu", "Core (Tctl/Tdie)", 64), T("/lpc/t0", "board", "Temperature #1", 63), T("/lpc/t1", "board", "Temperature #2", 39),
+        F("/lpc/f1", "Fan #2", 1811), F("/lpc/f2", "Fan #3", 0),
+        new("/lpc/v0", "board", "voltage", "Voltage #1", 1.41, "ITE IT0000"), new("/lpc/v1", "board", "voltage", "Voltage #2", 1.21, "ITE IT0000"),
+        T("/nvme/1/0", "disk", "Composite Temperature", 36, "Example SSD 1TB", 1), T("/nvme/1/2", "disk", "Temperature #2", 51, "Example SSD 1TB", 1), T("/nvme/1/10", "disk", "Warning Temperature", 74, "Example SSD 1TB", 1),
+        T("/hdd/2/0", "disk", "Temperature", 47, "Example HDD 8TB", 2),
+    ];
+
+    [Fact]
+    public void Finds_everything_on_an_AMD_PC()
+    {
+        Assert.Equal(64, ServicePicker.Cpu(Amd, "")!.Value);
+        Assert.Equal("/lpc/f1", ServicePicker.Fan(Amd, "", null)!.Id);
+        Assert.Equal(1.41, ServicePicker.CoreVoltage(Amd));
+        Assert.Null(ServicePicker.Board(Amd));
+        Assert.Equal((36.0, 47.0, null, null), (ServicePicker.Disk(Amd, 1), ServicePicker.Disk(Amd, 2), ServicePicker.Disk(Amd, 0), ServicePicker.Disk(Amd, (int?)null)));
+        Assert.Equal(("Example SSD 1TB", 51.0), ServicePicker.SecondDisk(Amd));
+        Assert.Equal(["Example SSD 1TB", "Example HDD 8TB"], ServicePicker.DiskNames(Amd));
+    }
+
+    [Fact]
+    public void Finds_the_package_on_an_Intel_PC()
+    {
+        SensorValue[] intel = [T("/c0", "cpu", "CPU Core #1", 50), T("/d0", "cpu", "CPU Core #1 Distance to TjMax", 50), T("/p", "cpu", "CPU Package", 58), T("/m", "cpu", "Core Max", 57), F("/f0", "Pump", 2900), F("/f1", "CPU Fan", 900), T("/b", "board", "Motherboard", 34), new("/v", "board", "voltage", "Vcore", 1.1)];
+        Assert.Equal("/p", ServicePicker.Cpu(intel, "")!.Id);
+        Assert.Equal("/f1", ServicePicker.Fan(intel, "", null)!.Id);
+        Assert.Equal((34.0, 1.1), (ServicePicker.Board(intel), ServicePicker.CoreVoltage(intel)));
+        Assert.DoesNotContain(ServicePicker.CpuChoices(intel), s => s.Id == "/d0");
+    }
+
+    [Fact]
+    public void A_fan_that_stops_stays_the_same_fan()
+    {
+        SensorValue[] quiet = [F("/f0", "Fan #1", 700), F("/f1", "Fan #2", 0)];
+        Assert.Equal(0, ServicePicker.Fan(quiet, "", "/f1")!.Value);
+        Assert.Null(ServicePicker.Fan([F("/f1", "Fan #2", 0)], "", null));
+        // The fan of the processor starts later than the one of the case, and stays from then on.
+        Assert.Equal("/case", ServicePicker.Fan([F("/cpu", "CPU Fan", 0), F("/case", "Fan #2", 600)], "", null)!.Id);
+        Assert.Equal("/cpu", ServicePicker.Fan([F("/cpu", "CPU Fan", 500), F("/case", "Fan #2", 600)], "", "/case")!.Id);
+        Assert.Equal("/cpu", ServicePicker.Fan([F("/cpu", "CPU Fan", 0), F("/case", "Fan #2", 600), F("/cpu2", "CPU Fan 2", 400)], "", "/cpu")!.Id);
+    }
+
+    [Fact]
+    public void Own_choice_is_not_replaced()
+    {
+        Assert.Equal(39, ServicePicker.Cpu(Amd, "/lpc/t1")!.Value);
+        Assert.Null(ServicePicker.Cpu(Amd, "/gone"));
+        Assert.Null(ServicePicker.Fan(Amd, "/gone", "/lpc/f1"));
+    }
+
+    [Fact]
+    public void Sensors_that_are_not_connected_do_not_count()
+    {
+        Assert.Null(ServicePicker.Cpu([T("/a", "cpu", "CPU Package", 0), T("/b", "cpu", "Core Max", 255)], ""));
+        Assert.Null(ServicePicker.CoreVoltage([new("/v", "board", "voltage", "Vcore", 0.01), new("/w", "board", "voltage", "Voltage #1", 1.2, "Nuvoton NCT0000")]));
+    }
+
+    [Fact]
+    public void A_disk_by_name_only_when_it_is_clear()
+    {
+        Assert.Equal(47, ServicePicker.Disk(Amd, "example hdd 8tb "));
+        Assert.Null(ServicePicker.Disk([.. Amd, T("/hdd/3/0", "disk", "Temperature", 40, "Example HDD 8TB", 3)], "Example HDD 8TB"));
+        // The twin sleeps: it is there, but has no temperature.
+        Assert.Null(ServicePicker.Disk([.. Amd, new("/hdd/3", "disk", "present", "Disk", 1, "Example HDD 8TB", 3)], "Example HDD 8TB"));
+    }
+
+    [Fact]
+    public void The_missing_program_is_named()
+    {
+        Settings s = Settings.FromJson(null);
+        Assert.Equal("service", new Assessor().Assess(new Snapshot { Sensors = FeedState.Missing, ServiceMissing = true }, s, default).Issues.Single(i => i.Kind == IssueKind.NoSensors).Subject);
+        Assert.Equal("sensors", new Assessor().Assess(new Snapshot { Sensors = FeedState.Missing }, s, default).Issues.Single(i => i.Kind == IssueKind.NoSensors).Subject);
+    }
+}

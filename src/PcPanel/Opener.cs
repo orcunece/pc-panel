@@ -15,6 +15,7 @@ internal static class Opener
     }
 
     public static void Tasks() => Start("taskmgr.exe");
+    public static void Services() => Start("services.msc");
     public static void Network() => Start("control.exe", "/name Microsoft.NetworkAndSharingCenter");
     public static void Drive(string letter) => Start("explorer.exe", letter + @":\");
     public static void Forecast(City c) => Start(OpenMeteo.PageUrl(c));

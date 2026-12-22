@@ -35,8 +35,10 @@ public sealed record Snapshot
     public DateTime Now { get; init; }
     public string Machine { get; init; } = Environment.MachineName;
     public TimeSpan Uptime { get; init; }
-    /// <summary>State of AIDA64 when the person relies on it, otherwise Live.</summary>
+    /// <summary>State of the program that measures temperatures, when this PC has one; otherwise Live.</summary>
     public FeedState Sensors { get; init; }
+    /// <summary>The missing program is the sensor service, not AIDA64.</summary>
+    public bool ServiceMissing { get; init; }
     public double? CpuLoad { get; init; }
     public double? CpuTemperature { get; init; }
     public double? CpuClock { get; init; }
