@@ -12,6 +12,7 @@ public sealed class Collector : IDisposable
     private readonly SystemInfo system = new();
     private readonly Adapters adapters = new();
     private readonly Drives drives = new();
+    private readonly DiskCounters counters = new();
     private readonly ProgramRanking ranking = new(Environment.ProcessorCount);
     private readonly History cpu = new(), gpu = new();
     // Kept while AIDA64 is closed, so the panel does not change its shape then.
@@ -75,6 +76,7 @@ public sealed class Collector : IDisposable
         string? Temp(string? id) => aida.Number(id) is double c ? Format.Temperature(c, settings.Fahrenheit) : null;
 
         IReadOnlyDictionary<string, string> disks = SensorPicker.Disks(all);
+        IReadOnlyDictionary<string, History> busy = counters.Read(settings.Shows("disk") && settings.Shows("diskactive") ? drives.Volumes.Where(v => v.Kind != DriveKind.Cloud).Select(v => v.Letter) : [], seconds);
         var shot = new Snapshot
         {
             Now = DateTime.Now,
@@ -100,14 +102,14 @@ public sealed class Collector : IDisposable
             TopMemory = programs.Memory,
             Adapters = nics,
             Drives = [.. drives.Volumes.Select(v => new DriveInfoLine(v.Letter, v.Label, settings.DriveKinds.GetValueOrDefault(v.Letter) is var k && k != DriveKind.Auto ? k : v.Kind,
-                100.0 * (v.Total - v.Free) / v.Total, v.Free, AidaFeed.Parse(DiskFor(v) is { Length: > 0 } disk ? disks.GetValueOrDefault(disk) : null), DiskFor(v) is { Length: > 0 }))],
+                100.0 * (v.Total - v.Free) / v.Total, v.Free, AidaFeed.Parse(DiskFor(v) is { Length: > 0 } disk ? disks.GetValueOrDefault(disk) : null), DiskFor(v) is { Length: > 0 }, busy.GetValueOrDefault(v.Letter)))],
             Details = new Dictionary<string, string?>
             {
                 ["cpuboard"] = Temp("TCPU"), ["mult"] = Unit("SCPUMUL", "x", "0.0"), ["fsb"] = Unit("SCPUFSB", " MHz"), ["vcore"] = Unit("VCPU", " V", "0.000"), ["vid"] = Unit("VCPUVID", " V", "0.000"),
                 ["gpupw"] = Unit(SensorPicker.GpuPower(all, gpuNumber), " W", "0.0"), ["gpudyn"] = Video(SensorPicker.VideoShared(all, gpuNumber)) is long d ? Format.Gigabytes(d) + " GB" : null,
                 ["free"] = Format.Gigabytes(total - used) + " GB", ["virt"] = Format.Percent(commit), ["mclk"] = Unit("SMEMCLK", " MHz"), ["mspd"] = aida["SMEMSPEED"], ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
                 ["link"] = nics.FirstOrDefault(n => n.Id == "eth")?.LinkSpeed is long s && s > 0 ? (s / 1_000_000) + " Mbps" : null, ["extip"] = aida["SEXTIPADDR"],
-                ["d2"] = Temp(SensorPicker.SecondDriveTemperature(all)), ["act1"] = Unit("SDSK1ACT", "%"), ["act2"] = Unit("SDSK2ACT", "%"), ["act3"] = Unit("SDSK3ACT", "%"), ["board"] = Temp("TMOBO"), ["aux"] = Temp("TAUX"),
+                ["d2"] = Temp(SensorPicker.SecondDriveTemperature(all)), ["board"] = Temp("TMOBO"), ["aux"] = Temp("TAUX"),
             },
         };
         // What this PC never had is left out; what it had once shows a dash while it is missing.
@@ -129,5 +131,9 @@ public sealed class Collector : IDisposable
         }
     }
 
-    public void Dispose() => adapters.Dispose();
+    public void Dispose()
+    {
+        adapters.Dispose();
+        counters.Dispose();
+    }
 }

@@ -288,7 +288,7 @@ internal sealed class SettingsWindow : Window
         ["gpu"] = [("gpugraph", "Graph"), ("gpuclock", "Speed"), ("gpusoc", "Second temperature"), ("vram", "Video memory")],
         ["mem"] = [("ram", "Memory"), ("memapps", "Top programs")],
         ["net"] = [("netgraph", "Graphs"), ("netip", "Address")],
-        ["disk"] = [("diskfree", "Free space"), ("disktemp", "Temperatures")],
+        ["disk"] = [("diskfree", "Free space"), ("disktemp", "Temperatures"), ("diskactive", "Activity")],
     };
 
     private void Set(string id, bool visible) { if (visible) S.Hidden.Remove(id); else S.Hidden.Add(id); Changed(true); }

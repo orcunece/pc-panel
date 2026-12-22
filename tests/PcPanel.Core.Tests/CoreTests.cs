@@ -383,6 +383,27 @@ public class SensorTests
     }
 }
 
+public class DiskActivityTests
+{
+    [Theory]
+    [InlineData(100.0, 0.0)] [InlineData(98.5, 1.5)] [InlineData(0.0, 100.0)] [InlineData(100.4, 0.0)] [InlineData(-3.0, 100.0)]
+    public void Idle_time_becomes_activity(double idle, double busy) => Assert.Equal(busy, DiskActivity.FromIdle(idle)!.Value, 6);
+
+    [Fact]
+    public void No_value_is_not_zero_activity()
+    {
+        Assert.Null(DiskActivity.FromIdle(null));
+        Assert.Null(DiskActivity.FromIdle(double.NaN));
+    }
+
+    [Fact]
+    public void Many_drives_go_to_more_rows()
+    {
+        Assert.Equal([1, 1, 2, 3, 4, 3, 3], Enumerable.Range(0, 7).Select(DiskActivity.Columns));
+        Assert.Equal([3, 5, 6], new[] { 3, 4, 5, 6 }.Where(DiskActivity.HasWord));
+    }
+}
+
 public class WeatherTests
 {
     const string Answer = """{"current":{"time":"2026-12-22T19:30","temperature_2m":5.2,"apparent_temperature":3.7,"relative_humidity_2m":100,"wind_speed_10m":2.7,"weather_code":45,"is_day":0},"daily":{"time":["2026-12-22","2026-12-23","2026-12-24"],"weather_code":[61,71,3],"temperature_2m_max":[10.5,6.5,7.0],"temperature_2m_min":[1.1,-1.3,2.0],"precipitation_sum":[1.00,0.90,7.40],"sunset":["2026-12-22T16:56","2026-12-23T16:56","2026-12-24T16:57"]}}""";

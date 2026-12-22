@@ -24,7 +24,7 @@ internal sealed class PanelView
         ("gpupw", "gpu", "Power"), ("gpudyn", "gpu", "Shared memory"),
         ("free", "mem", "Free memory"), ("virt", "mem", "Virtual memory"), ("mclk", "mem", "Speed"), ("mspd", "mem", "Type"), ("ratio", "mem", "DRAM:FSB ratio"), ("tim", "mem", "Timings"),
         ("link", "net", "Link speed"), ("extip", "net", "External IP"),
-        ("d2", "disk", "Second drive sensor"), ("act1", "disk", "Disk 1 activity"), ("act2", "disk", "Disk 2 activity"), ("act3", "disk", "Disk 3 activity"),
+        ("d2", "disk", "Second drive sensor"),
         ("board", "board", "Motherboard"), ("aux", "board", "Aux"),
     ];
 
@@ -116,7 +116,7 @@ internal sealed class PanelView
     {
         WeatherService.State w = weather(settings.Cities[city]);
         return string.Join('|', revision, issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject)) : "",
-            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor)),
+            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null))),
             string.Join(',', data.Absent.Order()), data.GpuSecondName, data.VideoTotal is null, data.TopCpu.Count, data.TopMemory.Count, data.GpuLoad is null, city, w.Report?.Fetched.UtcTicks, w.Failed, Today(settings.Cities[city]), settings.DetailsOpen);
     }
 
@@ -610,7 +610,30 @@ internal sealed class PanelView
             });
             list.Children.Add(At(row, top: list.Children.Count > 0 ? 2 : 0));
         }
+        DriveInfoLine[] busy = [.. shown.Where(d => d.Activity is not null)];
+        if (settings.Shows("diskactive") && busy.Length > 0 && shortened < 3) list.Children.Add(At(Activity(busy, color), top: look.Em(0.5), right: -ActivityGap));
         return list;
+    }
+
+    private const double ActivityGap = 14;
+
+    /// <summary>One small graph per drive, side by side: how busy it was in the last minute.</summary>
+    private FrameworkElement Activity(DriveInfoLine[] drives, Brush color)
+    {
+        int columns = DiskActivity.Columns(drives.Length);
+        var table = new System.Windows.Controls.Primitives.UniformGrid { Columns = columns };
+        for (int i = 0; i < drives.Length; i++)
+        {
+            string letter = drives[i].Letter;
+            History minute = drives[i].Activity!;
+            var graph = new Graph(look, settings.GraphStyle, minute, color, null, null, s => Format.Percent(minute.Values[s]), () => "") { Height = Math.Max(16, Math.Round(settings.GraphHeight * 0.65)) };
+            AutomationProperties.SetName(graph, letter + ": " + T("Activity"));
+            On(graph.InvalidateVisual);
+            var word = Txt(() => DiskActivity.HasWord(drives.Length) ? T("active") : "", look.Dim);
+            Hit head = Click(Row(5, 1, Txt(() => letter + ":", color, bold: true), word, Txt(() => Format.Percent(minute.Last), bold: true)), T("Open Task Manager"), actions.Tasks);
+            table.Children.Add(At(Column(2, head, graph), top: i >= columns ? look.Em(0.4) : 0, right: ActivityGap));
+        }
+        return table;
     }
 
     // ---- details

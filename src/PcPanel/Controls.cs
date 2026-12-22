@@ -137,7 +137,7 @@ internal sealed class Graph : FrameworkElement
         dc.DrawLine(Thin(look.Text), new Point(x, 0), new Point(x, h));
         int ago = History.Length - 1 - i;
         Label(dc, read(i) + ", " + (ago == 0 ? Texts.T("now") : string.Format(Texts.T("{0} s ago"), ago)), 0, w);
-        Label(dc, peak(), 1, w);
+        if (peak() is { Length: > 0 } top) Label(dc, top, 1, w);
     }
 
     private static Pen Thin(Brush b) { var p = new Pen(b, 1); p.Freeze(); return p; }

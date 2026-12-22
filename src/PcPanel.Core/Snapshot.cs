@@ -25,7 +25,7 @@ public sealed record ProgramUse(string Name, double Value);
 
 public sealed record AdapterInfo(string Id, string Name, bool Exists, bool Connected, string? Address, double? Down, double? Up, long? LinkSpeed, History DownHistory, History UpHistory);
 
-public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, double UsedPercent, long FreeBytes, double? Temperature, bool HasSensor = true);
+public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, double UsedPercent, long FreeBytes, double? Temperature, bool HasSensor = true, History? Activity = null);
 
 public sealed record DetailLine(string Id, string Group, string? Value);
 

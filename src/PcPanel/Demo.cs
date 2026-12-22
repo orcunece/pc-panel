@@ -42,6 +42,8 @@ internal static class Demo
         Draw("10-download-peaks", _ => { }, s => s with { Adapters = [.. s.Adapters.Select(a => a.Id is "eth" or "vpn" ? a with { Down = 94_000, Up = 1_130_000, DownHistory = Bursts(8.4), UpHistory = Wave(1_100_000, 250_000, 3) } : a)] });
         Draw("11-laptop", _ => { }, s => s with { Adapters = [s.Adapters[0] with { Connected = false }, s.Adapters[1] with { Name = "VPN", Exists = false, Connected = false }, s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Address = "192.168.0.23" }] });
         Draw("12-size-unknown", _ => { }, s => s with { VideoTotal = null });
+        Draw("13-five-drives-turkish", s => s.Language = "tr", s => s with { Drives = [.. s.Drives, new("H", "PHOTOS", DriveKind.Hdd, 12, 900L << 30, 30, true, Busy(3, 8, 7)), new("I", "GAMES", DriveKind.Ssd, 60, 300L << 30, 41, true, Always(100))] });
+        Draw("14-four-drives", _ => { }, s => s with { Drives = [.. s.Drives, new("H", "PHOTOS", DriveKind.Hdd, 12, 900L << 30, 30, true, Always(100))] });
         Draw("9-large-details", s => s.DetailsOpen = true, s => s, fontSize: 20);
         Draw("8-graphite-low-opacity", s => { Theme(s, "Graphite"); s.Opacity = 75; s.GraphStyle = GraphStyle.Line; s.Icons = false; }, s => s);
     }
@@ -112,10 +114,25 @@ internal static class Demo
         png.Save(f);
     }
 
+    private static History Always(double value)
+    {
+        var h = new History();
+        for (int i = 0; i < History.Length; i++) h.Add(value);
+        return h;
+    }
+
     private static History Wave(double middle, double swing, double seed)
     {
         var h = new History();
         for (int i = 0; i < History.Length; i++) h.Add(Math.Max(0.5, middle + swing * Math.Sin(i * 0.55 + seed) + swing * 0.8 * Math.Sin(i * 1.7 + seed)));
+        return h;
+    }
+
+    private static History Busy(double low, int every, int seed)
+    {
+        var h = new History();
+        var r = new Random(seed);
+        for (int i = 0; i < History.Length; i++) h.Add(i % every < 2 ? 25 + r.Next(60) : r.NextDouble() * low);
         return h;
     }
 
@@ -138,7 +155,7 @@ internal static class Demo
             MemoryUsed = 18200L << 20, MemoryTotal = 32100L << 20, VideoUsed = 4700L << 20, VideoTotal = 8192L << 20, CpuHistory = Wave(22, 8, 0), GpuHistory = Wave(28, 7, 1),
             TopCpu = [new("chrome", 5.8), new("Code", 4.1), new("explorer", 1.2)], TopMemory = [new("chrome", 4.4 * (1L << 30)), new("Code", 2.6 * (1L << 30)), new("explorer", 0.4 * (1L << 30))],
             Adapters = [Nic("eth", "192.168.0.20", 1.12, 2.31), Nic("vpn", "10.8.0.2", 1.08, 2.24), Nic("ts", "100.64.0.1", 0, 0), Nic("wsl", "172.16.0.1", 0, 0)],
-            Drives = [new("C", "SYSTEM", DriveKind.Ssd, 41, 1100L << 30, 38), new("D", "DATA", DriveKind.Ssd, 58, 391L << 30, 35), new("E", "BACKUP", DriveKind.Hdd, 72, 2080L << 30, 33), new("G", "Google Drive", DriveKind.Cloud, 24, 76L << 30, null)],
+            Drives = [new("C", "SYSTEM", DriveKind.Ssd, 41, 1100L << 30, 38, true, Busy(6, 9, 2)), new("D", "DATA", DriveKind.Ssd, 58, 391L << 30, 35, true, Busy(18, 4, 1)), new("E", "BACKUP", DriveKind.Hdd, 72, 2080L << 30, 33, true, Busy(2, 17, 5)), new("G", "Google Drive", DriveKind.Cloud, 24, 76L << 30, null)],
             Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id == "extip" ? null : "42")),
         };
     }
