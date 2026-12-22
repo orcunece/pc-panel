@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using PcPanel.Core;
+using PcPanel.Desktop;
 using static PcPanel.Texts;
 
 namespace PcPanel;
@@ -289,7 +290,8 @@ internal sealed class SettingsWindow : Window
         ["head"] = [("clock", "Clock"), ("date", "Date"), ("uptime", "Uptime"), ("mascot", "Mascot"), ("status", "Status line")],
         ["weather"] = [("wxfeels", "Feels like, sunset"), ("wxair", "Humidity and wind"), ("wxdays", "Forecast")],
         ["cpu"] = [("cpugraph", "Graph"), ("cpuclock", "Speed"), ("cpupower", "Chip power"), ("cpufan", "Fan"), ("cpuapps", "Top programs")],
-        ["gpu"] = [("gpugraph", "Graph"), ("gpuclock", "Speed"), ("gpusoc", "Second temperature"), ("vram", "Video memory")],
+        ["gpu"] = [("gpugraph", "Graph"), ("gpuclock", "Speed"), ("gpusoc", "Second temperature"), ("gpupw", "Power"), ("vram", "Video memory")],
+        ["power"] = [("powergraph", "Graph"), ("pwtoday", "Energy today")],
         ["mem"] = [("ram", "Memory"), ("memapps", "Top programs")],
         ["net"] = [("netgraph", "Graphs"), ("netip", "Address")],
         ["disk"] = [("diskfree", "Free space"), ("disktemp", "Temperatures"), ("diskactive", "Activity")],
@@ -610,11 +612,19 @@ internal sealed class SettingsWindow : Window
 
     private FrameworkElement SensorTable()
     {
-        if (panel.Collector.Feed != FeedState.Live)
-            return Label(T("AIDA64 sends no data. In AIDA64 open Preferences, Hardware Monitoring, External Applications and turn on \"Enable writing sensor values to Registry\"."), 14, false, Soft);
-        return ChoiceTable(
-            ("cpu", T("Processor"), Source(panel.Collector.FoundCpuSensor, panel.Collector.TemperatureSensors, S.CpuSensor, v => S.CpuSensor = v)),
-            ("gpu", T("Graphics card"), Source(null, panel.Collector.GraphicsCards.Select(n => (n.ToString(), "GPU " + n)), S.GpuNumber == 0 ? "" : S.GpuNumber.ToString(), v => S.GpuNumber = v.Length == 0 ? 0 : int.Parse(v))));
+        Collector source = panel.Collector;
+        var lines = new List<(string, string, ComboBox)>();
+        bool aida = source.Feed == FeedState.Live;
+        if (aida) lines.Add(("cpu", T("Processor"), Source(source.FoundCpuSensor, source.TemperatureSensors, S.CpuSensor, v => S.CpuSensor = v)));
+        if (source.GraphicsCards.Count > 0 || S.GraphicsCard.Length > 0)
+            lines.Add(("gpu", T("Graphics card"), Source(source.FoundCard, source.GraphicsCards.Select(n => (n, n)), S.GraphicsCard, v => S.GraphicsCard = v)));
+        else if (source.AidaCards.Count > 0)
+            lines.Add(("gpu", T("Graphics card"), Source(null, source.AidaCards.Select(n => (n.ToString(), "GPU " + n)), S.GpuNumber == 0 ? "" : S.GpuNumber.ToString(), v => S.GpuNumber = v.Length == 0 ? 0 : int.Parse(v))));
+        var all = new List<FrameworkElement>();
+        if (S.UseAida && !aida) all.Add(Label(T("Processor temperature and fan come from AIDA64, which sends no data now. In AIDA64 open Preferences, Hardware Monitoring, External Applications and turn on \"Enable writing sensor values to Registry\"."), 14, false, Soft));
+        if (lines.Count > 0) all.Add(ChoiceTable([.. lines]));
+        all.Add(Check(T("Use AIDA64 for missing values when it is running"), S.UseAida, v => { S.UseAida = v; panel.ReadNow(); Changed(true); }));
+        return Stack(10, [.. all]);
     }
 
     /// <summary>Which adapter the main line and the VPN line show.</summary>

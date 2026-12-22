@@ -48,6 +48,14 @@ public static partial class SensorPicker
         return found.Count > 0 ? found[0] : null;
     }
 
+    /// <summary>
+    /// The AIDA64 card that is surely the shown one. AIDA64 has only numbers, so next to cards known by
+    /// name it counts only when both sides see exactly one card.
+    /// </summary>
+    /// <param name="known">How many cards the PC itself knows by name.</param>
+    public static int? SameGpu(IReadOnlyDictionary<string, Sensor> all, int known, int chosen) =>
+        known == 0 ? Gpu(all, chosen) : known == 1 && Gpus(all) is [int only] ? only : null;
+
     public static string? GpuTemperature(IReadOnlyDictionary<string, Sensor> all, int gpu)
     {
         foreach (string id in (string[])[$"TGPU{gpu}", $"TGPU{gpu}DIO"]) if (all.ContainsKey(id)) return id;

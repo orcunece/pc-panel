@@ -11,7 +11,7 @@ namespace PcPanel.Desktop;
 /// </summary>
 public sealed class Drives
 {
-    public sealed record Volume(string Letter, string Label, DriveKind Kind, long Total, long Free, string Model = "");
+    public sealed record Volume(string Letter, string Label, DriveKind Kind, long Total, long Free, string Model = "", double? Temperature = null);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint creation, uint flags, nint template);
@@ -19,6 +19,8 @@ public sealed class Drives
     private static extern bool DeviceIoControl(SafeFileHandle h, uint code, byte[] input, int inSize, byte[] output, int outSize, out int returned, nint overlapped);
 
     private readonly Dictionary<string, (DriveKind Kind, string Model)> kinds = [];
+    /// <summary>Disks without a temperature: after three questions they are asked only every 15 minutes.</summary>
+    private readonly Dictionary<string, (int Times, long Next)> silent = [];
     private volatile IReadOnlyList<Volume> volumes = [];
     private TimeSpan readAt = TimeSpan.MinValue;
     private int busy;
@@ -49,11 +51,35 @@ public sealed class Drives
                 // A letter can go to another disk later: label and size are part of the memory.
                 string identity = $"{letter}|{d.VolumeLabel}|{d.TotalSize}";
                 if (!kinds.TryGetValue(identity, out (DriveKind Kind, string Model) disk)) kinds[identity] = disk = Describe(letter, d);
-                list.Add(new Volume(letter, d.VolumeLabel, disk.Kind, d.TotalSize, d.TotalFreeSpace, disk.Model));
+                list.Add(new Volume(letter, d.VolumeLabel, disk.Kind, d.TotalSize, d.TotalFreeSpace, disk.Model, disk.Kind == DriveKind.Ssd ? Temperature(letter, identity) : null));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the drive went away */ }
         }
         return list;
+    }
+
+    /// <summary>
+    /// The temperature Windows reads from an SSD, without extra rights. Hard disks are left out: they
+    /// rarely answer here, and a question could wake them.
+    /// </summary>
+    private double? Temperature(string letter, string identity)
+    {
+        const uint QueryProperty = 0x2D1400;
+        const int DeviceTemperature = 52, Head = 24, Entry = 16;
+        if (Environment.TickCount64 < silent.GetValueOrDefault(identity).Next) return null;
+        using SafeFileHandle h = CreateFileW($@"\\.\{letter}:", 0, 3, 0, 3, 0, 0);
+        var question = new byte[12];
+        var output = new byte[1024];
+        BitConverter.TryWriteBytes(question, DeviceTemperature);
+        if (!h.IsInvalid && DeviceIoControl(h, QueryProperty, question, question.Length, output, output.Length, out int n, 0) && n >= Head + Entry && BitConverter.ToUInt16(output, 12) > 0
+            && BitConverter.ToInt16(output, Head + 2) is short celsius and > 0 and < 150)
+        {
+            silent.Remove(identity);
+            return celsius;
+        }
+        int times = silent.GetValueOrDefault(identity).Times + 1;
+        silent[identity] = (times, times < 3 ? 0 : Environment.TickCount64 + 15 * 60_000);
+        return null;
     }
 
     private static (DriveKind, string) Describe(string letter, DriveInfo drive)

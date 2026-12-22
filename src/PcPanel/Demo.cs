@@ -25,6 +25,10 @@ internal static class Demo
         Draw("4-list-open", _ => { }, s => Lost(NoVpn(s)), openList: true);
         Draw("5-light-full-5days", s => { Theme(s, "Daylight"); s.ForecastDays = 5; }, s => s with { Drives = [s.Drives[0], s.Drives[1] with { UsedPercent = 91, FreeBytes = 147L << 30 }, s.Drives[2] with { UsedPercent = 97, FreeBytes = 218L << 30 }, s.Drives[3]] });
         Draw("6-details-turkish", s => { s.DetailsOpen = true; s.Language = "tr"; }, s => s);
+        Draw("15-graphics-load", _ => { }, s => s with { GpuLoad = 97, GpuPower = 28, Power = PowerParts.From(64, 16, 28, GpuKind.Integrated), CoresPowerHistory = Step(16, 16, 1), GpuPowerHistory = Step(1, 28, 2), RestPowerHistory = Step(10, 20, 3) });
+        Draw("16-without-aida-turkish", s => s.Language = "tr", s => s with { CpuTemperature = null, CpuFan = null, Absent = new HashSet<string> { "cputemp", "cpufan" }, Drives = [s.Drives[0], s.Drives[1] with { Temperature = null, HasSensor = false }, s.Drives[2] with { Temperature = null, HasSensor = false }, s.Drives[3]] });
+        Draw("17-own-card", s => Theme(s, "Daylight"), s => s with { GpuPower = 210, Power = PowerParts.From(62, 45, 210, GpuKind.Separate), CoresPowerHistory = Step(20, 45, 1), GpuPowerHistory = Step(25, 210, 2), RestPowerHistory = Step(12, 17, 3) });
+        Draw("18-chip-only", _ => { }, s => s with { Power = PowerParts.From(34, null, null, GpuKind.Integrated), GpuPower = null, Absent = new HashSet<string> { "pwcores", "pwgpu", "pwrest", "gpupw" } });
         Draw("7-large-font", s => s.GraphStyle = GraphStyle.Bars, s => s, fontSize: 20);
         foreach ((string page, string[] open) in ((string, string[])[])[("Appearance", []), ("Show and hide", ["cpu", "net"]), ("Weather", []), ("Warnings", []), ("General", [])])
         {
@@ -121,6 +125,13 @@ internal static class Demo
         return h;
     }
 
+    private static History Step(double before, double after, double seed)
+    {
+        var h = new History();
+        for (int i = 0; i < History.Length; i++) h.Add((i < 22 ? before : after) * (1 + 0.06 * Math.Sin(i * 0.9 + seed)));
+        return h;
+    }
+
     private static History Wave(double middle, double swing, double seed)
     {
         var h = new History();
@@ -152,7 +163,7 @@ internal static class Demo
         {
             Now = new DateTime(2027, 1, 5, 9, 41, 16), Machine = "MY-PC", Uptime = new TimeSpan(1, 6, 20, 0), Sensors = FeedState.Live,
             SecondSensorDisk = "Example SSD 1TB",
-            CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 45, CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
+            CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 34, Power = PowerParts.From(34, 19, 4, GpuKind.Integrated), GpuPower = 4, EnergyToday = 0.31, EnergySeconds = 31_000, ChipPowerHistory = Wave(34, 4, 0), CoresPowerHistory = Wave(18, 3, 0), GpuPowerHistory = Wave(4, 1.2, 1), RestPowerHistory = Wave(11, 0.8, 2), CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
             MemoryUsed = 18200L << 20, MemoryTotal = 32100L << 20, VideoUsed = 4700L << 20, VideoTotal = 8192L << 20, CpuHistory = Wave(22, 8, 0), GpuHistory = Wave(28, 7, 1),
             TopCpu = [new("chrome", 5.8), new("Code", 4.1), new("explorer", 1.2)], TopMemory = [new("chrome", 4.4 * (1L << 30)), new("Code", 2.6 * (1L << 30)), new("explorer", 0.4 * (1L << 30))],
             Adapters = [Nic("eth", "192.168.0.20", 1.12, 2.31), Nic("vpn", "10.8.0.2", 1.08, 2.24), Nic("ts", "100.64.0.1", 0, 0), Nic("wsl", "172.16.0.1", 0, 0)],

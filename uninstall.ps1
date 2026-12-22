@@ -13,7 +13,7 @@ Start-Sleep -Seconds 1
 Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name PcPanel -ErrorAction SilentlyContinue
 if (Test-Path $app) { Remove-Item $app -Recurse -Force }
 if ($RemoveSettings) {
-    foreach ($name in 'settings.json', 'settings.json.damaged', 'settings.json.new', 'panel.log', 'panel.log.old') {
+    foreach ($name in 'settings.json', 'settings.json.damaged', 'settings.json.new', 'energy.json', 'energy.json.new', 'panel.log', 'panel.log.old') {
         $file = Join-Path $base $name
         if (Test-Path $file) { Remove-Item $file -Force }
     }

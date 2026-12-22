@@ -8,7 +8,7 @@
     <SelfContained>false</SelfContained>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
-    <Version>0.3.2</Version>
+    <Version>0.4.0</Version>
     <Product>PC Panel</Product>
     <DebugType>none</DebugType>
     <TieredPGO>false</TieredPGO>

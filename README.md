@@ -1,13 +1,16 @@
 # PC Panel
 
-A panel for the Windows desktop: clock, weather, processor, graphics, memory, networks and drives, with
+A panel for the Windows desktop: clock, weather, processor, graphics, power, memory, networks and drives, with
 a small mascot that shows how the PC feels. It stays at the edge of the screen behind your windows.
 
 ![The panel and its settings](docs/panel.png)
 
-- Load, memory, programs, networks and drives come from Windows. Temperatures, fan, power and graphics
-  come from [AIDA64](https://www.aida64.com/downloads). Without AIDA64 the panel runs, but these parts
-  show "No data".
+- Most values come from Windows and from the driver of your graphics card. The temperature of the
+  processor, the fan and the temperature of some disks need [AIDA64](https://www.aida64.com/downloads).
+  Without AIDA64 these values are left out.
+- **Power** shows which part uses how much: the cores of the processor, the graphics and the rest of the
+  chip. "Today" adds this up while the panel runs. It is not the whole PC: disks, fans and the display
+  do not report their power.
 - No administrator rights and no driver of its own.
 - English and Turkish.
 
@@ -15,7 +18,7 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 
 - Windows 11, or Windows 10 (not tested), 64-bit
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) and [Git](https://git-scm.com/downloads/win)
-- AIDA64 Extreme, for temperatures and graphics. It is a paid program with a free trial.
+- Optional: AIDA64 Extreme, for processor temperature and fan. It is a paid program with a free trial.
 
 In PowerShell:
 
@@ -39,7 +42,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 The script builds the panel, copies it to `%LOCALAPPDATA%\PcPanel\app` and starts it. The panel then
 starts with Windows; you can turn that off in its settings.
 
-## Set up AIDA64
+## Set up AIDA64 (optional)
 
 AIDA64 must run all the time and share its values:
 
@@ -89,8 +92,9 @@ Add `-RemoveSettings` to delete the settings and the log too.
 
 | You see | Try this |
 |---|---|
-| "No sensor data. Open AIDA64" | AIDA64 is closed, its trial has ended, or Registry sharing is off (see above) |
-| Graphics shows "No data", the rest works | Select all graphics values in AIDA64, or choose another card in General, Sensors |
+| "No sensor data. Open AIDA64" | AIDA64 is closed, its trial has ended, or Registry sharing is off (see above). If you do not use it any more, turn it off in General, Sensors |
+| Graphics shows "No data", the rest works | Update the driver of the graphics card, or choose another card in General, Sensors |
+| No "Power" part | This PC does not report the power of its processor |
 | Wrong processor temperature | General, Sensors |
 | No temperature on a drive | General, Drives. Virtual and cloud drives have none |
 | Your network is missing | General, Networks |
@@ -106,7 +110,7 @@ the city search. Settings and log are in `%LOCALAPPDATA%\PcPanel`.
 ## For developers
 
 - `src/PcPanel.Core`: all rules without Windows code, with tests
-- `src/PcPanel.Desktop`: reads Windows, AIDA64 and the weather; keeps the window above the desktop
+- `src/PcPanel.Desktop`: reads Windows, the graphics driver, AIDA64 and the weather; keeps the window above the desktop
 - `src/PcPanel`: the panel, the settings window and the tray icon
 
 ```powershell
@@ -119,3 +123,5 @@ The last command draws the panel in many states with sample values. `DesktopLaye
 above the desktop and below all windows, also after Win+D.
 
 Weather data: [Open-Meteo.com](https://open-meteo.com), CC BY 4.0.
+
+Graphics values: [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), MPL 2.0, unchanged.

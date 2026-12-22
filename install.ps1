@@ -38,6 +38,6 @@ finally {
 
 Write-Host "Installed in $app" -ForegroundColor Green
 if (-not (Test-Path 'HKCU:\Software\FinalWire\AIDA64\SensorValues' -ErrorAction SilentlyContinue)) {
-    Write-Host 'AIDA64 shares no values yet: temperatures and graphics show "No data". See "Set up AIDA64" in README.md.' -ForegroundColor Yellow
+    Write-Host 'AIDA64 shares no values: the temperature of the processor and the fan are left out. See "Set up AIDA64" in README.md.' -ForegroundColor Yellow
 }
 if (-not $NoStart) { Start-Process -FilePath $exe }

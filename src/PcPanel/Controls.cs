@@ -136,16 +136,16 @@ internal sealed class Graph : FrameworkElement
         double x = X(i, w);
         dc.DrawLine(Thin(look.Text), new Point(x, 0), new Point(x, h));
         int ago = History.Length - 1 - i;
-        Label(dc, read(i) + ", " + (ago == 0 ? Texts.T("now") : string.Format(Texts.T("{0} s ago"), ago)), 0, w);
-        if (peak() is { Length: > 0 } top) Label(dc, top, 1, w);
+        Label(this, look, dc, read(i) + ", " + (ago == 0 ? Texts.T("now") : string.Format(Texts.T("{0} s ago"), ago)), 0, w);
+        if (peak() is { Length: > 0 } top) Label(this, look, dc, top, 1, w);
     }
 
-    private static Pen Thin(Brush b) { var p = new Pen(b, 1); p.Freeze(); return p; }
-    private static double X(double i, double w) => i * w / (History.Length - 1);
+    internal static Pen Thin(Brush b) { var p = new Pen(b, 1); p.Freeze(); return p; }
+    internal static double X(double i, double w) => i * w / (History.Length - 1);
 
-    private void Label(DrawingContext dc, string text, double side, double w)
+    internal static void Label(Visual at, Look look, DrawingContext dc, string text, double side, double w)
     {
-        var t = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(look.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), look.Em(0.9), look.Text, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        var t = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(look.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), look.Em(0.9), look.Text, VisualTreeHelper.GetDpi(at).PixelsPerDip);
         double x = side * (w - t.Width - 10);
         dc.DrawRoundedRectangle(look.Track, null, new Rect(x, -6, t.Width + 10, t.Height + 2), 4, 4);
         dc.DrawText(t, new Point(x + 5, -5));
@@ -194,6 +194,75 @@ internal sealed class Graph : FrameworkElement
             dc.DrawGeometry(null, pen, line);
             start = end;
         }
+    }
+}
+
+/// <summary>One minute of parts on top of each other; the upper edge is the whole.</summary>
+internal sealed class PartsGraph : FrameworkElement
+{
+    private readonly Look look;
+    private readonly (History Values, Brush Color)[] parts;
+    private readonly Func<int, string> read;
+    private int? hover;
+    /// <summary>A PC that does nothing stays low instead of filling the graph.</summary>
+    private const double Floor = 30;
+
+    public PartsGraph(Look look, (History, Brush)[] parts, Func<int, string> read)
+    {
+        (this.look, this.parts, this.read) = (look, parts, read);
+        SnapsToDevicePixels = true;
+        MouseMove += (_, e) => SetHover(Math.Clamp((int)Math.Round(e.GetPosition(this).X / Math.Max(1, ActualWidth) * (History.Length - 1)), 0, History.Length - 1));
+        MouseLeave += (_, _) => SetHover(null);
+    }
+
+    private void SetHover(int? next)
+    {
+        if (next == hover) return;
+        hover = next;
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = ActualHeight;
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
+        const int n = History.Length;
+        // A second without all parts is a gap: a missing part must not look like less power.
+        bool Has(int i) => parts.All(p => p.Values.Values[i] is not null);
+        double Sum(int i, int count) => parts.Take(count).Sum(p => p.Values.Values[i] ?? 0);
+        double scale = h / (Math.Max(Floor, Enumerable.Range(0, n).Where(Has).Select(i => Sum(i, parts.Length)).DefaultIfEmpty(0).Max()) * 1.05);
+        for (int start = 0; start < n; start++)
+        {
+            if (!Has(start)) continue;
+            int end = start;
+            while (end + 1 < n && Has(end + 1)) end++;
+            for (int k = 0; k < parts.Length; k++)
+            {
+                Point At(int i, int count) => new(Graph.X(i, w), h - Sum(i, count) * scale);
+                var fill = new StreamGeometry();
+                using (StreamGeometryContext c = fill.Open())
+                {
+                    c.BeginFigure(At(start, k), true, true);
+                    for (int i = start; i <= end; i++) c.LineTo(At(i, k + 1), false, false);
+                    for (int i = end; i >= start; i--) c.LineTo(At(i, k), false, false);
+                }
+                var top = new StreamGeometry();
+                using (StreamGeometryContext c = top.Open())
+                {
+                    c.BeginFigure(At(start, k + 1), false, false);
+                    for (int i = start + 1; i <= end; i++) c.LineTo(At(i, k + 1), true, true);
+                }
+                fill.Freeze();
+                top.Freeze();
+                dc.DrawGeometry(Look.Fade(parts[k].Color, 0.3), null, fill);
+                dc.DrawGeometry(null, new Pen(parts[k].Color, 1.6) { LineJoin = PenLineJoin.Round }, top);
+            }
+            start = end;
+        }
+        if (hover is not int at) return;
+        dc.DrawLine(Graph.Thin(look.Text), new Point(Graph.X(at, w), 0), new Point(Graph.X(at, w), h));
+        int ago = n - 1 - at;
+        Graph.Label(this, look, dc, read(at) + ", " + (ago == 0 ? Texts.T("now") : string.Format(Texts.T("{0} s ago"), ago)), 0, w);
     }
 }
 

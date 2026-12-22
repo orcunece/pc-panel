@@ -17,9 +17,10 @@ public sealed class AidaFeed
     /// <summary>Everything AIDA64 shares now, by id; empty while the feed is not live.</summary>
     public IReadOnlyDictionary<string, Sensor> Values => values;
 
-    public FeedState Refresh(TimeSpan now)
+    /// <param name="wanted">False: AIDA64 is turned off in the settings.</param>
+    public FeedState Refresh(TimeSpan now, bool wanted = true)
     {
-        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(Path);
+        using RegistryKey? key = !wanted ? null : Registry.CurrentUser.OpenSubKey(Path);
         string? beat = key?.GetValue("Value.STIME") as string;
         FeedState state = freshness.Update(beat, now);
         if (key is null || state != FeedState.Live) { values.Clear(); lastBeat = null; return state; }

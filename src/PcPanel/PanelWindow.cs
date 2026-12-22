@@ -14,7 +14,7 @@ internal sealed class PanelWindow : Window
     private const double Gap = 12;
 
     private readonly DesktopLayer layer;
-    private readonly Collector collector = new();
+    private readonly Collector collector = new(Store.LoadEnergy(), Store.Log);
     private readonly WeatherService weather = new();
     private readonly Assessor assessor = new();
     private readonly PanelView view;
@@ -25,6 +25,7 @@ internal sealed class PanelWindow : Window
     private string display = "all";
     private FeedState? lastFeed;
     private double? dragFrom, dragTop;
+    private TimeSpan energySaved;
 
     public Settings Settings { get; private set; }
     public WeatherService Weather => weather;
@@ -67,6 +68,7 @@ internal sealed class PanelWindow : Window
             tray.Visible = false;
             tray.Dispose();
             layer.Dispose();
+            Store.SaveEnergy(collector.Energy);
             collector.Dispose();
             weather.Dispose();
             Store.Log("exit");
@@ -85,8 +87,19 @@ internal sealed class PanelWindow : Window
     private void Tick()
     {
         snapshot = collector.Read(Settings);
-        if (snapshot.Sensors != lastFeed) Store.Log($"AIDA64 data: {snapshot.Sensors}");
-        lastFeed = snapshot.Sensors;
+        if (collector.Feed != lastFeed) Store.Log($"AIDA64 data: {collector.Feed}");
+        lastFeed = collector.Feed;
+        if (collector.Feed == FeedState.Live && Settings is { UseAida: true, KnownAida: false })
+        {
+            Settings.KnownAida = true;
+            MakeMenus();
+            SaveSoon();
+        }
+        if (collector.Elapsed - energySaved >= TimeSpan.FromMinutes(5))
+        {
+            energySaved = collector.Elapsed;
+            Store.SaveEnergy(collector.Energy);
+        }
         if (Settings.VpnAdapter.Length == 0 && snapshot.Adapters.FirstOrDefault(a => a is { Id: "vpn", Exists: true }) is AdapterInfo vpn && vpn.Name != Settings.KnownVpn)
         {
             Settings.KnownVpn = vpn.Name;
@@ -149,7 +162,7 @@ internal sealed class PanelWindow : Window
     {
         (string Text, Action Run)[] items = [(T("Settings"), OpenSettings), (T("Open AIDA64"), Opener.Aida), (T("Update the weather"), () => { weather.RefreshAll(); Redraw(); }), (T("Hide the panel"), ToggleVisible), (T("Exit"), Close)];
         var menu = new ContextMenu();
-        foreach ((string text, Action run) in items)
+        foreach ((string text, Action run) in items.Where(i => i.Run != Opener.Aida || Settings is { UseAida: true, KnownAida: true }))
         {
             var i = new MenuItem { Header = text };
             i.Click += (_, _) => run();

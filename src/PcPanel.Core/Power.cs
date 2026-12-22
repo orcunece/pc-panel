@@ -1,0 +1,113 @@
+using System.Text.Json;
+
+namespace PcPanel.Core;
+
+/// <summary>Integrated: inside the processor, its power is part of the chip. Separate: a card with its own power.</summary>
+public enum GpuKind { Unknown, Integrated, Separate }
+
+/// <summary>
+/// Power in watts, split into parts that add up to the total. Rest is calculated, not measured:
+/// memory controller and other parts of the chip. Null: not known in this second.
+/// </summary>
+public sealed record PowerParts(double? Total = null, double? Chip = null, double? Cores = null, double? Gpu = null, double? Rest = null)
+{
+    /// <summary>The parts are read a moment apart, so a small negative rest is only noise.</summary>
+    private const double Noise = 2;
+
+    /// <param name="measured">The card gave its power before: without it the total would look too low.</param>
+    public static PowerParts From(double? chip, double? cores, double? gpu, GpuKind kind, bool measured = false)
+    {
+        double? own = kind == GpuKind.Separate ? gpu : null;
+        double? total = kind == GpuKind.Separate && gpu is null && measured ? null : chip is null ? own : chip + (own ?? 0);
+        // A rest that may hold the graphics too would mislead: then only the whole chip is shown.
+        if (chip is not double all || cores is not double c || kind == GpuKind.Unknown || (kind == GpuKind.Integrated && gpu is null)) return new PowerParts(total, chip, null, own);
+        double rest = all - c - (kind == GpuKind.Integrated ? gpu!.Value : 0);
+        return rest < -Noise ? new PowerParts(total, chip, null, own) : new PowerParts(total, chip, c, gpu, Math.Max(0, rest));
+    }
+}
+
+/// <summary>Reads the names Windows gives its energy counters: "RAPL_Package0_PKG", "RAPL_Package0_Core3_CORE".</summary>
+public static class EnergyMeter
+{
+    /// <param name="milliwatts">All instances of the counter "Energy Meter, Power".</param>
+    public static (double? Chip, double? Cores, double? Graphics) Read(IEnumerable<(string Name, double Value)> milliwatts)
+    {
+        double? chip = null, cores = null, plane = null, graphics = null;
+        foreach ((string name, double value) in milliwatts)
+        {
+            if (!name.StartsWith("RAPL_", StringComparison.OrdinalIgnoreCase) || value < 0) continue;
+            double watts = value / 1000;
+            switch (name[(name.LastIndexOf('_') + 1)..].ToUpperInvariant())
+            {
+                case "PKG": chip = (chip ?? 0) + watts; break;
+                case "CORE": cores = (cores ?? 0) + watts; break;
+                // Intel names: all cores together, and the graphics inside the processor.
+                case "PP0": plane = (plane ?? 0) + watts; break;
+                case "PP1": graphics = (graphics ?? 0) + watts; break;
+            }
+        }
+        // A counter that exists but never counts is no value.
+        return (chip > 0 ? chip : null, cores > 0 ? cores : plane > 0 ? plane : null, graphics);
+    }
+}
+
+/// <summary>Energy of one day, added up from the measured watts. Sleep and gaps count as nothing.</summary>
+public sealed class EnergyDay
+{
+    private static readonly TimeSpan LongestGap = TimeSpan.FromSeconds(15);
+    private TimeSpan? last;
+
+    public string Day { get; set; } = "";
+    public double WattHours { get; set; }
+    public double Seconds { get; set; }
+
+    /// <param name="now">When the watts were measured: the same reading twice adds nothing.</param>
+    public void Add(DateOnly today, double? watts, TimeSpan now)
+    {
+        string day = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        if (day != Day) (Day, WattHours, Seconds) = (day, 0, 0);
+        if (watts is double w && last is TimeSpan before && now > before && now - before <= LongestGap)
+        {
+            double seconds = (now - before).TotalSeconds;
+            WattHours += w * seconds / 3600;
+            Seconds += seconds;
+        }
+        last = watts is null ? null : now;
+    }
+
+    public string ToJson() => JsonSerializer.Serialize(this);
+
+    public static EnergyDay FromJson(string? json)
+    {
+        try
+        {
+            EnergyDay? d = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<EnergyDay>(json);
+            return d is null || d.Day is null || !(d.WattHours >= 0 && d.Seconds >= 0) ? new EnergyDay() : d;
+        }
+        catch (JsonException) { return new EnergyDay(); }
+    }
+}
+
+public static class GraphicsPicker
+{
+    /// <summary>Two cards of the same model get a number.</summary>
+    public static string[] Names(IEnumerable<string> names)
+    {
+        var list = new List<string>();
+        foreach (string name in names)
+        {
+            string own = name;
+            for (int n = 2; list.Contains(own); n++) own = $"{name} ({n})";
+            list.Add(own);
+        }
+        return [.. list];
+    }
+
+    /// <summary>Automatic: a card of its own comes before graphics inside the processor. A missing choice is never replaced.</summary>
+    public static int? Pick(IReadOnlyList<(string Name, GpuKind Kind)> cards, string chosen)
+    {
+        int Find(Func<(string Name, GpuKind Kind), bool> which) { for (int i = 0; i < cards.Count; i++) if (which(cards[i])) return i; return -1; }
+        int found = chosen.Length > 0 ? Find(c => c.Name == chosen) : Find(c => c.Kind == GpuKind.Separate) is int own and >= 0 ? own : cards.Count > 0 ? 0 : -1;
+        return found < 0 ? null : found;
+    }
+}

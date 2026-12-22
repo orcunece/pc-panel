@@ -21,7 +21,7 @@ internal sealed class PanelView
     public static readonly (string Id, string Group, string Label)[] DetailRows =
     [
         ("cpuboard", "cpu", "Board sensor"), ("mult", "cpu", "Multiplier"), ("fsb", "cpu", "FSB"), ("vcore", "cpu", "Core voltage"), ("vid", "cpu", "VID"),
-        ("gpupw", "gpu", "Power"), ("gpudyn", "gpu", "Shared memory"),
+        ("gpudyn", "gpu", "Shared memory"),
         ("free", "mem", "Free memory"), ("virt", "mem", "Virtual memory"), ("mclk", "mem", "Speed"), ("mspd", "mem", "Type"), ("ratio", "mem", "DRAM:FSB ratio"), ("tim", "mem", "Timings"),
         ("link", "net", "Link speed"), ("extip", "net", "External IP"),
         ("d2", "disk", "Second drive sensor"),
@@ -30,7 +30,7 @@ internal sealed class PanelView
 
     public static string SectionName(string id) => id switch
     {
-        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "board" => T("Board"), _ => T("Details"),
+        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "board" => T("Board"), _ => T("Details"),
     };
 
     private readonly PanelActions actions;
@@ -239,7 +239,7 @@ internal sealed class PanelView
         if (settings.Shows("head") && settings.Shows("status")) stack.Children.Add(At(Status(), top: stack.Children.Count > 0 ? settings.Spacing : 0));
         foreach (string id in settings.Order.Where(settings.Shows))
         {
-            FrameworkElement? part = id switch { "weather" => Weather(), "cpu" => Cpu(), "gpu" => Gpu(), "mem" => Memory(), "net" => Network(), "disk" => DriveList(), _ => Details() };
+            FrameworkElement? part = id switch { "weather" => Weather(), "cpu" => Cpu(), "gpu" => Gpu(), "power" => PowerPart(), "mem" => Memory(), "net" => Network(), "disk" => DriveList(), _ => Details() };
             if (part is null) continue;
             if (stack.Children.Count > 0) stack.Children.Add(new Border { Height = 1, Background = look.Line, Margin = new Thickness(0, settings.Spacing, 0, 0) });
             stack.Children.Add(At(part, top: stack.Children.Count > 0 ? settings.Spacing : 0));
@@ -461,15 +461,20 @@ internal sealed class PanelView
         var heat = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(3, 0, 3, 0) };
         heat.Children.Add(At(Warning(() => state[id], 1.2), right: 5));
         heat.Children.Add(degrees);
-        Hit hot = Click(heat, T("Open AIDA64"), actions.Aida);
+        // The temperature opens the program that measures it.
+        bool aida = settings is { UseAida: true, KnownAida: true };
+        Hit hot = Click(heat, aida ? T("Open AIDA64") : tip, aida ? actions.Aida : open);
         hot.MinWidth = look.Em(4.6);
         On(() => hot.Normal = look.BackFor(state[id]));
-        var head = Row(8, 0, Click(Row(8, 1, Icon(id, color), title, Txt(() => Format.Percent(load()), em: 1.55, bold: true)), tip, open), hot);
+        Hit main = Click(Row(8, 1, Icon(id, color), title, Txt(() => Format.Percent(load()), em: 1.55, bold: true)), tip, open);
+        FrameworkElement head = data.Absent.Contains(id + "temp") ? main : Row(8, 0, main, hot);
         FrameworkElement? graph = !settings.Shows(id + "graph") ? null : id == "gpu" && data.GpuLoad is null ? NoData()
             : new Graph(look, settings.GraphStyle, history, color, null, null, i => Format.Percent(history.Values[i]), () => string.Format(T("Peak {0}"), Format.Percent(history.Peak))) { Height = settings.GraphHeight };
         if (graph is not null) { AutomationProperties.SetName(graph, name); On(graph.InvalidateVisual); }
         WrapPanel? line = null;
-        var shown = facts.Where(f => settings.Shows(f.Id) && !data.Absent.Contains(f.Id)).ToArray();
+        // The power of the chip has its own part when that is shown.
+        bool own = settings.Shows("power") && !data.Absent.Contains("power");
+        var shown = facts.Where(f => settings.Shows(f.Id) && !data.Absent.Contains(f.Id) && !(own && f.Id == "cpupower")).ToArray();
         if (shown.Length > 0 && shortened < 3)
         {
             line = new WrapPanel();
@@ -485,7 +490,7 @@ internal sealed class PanelView
         settings.Shows("cpuapps") && shortened < 1 && data.TopCpu.Count > 0 ? Click(Programs(() => data.TopCpu, settings.TopCpu, Format.Percent1), T("Open Task Manager"), actions.Tasks) : null);
 
     private FrameworkElement Gpu() => Chip("gpu", T("Graphics"), () => data.GpuLoad, () => data.GpuTemperature, data.GpuHistory, actions.Gpu, T("Open the graphics software"),
-        [("gpuclock", "Speed", () => Fact(data.GpuClock, " GHz", "0.00", 0.001)), ("gpusoc", data.GpuSecondName, () => Temp(data.GpuSecondTemperature))], settings.Shows("vram") && !data.Absent.Contains("vram") ? At(VideoMemory(), top: look.Em(0.2)) : null);
+        [("gpuclock", "Speed", () => Fact(data.GpuClock, " GHz", "0.00", 0.001)), ("gpusoc", data.GpuSecondName, () => Temp(data.GpuSecondTemperature)), ("gpupw", "Power", () => Fact(data.GpuPower, " W"))], settings.Shows("vram") && !data.Absent.Contains("vram") ? At(VideoMemory(), top: look.Em(0.2)) : null);
 
     /// <summary>A quiet row inside the graphics part: no icon and no own color, only a bar.</summary>
     private FrameworkElement VideoMemory()
@@ -504,6 +509,44 @@ internal sealed class PanelView
             bar.Set(Share(), look.For(state["vram"], color));
         });
         return Click(Column(look.Em(0.3), row, bar), T("Open the graphics software"), actions.Gpu);
+    }
+
+    // ---- power
+
+    /// <summary>Which part of the PC uses how much: the parts add up to the number in the head.</summary>
+    private FrameworkElement? PowerPart()
+    {
+        if (data.Absent.Contains("power")) return null;
+        static string Watt(double? v) => v is double d ? d.ToString("0", CultureInfo.CurrentCulture) + " W" : Format.None;
+        bool split = !data.Absent.Contains("pwcores");
+        List<(string Name, Func<double?> Value, History Past, Brush Color)> parts = [];
+        if (split) parts.Add(("Cores", () => data.Power.Cores, data.CoresPowerHistory, look.Of("cpu")));
+        else if (!data.Absent.Contains("pwchip")) parts.Add(("Chip", () => data.Power.Chip, data.ChipPowerHistory, look.Of("cpu")));
+        if (!data.Absent.Contains("pwgpu")) parts.Add(("GPU", () => data.Power.Gpu, data.GpuPowerHistory, look.Of("gpu")));
+        if (split) parts.Add(("Rest", () => data.Power.Rest, data.RestPowerHistory, look.Rest));
+
+        var today = Txt(() => settings.Shows("pwtoday") ? string.Format(T("Today {0} kWh"), data.EnergyToday.ToString("0.00", CultureInfo.CurrentCulture)) : "", look.Dim);
+        var head = Row(8, 1, Icon("power", look.Text), Txt(() => T("Power"), em: 1.1, bold: true), today, At(Right(Txt(() => Watt(data.Power.Total), em: 1.55, bold: true), 3.4), right: 3));
+        Hit button = Click(head, T("Open Task Manager"), actions.Tasks);
+        On(() =>
+        {
+            var measured = TimeSpan.FromSeconds(data.EnergySeconds);
+            button.ToolTip = string.Format(T("Processor and graphics, measured for {0} h {1} m. Not the whole PC."), (int)measured.TotalHours, measured.Minutes);
+        });
+        PartsGraph? graph = null;
+        if (settings.Shows("powergraph") && parts.Count > 0)
+        {
+            graph = new PartsGraph(look, [.. parts.Select(p => (p.Past, p.Color))], i => string.Join(", ", parts.Select(p => T(p.Name) + " " + Watt(p.Past.Values[i])))) { Height = settings.GraphHeight };
+            AutomationProperties.SetName(graph, T("Power"));
+            On(graph.InvalidateVisual);
+        }
+        var legend = new WrapPanel();
+        foreach (var p in parts)
+        {
+            var mark = new Border { Width = look.Em(0.6), Height = look.Em(0.6), CornerRadius = new CornerRadius(2), Background = p.Color, VerticalAlignment = VerticalAlignment.Center };
+            legend.Children.Add(At(Row(5, -1, mark, Txt(() => T(p.Name), look.Dim), Txt(() => Watt(p.Value()))), right: look.Em(0.9)));
+        }
+        return Column(look.Em(0.4), button, graph, parts.Count > 1 && shortened < 3 ? legend : null);
     }
 
     // ---- memory

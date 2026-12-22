@@ -19,6 +19,8 @@ internal sealed class Look
     public Brush Dim { get; }
     public Brush Line { get; }
     public Brush Track { get; }
+    /// <summary>For what is left over: a gray clearly apart from the colors of the named parts.</summary>
+    public Brush Rest { get; }
     public Brush Hover { get; }
     public Brush Amber { get; }
     public Brush Red { get; }
@@ -46,6 +48,7 @@ internal sealed class Look
         Solid = Make(background);
         (Text, Dim) = (Make(text), Make(dim));
         (Line, Track) = (Make(background.Mix(text, 0.2)), Make(background.Mix(text, 0.18)));
+        Rest = Make(background.Mix(text, Light ? 0.5 : 0.42));
         Hover = Make(text, 0.12);
         (Amber, Red) = (Make(amber), Make(red));
         (AmberBack, RedBack) = (Make(background.Mix(amber, 0.17)), Make(background.Mix(red, 0.2)));

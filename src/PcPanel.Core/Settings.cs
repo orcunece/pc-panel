@@ -37,7 +37,7 @@ public sealed class DisplaySize
 public sealed class Settings
 {
     public const int MaxCities = 5;
-    public static readonly string[] SectionIds = ["weather", "cpu", "gpu", "mem", "net", "disk", "more"];
+    public static readonly string[] SectionIds = ["weather", "cpu", "gpu", "power", "mem", "net", "disk", "more"];
     public static readonly string[] AdapterIds = ["eth", "vpn", "ts", "wsl", "wifi"];
     public static readonly string[] Fonts = ["Segoe UI", "Bahnschrift", "Verdana"];
 
@@ -84,7 +84,13 @@ public sealed class Settings
     public Dictionary<string, string> DriveSensors { get; set; } = [];
     /// <summary>AIDA64 id of the processor temperature; empty means automatic.</summary>
     public string CpuSensor { get; set; } = "";
-    /// <summary>Number of the graphics card in AIDA64; 0 means automatic.</summary>
+    /// <summary>Name of the graphics card; empty means automatic.</summary>
+    public string GraphicsCard { get; set; } = "";
+    /// <summary>Take values from AIDA64 that no other source has.</summary>
+    public bool UseAida { get; set; } = true;
+    /// <summary>AIDA64 gave values here before, so its absence is worth a word.</summary>
+    public bool KnownAida { get; set; }
+    /// <summary>Number of the graphics card in AIDA64; 0 means automatic. Used when no other source knows the card.</summary>
     public int GpuNumber { get; set; }
     public Dictionary<string, Limit> Limits { get; set; } = DefaultLimits();
     public Dictionary<string, DisplaySize> Displays { get; set; } = [];
@@ -149,7 +155,7 @@ public sealed class Settings
         Hidden ??= [];
         Order = Complete(Order, SectionIds);
         AdapterOrder = Complete(AdapterOrder, AdapterIds);
-        (MainAdapter, VpnAdapter, KnownVpn, CpuSensor) = (MainAdapter ?? "", VpnAdapter ?? "", KnownVpn ?? "", CpuSensor ?? "");
+        (MainAdapter, VpnAdapter, KnownVpn, CpuSensor, GraphicsCard) = (MainAdapter ?? "", VpnAdapter ?? "", KnownVpn ?? "", CpuSensor ?? "", GraphicsCard ?? "");
         GpuNumber = Math.Clamp(GpuNumber, 0, 16);
         DriveOrder = [.. (DriveOrder ?? []).Distinct()];
         DriveKinds ??= [];
@@ -177,7 +183,9 @@ public sealed class Settings
     private static List<string> Complete(List<string>? saved, string[] all)
     {
         List<string> list = [.. (saved ?? []).Where(all.Contains).Distinct()];
-        list.AddRange(all.Where(id => !list.Contains(id)));
+        // A new part of a later version comes after the same part as in the default order.
+        for (int i = 0; i < all.Length; i++)
+            if (!list.Contains(all[i])) list.Insert(i == 0 ? 0 : list.IndexOf(all[i - 1]) + 1, all[i]);
         return list;
     }
 

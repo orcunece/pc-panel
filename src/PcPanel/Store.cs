@@ -8,7 +8,7 @@ namespace PcPanel;
 internal static class Store
 {
     public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PcPanel");
-    private static readonly string SettingsFile = Path.Combine(Folder, "settings.json"), LogFile = Path.Combine(Folder, "panel.log");
+    private static readonly string SettingsFile = Path.Combine(Folder, "settings.json"), LogFile = Path.Combine(Folder, "panel.log"), EnergyFile = Path.Combine(Folder, "energy.json");
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "PcPanel";
 
     public static Settings Load()
@@ -31,18 +31,27 @@ internal static class Store
         catch (System.Text.Json.JsonException) { return false; }
     }
 
-    public static bool Save(Settings s)
+    public static bool Save(Settings s) => Write(SettingsFile, s.ToJson());
+
+    public static EnergyDay LoadEnergy()
+    {
+        try { return EnergyDay.FromJson(File.Exists(EnergyFile) ? File.ReadAllText(EnergyFile) : null); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new EnergyDay(); }
+    }
+
+    public static bool SaveEnergy(EnergyDay day) => Write(EnergyFile, day.ToJson());
+
+    private static bool Write(string file, string text)
     {
         try
         {
             Directory.CreateDirectory(Folder);
             // Write beside and swap: a power cut never leaves half a file.
-            string temporary = SettingsFile + ".new";
-            File.WriteAllText(temporary, s.ToJson());
-            File.Move(temporary, SettingsFile, true);
+            File.WriteAllText(file + ".new", text);
+            File.Move(file + ".new", file, true);
             return true;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("settings not saved: " + e.Message); return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log($"{Path.GetFileName(file)} not saved: {e.Message}"); return false; }
     }
 
     public static void Log(string text)

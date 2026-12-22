@@ -35,6 +35,7 @@ public sealed record Snapshot
     public DateTime Now { get; init; }
     public string Machine { get; init; } = Environment.MachineName;
     public TimeSpan Uptime { get; init; }
+    /// <summary>State of AIDA64 when the person relies on it, otherwise Live.</summary>
     public FeedState Sensors { get; init; }
     public double? CpuLoad { get; init; }
     public double? CpuTemperature { get; init; }
@@ -45,6 +46,15 @@ public sealed record Snapshot
     public double? GpuTemperature { get; init; }
     public double? GpuClock { get; init; }
     public double? GpuSecondTemperature { get; init; }
+    /// <summary>Only the graphics: never the power of a whole chip.</summary>
+    public double? GpuPower { get; init; }
+    public PowerParts Power { get; init; } = new();
+    public double EnergyToday { get; init; }
+    public double EnergySeconds { get; init; }
+    public History ChipPowerHistory { get; init; } = new();
+    public History CoresPowerHistory { get; init; } = new();
+    public History GpuPowerHistory { get; init; } = new();
+    public History RestPowerHistory { get; init; } = new();
     public string GpuSecondName { get; init; } = "SoC";
     /// <summary>Name of the disk with a second sensor.</summary>
     public string? SecondSensorDisk { get; init; }
