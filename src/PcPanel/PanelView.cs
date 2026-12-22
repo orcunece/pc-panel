@@ -653,6 +653,7 @@ internal sealed class PanelView
                 rows.Children.Add(Row(12, 0, Txt(() => id == "d2" && data.SecondSensorDisk is string disk ? string.Format(T("{0}, sensor 2"), disk) : T(label), look.Dim), Txt(() => data.Details.GetValueOrDefault(id) ?? Format.None)));
             body.Children.Add(At(rows, top: look.Em(0.6)));
         }
+        body.Children.Add(At(Row(12, 0, Txt(() => T("PC Panel version"), look.Dim), Txt(() => Program.Version, look.Dim)), top: look.Em(0.6)));
         return Column(0, head, body);
     }
 }

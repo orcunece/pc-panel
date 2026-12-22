@@ -74,6 +74,10 @@ internal sealed class SettingsWindow : Window
         Button close = Push(T("Close"), Close, true);
         DockPanel.SetDock(close, Dock.Right);
         footer.Children.Add(close);
+        TextBlock version = Label(string.Format(T("Version {0}"), Program.Version), 13, false, Soft);
+        version.Margin = new Thickness(0, 0, 16, 0);
+        DockPanel.SetDock(version, Dock.Right);
+        footer.Children.Add(version);
         Dockk(footer, Dock.Bottom, new Thickness(0, 1, 0, 0));
         tabs.Children.Clear();
         foreach (string p in Pages) tabs.Children.Add(Tab(p));

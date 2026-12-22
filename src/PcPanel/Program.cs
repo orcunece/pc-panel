@@ -6,6 +6,9 @@ namespace PcPanel;
 
 internal static class Program
 {
+    /// <summary>The version from the project file, such as 0.3.2.</summary>
+    public static string Version { get; } = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "";
+
     [STAThread]
     private static int Main(string[] args)
     {
