@@ -46,6 +46,8 @@ public sealed record Snapshot
     public double? GpuClock { get; init; }
     public double? GpuSecondTemperature { get; init; }
     public string GpuSecondName { get; init; } = "SoC";
+    /// <summary>Name of the disk with a second sensor.</summary>
+    public string? SecondSensorDisk { get; init; }
     /// <summary>Values this PC does not have. They are left out instead of showing a dash for ever.</summary>
     public IReadOnlySet<string> Absent { get; init; } = new HashSet<string>();
     public long MemoryUsed { get; init; }

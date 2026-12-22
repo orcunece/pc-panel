@@ -151,6 +151,7 @@ internal static class Demo
         return new Snapshot
         {
             Now = new DateTime(2027, 1, 5, 9, 41, 16), Machine = "MY-PC", Uptime = new TimeSpan(1, 6, 20, 0), Sensors = FeedState.Live,
+            SecondSensorDisk = "Example SSD 1TB",
             CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 45, CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
             MemoryUsed = 18200L << 20, MemoryTotal = 32100L << 20, VideoUsed = 4700L << 20, VideoTotal = 8192L << 20, CpuHistory = Wave(22, 8, 0), GpuHistory = Wave(28, 7, 1),
             TopCpu = [new("chrome", 5.8), new("Code", 4.1), new("explorer", 1.2)], TopMemory = [new("chrome", 4.4 * (1L << 30)), new("Code", 2.6 * (1L << 30)), new("explorer", 0.4 * (1L << 30))],

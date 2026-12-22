@@ -19,6 +19,7 @@ public sealed class Collector : IDisposable
     private readonly Dictionary<string, (string Disk, string Identity)> diskOf = [];
     private readonly HashSet<string> seen = [];
     private string gpuSecondName = "SoC";
+    private string? secondSensorDisk;
     private bool everLive;
     private int shownGpu;
     private TimeSpan last, programsAt = TimeSpan.MinValue;
@@ -56,6 +57,7 @@ public sealed class Collector : IDisposable
         if (gpuNumber > 0 && gpuNumber != shownGpu) { if (shownGpu > 0) gpu.Clear(); shownGpu = gpuNumber; }
         (string Id, string Name)? second = SensorPicker.GpuSecond(all, gpuNumber);
         if (second is not null) gpuSecondName = second.Value.Name;
+        secondSensorDisk = SensorPicker.DiskOfSecond(all, SensorPicker.SecondDriveTemperature(all)) ?? secondSensorDisk;
         double? load = system.CpuLoad(), gpuLoad = aida.Number(SensorPicker.GpuUse(all, gpuNumber));
         cpu.Add(load, seconds);
         gpu.Add(gpuLoad, seconds);
@@ -92,6 +94,7 @@ public sealed class Collector : IDisposable
             GpuClock = aida.Number(SensorPicker.GpuClock(all, gpuNumber)),
             GpuSecondTemperature = aida.Number(second?.Id),
             GpuSecondName = gpuSecondName,
+            SecondSensorDisk = secondSensorDisk,
             MemoryUsed = used,
             MemoryTotal = total,
             VideoUsed = Video(SensorPicker.VideoUsed(all, gpuNumber)),

@@ -650,7 +650,7 @@ internal sealed class PanelView
             Brush color = group.Key == "board" ? look.Text : look.Of(group.Key == "net" ? "eth" : group.Key);
             StackPanel rows = Column(0, Txt(() => SectionName(group.Key), color, bold: true));
             foreach ((string id, string _, string label) in group)
-                rows.Children.Add(Row(12, 0, Txt(() => T(label), look.Dim), Txt(() => data.Details.GetValueOrDefault(id) ?? Format.None)));
+                rows.Children.Add(Row(12, 0, Txt(() => id == "d2" && data.SecondSensorDisk is string disk ? string.Format(T("{0}, sensor 2"), disk) : T(label), look.Dim), Txt(() => data.Details.GetValueOrDefault(id) ?? Format.None)));
             body.Children.Add(At(rows, top: look.Em(0.6)));
         }
         return Column(0, head, body);

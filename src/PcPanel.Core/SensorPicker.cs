@@ -76,6 +76,10 @@ public static partial class SensorPicker
 
     public static string? SecondDriveTemperature(IReadOnlyDictionary<string, Sensor> all) => all.Keys.Where(k => SecondDriveSensor().IsMatch(k)).Order(StringComparer.Ordinal).FirstOrDefault();
 
+    /// <summary>The disk a second drive sensor belongs to: "THDD1TS2" is the second sensor of "THDD1".</summary>
+    public static string? DiskOfSecond(IReadOnlyDictionary<string, Sensor> all, string? id) =>
+        id is not null && id.EndsWith("TS2", StringComparison.Ordinal) && all.TryGetValue(id[..^3], out Sensor disk) && disk.Label.Trim().Length > 0 ? disk.Label.Trim() : null;
+
     /// <summary>Drive temperatures by disk name. Two disks of the same model get a number.</summary>
     public static IReadOnlyDictionary<string, string> Disks(IReadOnlyDictionary<string, Sensor> all)
     {

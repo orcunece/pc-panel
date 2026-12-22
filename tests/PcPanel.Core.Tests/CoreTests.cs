@@ -313,6 +313,9 @@ public class SensorTests
         Assert.Equal(("TGPU1SOC", "SoC"), SensorPicker.GpuSecond(Example, 1));
         Assert.Equal("FCPU", SensorPicker.CpuFan(Example));
         Assert.Equal("THDD1TS2", SensorPicker.SecondDriveTemperature(Example));
+        Assert.Equal("Example SSD 1TB", SensorPicker.DiskOfSecond(Example, "THDD1TS2"));
+        Assert.Null(SensorPicker.DiskOfSecond(Example, "THDD9TS2"));
+        Assert.Null(SensorPicker.DiskOfSecond(Example, null));
     }
 
     // Assumed names: no such PC was measured. The point is the order and the choice of the card.
