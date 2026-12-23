@@ -866,6 +866,73 @@ public class HealthTests
     }
 }
 
+public class DriveRecordTests
+{
+    // A healthy hard disk: errors, spin-up, reallocated, hours, temperature of the air, temperature, pending, uncorrectable.
+    static RecordLine[] Disk(uint reallocated = 0, uint pending = 0, uint uncorrectable = 0, byte value = 200) =>
+        [new(0x01, 200, 51, 0), new(0x03, 180, 21, 7900), new(0x05, value, 140, reallocated), new(0x09, 45, 0, 40000), new(0xBE, 40, 45, 60), new(0xC2, 30, 45, 50), new(0xC5, 200, 0, pending), new(0xC6, 100, 0, uncorrectable)];
+
+    [Fact]
+    public void Bad_sectors_are_a_caution_and_a_threshold_a_failure()
+    {
+        // Temperatures below their threshold do not count here.
+        Assert.Equal(DriveHealth.Good, DriveRecord.Judge(Disk(), false));
+        Assert.Equal(DriveHealth.Caution, DriveRecord.Judge(Disk(reallocated: 1), false));
+        Assert.Equal(DriveHealth.Caution, DriveRecord.Judge(Disk(pending: 8), false));
+        Assert.Equal(DriveHealth.Caution, DriveRecord.Judge(Disk(uncorrectable: 1), false));
+        Assert.Equal(DriveHealth.Good, DriveRecord.Judge(Disk(value: 140), false));
+        Assert.Equal(DriveHealth.Bad, DriveRecord.Judge(Disk(reallocated: 900, value: 139), false));
+    }
+
+    [Fact]
+    public void Without_thresholds_the_sectors_still_count()
+    {
+        RecordLine[] bare = [.. Disk(pending: 1).Select(l => l with { Threshold = 0 })];
+        Assert.Equal(DriveHealth.Caution, DriveRecord.Judge(bare, false));
+        Assert.Equal(DriveHealth.Good, DriveRecord.Judge([.. bare.Select(l => l with { Raw = 0 })], false));
+    }
+
+    [Fact]
+    public void What_is_not_counted_is_not_known()
+    {
+        Assert.Equal(DriveHealth.Unknown, DriveRecord.Judge([], false));
+        Assert.Equal(DriveHealth.Unknown, DriveRecord.Judge([new(0x09, 45, 0, 40000)], false));
+        Assert.Equal(DriveHealth.Unknown, DriveRecord.Judge([new(0x05, 100, 0, uint.MaxValue)], false));
+        Assert.Equal(DriveHealth.Good, DriveRecord.Judge([new(0x05, 100, 0, uint.MaxValue), new(0xC5, 100, 0, 0)], false));
+    }
+
+    [Fact]
+    public void An_ssd_is_judged_by_its_thresholds_only()
+    {
+        Assert.Equal(DriveHealth.Good, DriveRecord.Judge(Disk(reallocated: 12), true));
+        Assert.Equal(DriveHealth.Bad, DriveRecord.Judge(Disk(value: 10), true));
+        Assert.Equal(DriveHealth.Unknown, DriveRecord.Judge([new(0x05, 100, 0, 0)], true));
+        // Its spare room is used up, everything else is fine; and it is warm.
+        Assert.Equal(DriveHealth.Bad, DriveRecord.Judge([new(0x05, 100, 10, 0), new(0xE8, 9, 10, 0)], true));
+        Assert.Equal(DriveHealth.Good, DriveRecord.Judge([new(0x05, 100, 10, 0), new(0xBE, 40, 45, 0), new(0xC2, 40, 45, 0)], true));
+    }
+
+    [Fact]
+    public void A_life_of_nothing_needs_a_line_that_says_so()
+    {
+        Assert.True(DriveRecord.Knows(41, []));
+        Assert.False(DriveRecord.Knows(0, [new(0x05, 100, 10, 0), new(0xE8, 100, 10, 0)]));
+        Assert.True(DriveRecord.Knows(0, [new(0x05, 100, 10, 0), new(0xE7, 0, 10, 0)]));
+    }
+
+    [Fact]
+    public void Only_a_sure_threshold_counts()
+    {
+        Dictionary<byte, byte> first = new() { [0x01] = 51, [0x05] = 140, [0x07] = 200 };
+        DriveRecord.Trust(first, [(0x01, 0), (0x05, 0), (0x07, 200), (0x09, 0)]);
+        Assert.Equal(new byte[] { 0x01, 0x05 }, first.Keys.Order());
+        // A byte the maker uses for itself later on.
+        DriveRecord.Trust(first, [(0x01, 3), (0x05, 0)]);
+        DriveRecord.Trust(first, [(0x01, 0), (0x05, 0)]);
+        Assert.Equal(new byte[] { 0x05 }, first.Keys);
+    }
+}
+
 public class DiskNumberTests
 {
     static byte[] Answer(params int[] parts) => [.. parts.SelectMany(BitConverter.GetBytes)];

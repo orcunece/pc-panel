@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
 using DiskInfoToolkit.Enums.Interop;
+using DiskInfoToolkit.Interop.Enums;
 using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.Hardware.Storage;
 using LibreHardwareMonitor.PawnIo;
@@ -21,7 +22,12 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
     private static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
 
     private readonly Dictionary<string, (int Failures, long Next)> parts = [];
-    private sealed class DiskState { public List<SensorValue> Values = []; public long Next, Good; public int Misses; public bool Ever; public readonly HealthReadings Health = new(); public string? Unit; }
+    /// <param name="Thresholds">Those of the first reading: the library puts something else in their place later.</param>
+    private sealed record Record(StorageDevice Disk, Dictionary<byte, byte> Thresholds)
+    {
+        public object? Last;
+    }
+    private sealed class DiskState(Record record) { public readonly Record Record = record; public List<SensorValue> Values = []; public long Next, Good; public int Misses; public bool Ever; public readonly HealthReadings Health = new(); public string? Unit; }
     private readonly Dictionary<string, DiskState> disks = [];
     private Computer? computer;
 
@@ -37,7 +43,8 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
             (int failures, long next) = parts.GetValueOrDefault(id);
             if (h is StorageDevice disk)
             {
-                if (!disks.TryGetValue(id, out DiskState? state)) disks[id] = state = new DiskState();
+                // The same place can get another disk.
+                if (!disks.TryGetValue(id, out DiskState? state) || !ReferenceEquals(state.Record.Disk, disk)) disks[id] = state = new DiskState(Open(disk));
                 if (now >= next && now >= state.Next) ReadDisk(disk, id, state, failures, now);
                 values.Add(new SensorValue(id, "disk", "present", "Disk", 1, SensorMessage.Clean(h.Name), disk.Storage.DriveNumber));
                 values.AddRange(state.Values);
@@ -54,14 +61,19 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
     {
         int number = disk.Storage.DriveNumber;
         // Asking a sleeping hard disk for its temperature would wake it. An SSD has nothing to spin up.
-        if (!disk.Storage.IsSSD && !disk.Storage.IsNVMe && !Awake(number)) 
+        if (!disk.Storage.IsSSD && !disk.Storage.IsNVMe && !Awake(number))
         {
             (state.Values, state.Next) = ([.. state.Values.Where(v => v.Kind == "life")], now + DiskInterval);
             return;
         }
         bool answered = Update(disk, id, failures, now);
-        List<SensorValue> read = answered ? [.. Values(disk, "disk", number)] : [];
-        if (answered) state.Health.Add(Health(disk));
+        List<SensorValue> read = answered ? [.. Values(disk, "disk", number).Where(v => v.Kind != "life" || disk.Storage.IsNVMe || DriveRecord.Knows(v.Value, Lines(state.Record)))] : [];
+        if (answered)
+        {
+            DriveHealth before = state.Health.Settled;
+            state.Health.Add(Health(state.Record));
+            if (state.Health.Settled != before) log($"{SensorMessage.Clean(disk.Name)}: health {state.Health.Settled}{Counted(disk)}");
+        }
         if (read.Any(v => v is { Kind: "temperature", Value: > 0, Name: "Composite Temperature" or "Temperature" }))
         {
             if (state is { Misses: > 0, Ever: true }) log($"{SensorMessage.Clean(disk.Name)}: temperature is back after {state.Misses} tries");
@@ -74,11 +86,40 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
         if (!state.Ever || now - state.Good > DiskMemory) state.Values = read;
     }
 
-    /// <summary>The library reads the record of the disk together with its temperature and judges it.</summary>
-    private static DriveHealth Health(StorageDevice disk) => disk.Storage.Smart?.DiskStatus switch
+    private static RecordLine[] Lines(Record record) =>
+        [.. (record.Disk.Storage.Smart?.SmartAttributes.ToArray() ?? []).Select(a => new RecordLine(a.Info.ID, a.Attribute.CurrentValue, record.Thresholds.GetValueOrDefault(a.Info.ID), a.Attribute.RawValueUInt))];
+
+    /// <summary>The numbers behind the health of a hard disk, for the log.</summary>
+    private static string Counted(StorageDevice disk)
     {
-        DiskStatus.Good => DriveHealth.Good, DiskStatus.Caution => DriveHealth.Caution, DiskStatus.Bad => DriveHealth.Bad, _ => DriveHealth.Unknown,
-    };
+        if (disk.Storage.IsNVMe || disk.Storage.IsSSD) return "";
+        string Of(byte id) => disk.Storage.Smart?.SmartAttributes.ToArray().FirstOrDefault(a => a.Info.ID == id)?.Attribute.RawValueUInt.ToString() ?? "not counted";
+        return $" (sectors reallocated: {Of(DriveRecord.Reallocated)}, pending: {Of(DriveRecord.Pending)}, uncorrectable: {Of(DriveRecord.Uncorrectable)})";
+    }
+
+    private static Record Open(StorageDevice disk)
+    {
+        var thresholds = new Dictionary<byte, byte>();
+        DiskInfoToolkit.SmartAttribute[] lines = disk.Storage.Smart?.SmartAttributes.ToArray() ?? [];
+        if (!disk.Storage.IsNVMe) foreach (DiskInfoToolkit.SmartAttribute a in lines) thresholds[a.Info.ID] = a.Attribute.Threshold;
+        // These lines are the only ones with thresholds; the first reading after them is the first that is judged.
+        return new Record(disk, thresholds) { Last = lines.FirstOrDefault() };
+    }
+
+    /// <summary>The library reads the record of the disk together with its temperature. Unknown when it is still the one of the last time.</summary>
+    private static DriveHealth Health(Record record)
+    {
+        DiskInfoToolkit.Storage s = record.Disk.Storage;
+        DiskInfoToolkit.SmartAttribute[] lines = s.Smart?.SmartAttributes.ToArray() ?? [];
+        // Each reading makes new lines; after a failed one the old ones stand there.
+        if (lines.Length == 0 || ReferenceEquals(lines[0], record.Last)) return DriveHealth.Unknown;
+        record.Last = lines[0];
+        if (!s.IsNVMe) DriveRecord.Trust(record.Thresholds, lines.Select(a => (a.Info.ID, a.Attribute.Threshold)));
+        // Two old kinds of SSD write their record in another way.
+        if (s.SmartKey is SmartKey.Indilinx or SmartKey.JMicron60x) return DriveHealth.Unknown;
+        if (!s.IsNVMe) return DriveRecord.Judge(Lines(record), s.IsSSD);
+        return s.Smart!.DiskStatus switch { DiskStatus.Good => DriveHealth.Good, DiskStatus.Caution => DriveHealth.Caution, DiskStatus.Bad => DriveHealth.Bad, _ => DriveHealth.Unknown };
+    }
 
     private Computer Open()
     {

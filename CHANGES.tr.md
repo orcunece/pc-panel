@@ -2,6 +2,9 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.9.2 (2026-12-23)
+- Sabit disklerin sağlığı da görünüyor: bozuk sektör sarı, üreticinin sınırının altına inen bir değer kırmızı uyarı veriyor.
+
 ## 0.9.1 (2026-12-23)
 - Bulut sürücüsü artık ilk diskin sağlığını göstermiyor.
 - Bir disk sağlığını bildirmiyorsa satır kaybolmuyor, Ayrıntılar'da "bilinmiyor" yazıyor.

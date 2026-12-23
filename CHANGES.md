@@ -2,6 +2,9 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.9.2 (2026-12-23)
+- Hard disks tell their health too: bad sectors give a yellow warning, a value below the limit of the maker a red one.
+
 ## 0.9.1 (2026-12-23)
 - A cloud drive no longer shows the health of the first disk.
 - Details says "not known" when a drive does not tell its health, instead of leaving it out.
