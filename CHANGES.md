@@ -2,6 +2,9 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.14.2 (2026-12-23)
+- Choosing a program or folder for a click no longer leaves parts of other programs in the memory of the panel.
+
 ## 0.14.1 (2026-12-23)
 - PC Panel is open source now, with the MIT license. The setup program shows the license terms, also those of the parts from Microsoft.
 - The page About names all parts of others, and where their licenses are.

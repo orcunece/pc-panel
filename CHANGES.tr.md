@@ -2,6 +2,9 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.14.2 (2026-12-23)
+- Tıklama için program veya klasör seçmek artık panelin belleğinde başka programların parçalarını bırakmıyor.
+
 ## 0.14.1 (2026-12-23)
 - PC Panel artık açık kaynaklı, MIT lisansıyla. Kurulum lisans koşullarını gösteriyor, Microsoft'a ait parçalarınkini de.
 - Hakkında sayfası başkalarına ait bütün parçaları ve lisanslarının yerini söylüyor.

@@ -28,6 +28,7 @@ internal sealed class SettingsWindow : Window
     /// <summary>A list is open.</summary>
     private bool choosing;
     private (string Label, string Json)? undo;
+    private bool closed;
 
     private Settings S => panel.Settings;
     private Snapshot Now => panel.Latest;
@@ -47,7 +48,7 @@ internal sealed class SettingsWindow : Window
         panel.Fresh += OnFresh;
         // A number that is being typed counts, also when the window closes.
         Closing += (_, _) => Keyboard.ClearFocus();
-        Closed += (_, _) => { panel.Updates.Changed -= OnUpdates; panel.Fresh -= OnFresh; panel.Collector.Choosing = false; };
+        Closed += (_, _) => { panel.Updates.Changed -= OnUpdates; panel.Fresh -= OnFresh; panel.Collector.Choosing = false; closed = true; };
     }
 
     /// <summary>One page without the window, for pictures.</summary>
@@ -630,11 +631,11 @@ internal sealed class SettingsWindow : Window
         entries.Add((T("Choose a folder ..."), () => Browse(true)));
         entries.Add((T("Web page ..."), () => { typing.Add(id); Build(); }));
         entries.Add((ToolName(ClickTargets.Nothing), () => Take(ClickTargets.Nothing)));
-        void Browse(bool folder)
+        async void Browse(bool folder)
         {
-            string? path = null;
-            if (folder) { var ask = new Microsoft.Win32.OpenFolderDialog { Title = title }; if (ask.ShowDialog(this) == true) path = ask.FolderName; }
-            else { var ask = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = T("Programs") + "|*.exe;*.lnk;*.bat;*.cmd;*.msc|" + T("All files") + "|*.*", DereferenceLinks = false }; if (ask.ShowDialog(this) == true) path = ask.FileName; }
+            string? path = await FileChooser.Ask(this, folder, title);
+            // The panel may have ended while the person looked for a file.
+            if (closed) return;
             string value = (folder ? ClickTargets.Folder : ClickTargets.File) + path;
             if (path is not null && ClickTargets.Valid(id, value)) { there.Remove(path); Take(value); } else Build();
         }

@@ -17,6 +17,8 @@ internal static class Program
             try { Demo.Run(folder, names); File.WriteAllText(Path.Combine(folder, "done.txt"), "ok"); return 0; }
             catch (Exception e) { File.WriteAllText(Path.Combine(folder, "done.txt"), e.ToString()); return 1; }
         }
+        // Beside the panel that runs: before the look whether there is one.
+        if (ChooseRequest.From(args) is ChooseRequest request) return FileChooser.Answer(request);
         using var single = new Mutex(false, @"Local\PcPanel.Panel");
         try { if (!single.WaitOne(0)) return 0; }
         catch (AbandonedMutexException) { }

@@ -301,6 +301,31 @@ public class SettingsTests
     public void Only_a_real_file_is_an_older_one(string? json) => Assert.False(Settings.IsOlder(json));
 }
 
+public class ChooseRequestTests
+{
+    [Theory]
+    [InlineData(true, "Processor")]
+    [InlineData(false, "İşlemci \"a b\" --choose")]
+    [InlineData(false, "")]
+    public void Request_comes_back_from_its_arguments(bool folder, string title)
+    {
+        var request = new ChooseRequest(folder, 0x1_0000_0001, -1920, 40, 880, 820, "tr", title);
+        Assert.Equal(request, ChooseRequest.From(request.ToArguments()));
+    }
+
+    [Fact]
+    public void Other_arguments_are_no_request()
+    {
+        string[] good = [.. new ChooseRequest(false, 1, 2, 3, 4, 5, "en", "x").ToArguments()];
+        Assert.NotNull(ChooseRequest.From(good));
+        Assert.Null(ChooseRequest.From([]));
+        Assert.Null(ChooseRequest.From(good[..^1]));
+        Assert.Null(ChooseRequest.From([.. good, "more"]));
+        Assert.Null(ChooseRequest.From([.. good.Select((a, i) => i == 1 ? "drive" : a)]));
+        for (int n = 2; n < 7; n++) Assert.Null(ChooseRequest.From([.. good.Select((a, i) => i == n ? "1.5" : a)]));
+    }
+}
+
 public class ToldIssueTests
 {
     private static readonly DateTime Start = new(2027, 1, 5, 9, 0, 0);
