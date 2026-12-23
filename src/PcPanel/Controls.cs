@@ -21,6 +21,9 @@ internal sealed class Hit : ButtonBase
     public Brush Normal { get => normal; set { normal = value; Paint(); } }
     /// <summary>Background under the mouse.</summary>
     public Brush Over { get; set; }
+    /// <summary>What a click does, for the menu of the right mouse button; empty when there is nothing to say.</summary>
+    public string Does { get; set; } = "";
+    public Action? Run { get; }
 
     public Hit(Look look, UIElement content, string name, Action? run)
     {
@@ -32,7 +35,9 @@ internal sealed class Hit : ButtonBase
         // Without a click it stays enabled: graphs and tabs inside still need the mouse.
         active = run is not null;
         Cursor = run is null ? null : Cursors.Hand;
-        if (name.Length > 0) { AutomationProperties.SetName(this, name); if (run is not null) ToolTip = name; }
+        // No tool tip: it would cover what the person wants to read. The arrow beside the title and the menu say it.
+        (Run, Does) = (run, name);
+        if (name.Length > 0) AutomationProperties.SetName(this, name);
         if (run is not null) Click += (_, e) => { e.Handled = true; run(); };
         Paint();
     }
@@ -52,6 +57,46 @@ internal sealed class Hit : ButtonBase
         var t = new ControlTemplate(typeof(Hit)) { VisualTree = border };
         t.Seal();
         return t;
+    }
+}
+
+/// <summary>Tool tips with words that stand nowhere else. They open outside the panel, beside their row, and never over a graph.</summary>
+internal static class Tips
+{
+    private const int Delay = 700, Long = 20_000;
+    private const double Gap = 10, HalfHeight = 15;
+
+    /// <param name="panel">The whole panel: the tip opens beside it.</param>
+    /// <param name="left">On the left side of the panel, when that stands at the right edge of the display.</param>
+    /// <param name="text">Asked when the tip is about to open. Null: nothing to say now.</param>
+    public static void Set(FrameworkElement e, FrameworkElement panel, bool left, Func<string?> text)
+    {
+        e.ToolTip = "";
+        ToolTipService.SetInitialShowDelay(e, Delay);
+        // Without this the next tip would come at once while the mouse goes down a list.
+        ToolTipService.SetBetweenShowDelay(e, 0);
+        ToolTipService.SetShowDuration(e, Long);
+        ToolTipService.SetPlacementTarget(e, panel);
+        ToolTipService.SetPlacement(e, left ? PlacementMode.Left : PlacementMode.Right);
+        ToolTipService.SetHorizontalOffset(e, left ? -Gap : Gap);
+        e.ToolTipOpening += (_, open) =>
+        {
+            string? now = Mouse.DirectlyOver is Plot ? null : text();
+            if (string.IsNullOrEmpty(now) || !panel.IsAncestorOf(e)) { open.Handled = true; return; }
+            // A long one gets a second line: beside the panel there may be little room.
+            e.ToolTip = new TextBlock { Text = now, TextWrapping = TextWrapping.Wrap, MaxWidth = 340 };
+            ToolTipService.SetVerticalOffset(e, e.TranslatePoint(new Point(0, e.ActualHeight / 2), panel).Y - HalfHeight);
+        };
+    }
+
+    /// <summary>The end of the text is missing because there was no room.</summary>
+    public static bool IsCut(TextBlock t)
+    {
+        var whole = new TextBlock { Text = t.Text, FontFamily = t.FontFamily, FontSize = t.FontSize, FontWeight = t.FontWeight, FontStretch = t.FontStretch };
+        TextOptions.SetTextFormattingMode(whole, TextOptions.GetTextFormattingMode(t));
+        System.Windows.Documents.Typography.SetNumeralAlignment(whole, System.Windows.Documents.Typography.GetNumeralAlignment(t));
+        whole.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return whole.DesiredSize.Width > t.ActualWidth + 1;
     }
 }
 

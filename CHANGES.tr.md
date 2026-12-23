@@ -2,6 +2,11 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.13.1 (2026-12-23)
+- İpuçları artık kartları örtmüyor. Başlığın yanındaki ok kartın bir şey açtığını gösteriyor, sağ tık ne açacağını söylüyor.
+- Kesilen adlar ve diğer bilgiler panelin yanında açılıyor. Tam görünen adlarda ipucu çıkmıyor.
+- Çalışan program sayısı değişince panel artık baştan kurulmuyor.
+
 ## 0.13.0 (2026-12-23)
 - Panel alçak ekranlara sığıyor: kartlar kaybolmuyor, küçülüyor. Uyarının yeri baştan ayrıldığı için uyarı gelince hiçbir şey kaymıyor.
 - Her kart büyük veya küçük yapılabiliyor (Bölümler).

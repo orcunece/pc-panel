@@ -70,6 +70,7 @@ internal sealed class PanelWindow : Window
         MakeMenus();
 
         PreviewMouseLeftButtonDown += StartDrag;
+        ContextMenuOpening += (_, e) => NameTheClick(e.OriginalSource as DependencyObject);
         PreviewMouseMove += Drag;
         PreviewMouseLeftButtonUp += EndDrag;
         SourceInitialized += (_, _) => { ApplySettings(false); Tick(); tick.Start(); };
@@ -222,6 +223,25 @@ internal sealed class PanelWindow : Window
 
     private string menuKey = "";
 
+    private MenuItem? action, twin;
+
+    /// <summary>The menu begins with what a click on the card under the mouse does.</summary>
+    private void NameTheClick(DependencyObject? at)
+    {
+        if (ContextMenu is not ContextMenu menu) return;
+        if (action is not null) menu.Items.Remove(action);
+        if (twin is not null) twin.Visibility = Visibility.Visible;
+        action = twin = null;
+        while (at is not null and not Hit { Run: not null, Does.Length: > 0 }) at = at is Visual ? VisualTreeHelper.GetParent(at) : LogicalTreeHelper.GetParent(at);
+        if (at is not Hit { Run: Action run } hit) return;
+        // "Open AIDA64" is in the menu anyway: over the temperature it stands on top instead.
+        twin = menu.Items.OfType<MenuItem>().FirstOrDefault(i => i.Header as string == hit.Does);
+        if (twin is not null) twin.Visibility = Visibility.Collapsed;
+        action = new MenuItem { Header = hit.Does };
+        action.Click += (_, _) => run();
+        menu.Items.Insert(0, action);
+    }
+
     private void MakeMenus()
     {
         // Every step of a slider comes here; the menus change only with these.
@@ -244,6 +264,7 @@ internal sealed class PanelWindow : Window
             menu.Items.Insert(0, get);
         }
         ContextMenu = menu;
+        action = twin = null;
         var strip = new System.Windows.Forms.ContextMenuStrip { Renderer = new Styles.TrayMenu(), ForeColor = Styles.TrayMenu.Of(Styles.Now.Ink), ShowImageMargin = false };
         if (newer is not null) strip.Items.Add(newer, null, (_, _) => Opener.NewVersion());
         strip.Items.Add(T("Show or hide"), null, (_, _) => ToggleVisible());

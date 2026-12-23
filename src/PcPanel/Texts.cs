@@ -64,6 +64,7 @@ internal static class Texts
         ["Size of the card"] = "Kartın boyu", ["Large"] = "Büyük", ["Small"] = "Küçük", ["Core"] = "Çek.", ["Mem."] = "Bellek", ["Max"] = "En çok", ["Board"] = "Anakart", ["{0} values"] = "{0} değer", ["more below"] = "devamı var", ["Next city"] = "Sonraki şehir",
         ["Values on the card: at most four and the video memory. A small card shows the first two."] = "Karttaki değerler: en çok dört değer ve ekran belleği. Kart küçülünce ilk ikisi kalır.",
         ["Values on the card: at most four. A small card shows the first two."] = "Karttaki değerler: en çok dört. Kart küçülünce ilk ikisi kalır.", ["up to here on a small card"] = "kart küçükken buraya kadar",
+        ["Open {0} in Explorer"] = "{0} sürücüsünü Gezgin'de aç",
         ["Mobile broadband"] = "Mobil internet", ["Network drive"] = "Ağ diski", ["Removable"] = "Çıkarılabilir",
         ["Energy, last 7 days"] = "Enerji, son 7 gün", ["Energy, {0}"] = "Enerji, {0}", ["total"] = "toplam", ["{0} h measured"] = "{0} saat ölçüldü", ["{0} min measured"] = "{0} dk ölçüldü", ["not measured"] = "ölçülmedi", ["Only processor and graphics, while the panel runs. Not the whole PC."] = "Yalnızca işlemci ve ekran kartı, panel çalışırken. Bütün PC değil.",
         ["Last hour"] = "Son 1 saat", ["line temperature, area load"] = "çizgi sıcaklık, dolgu yük", ["load"] = "yük", ["highest"] = "en çok",

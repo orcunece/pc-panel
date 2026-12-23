@@ -88,6 +88,8 @@ internal static class Demo
         Draw("low-125-large-net", s => { One(s); s.Sizes["net"] = CardSize.Large; }, Card, tallest: 792);
         Draw("low-150-hard-values", _ => { }, Worst, tallest: 648);
         Draw("low-150-large-font", One, Card, fontSize: 18, tallest: 648);
+        Draw("low-125-only-graphics-power", One, s => Card(s) with { Power = PowerParts.From(null, null, 142, GpuKind.Separate), EnergyToday = 12.84, Absent = new HashSet<string> { "pwchip", "pwcores", "pwrest", "cpupower" } }, tallest: 792);
+        Draw("low-125-only-graphics-power-no-energy", s => { One(s); s.Hidden.Add("pwtoday"); }, s => Card(s) with { Power = PowerParts.From(null, null, 142, GpuKind.Separate), Absent = new HashSet<string> { "pwchip", "pwcores", "pwrest", "cpupower" } }, tallest: 792);
         Draw("low-125-no-weather", s => s.Sizes["weather"] = CardSize.Small, Card, tallest: 792, weather: new WeatherService.State(null, true));
         // Half a unit less room than needed would scroll: the warning must fit also with wide gaps.
         Draw("low-125-wide-gaps-warning", s => { One(s); s.Spacing = 22; }, s => Hot(Card(s)), lasting: 40, tallest: 792);
