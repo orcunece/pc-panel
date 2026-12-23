@@ -46,6 +46,18 @@ internal static class Demo
         Draw("health-several", _ => { }, s => Ill(Hot(s), DriveHealth.Caution), lasting: 60, openList: true);
         Draw("health-large", _ => { }, s => Ill(s, DriveHealth.Caution), fontSize: 20, lasting: 60);
         Draw("details-health", s => s.DetailsOpen = true, s => Ill(s, DriveHealth.Caution), lasting: 60);
+        // A PC without AIDA64, as most are.
+        Snapshot Usual(Snapshot s) => s with { Absent = new HashSet<string> { "cpuboard", "mult", "fsb", "vid", "gpufan", "gpuvolt", "mclk", "ratio", "tim", "aux", "extip" } };
+        Draw("hour-usual", s => s.DetailsOpen = true, Usual);
+        Draw("hour-warm", s => (s.DetailsOpen, s.Theme) = (true, "Anthracite"), s => Usual(s) with { CpuHour = Past(62, 94, 80, 55, 138), GpuHour = Past(54, 77, 93, 55, 138) });
+        Draw("hour-hot-english", s => (s.DetailsOpen, s.Theme, s.Language, s.Fahrenheit) = (true, "Daylight", "en", true), s => Usual(s) with { CpuHour = Past(64, 101, 92, 55, 138), GpuHour = Past(54, 86, 96, 55, 138) });
+        Draw("hour-warning", s => (s.DetailsOpen, s.Theme) = (true, "Anthracite"), s => Usual(Hot(s)) with { CpuHour = Past(62, 98, 90, 150, 180), GpuHour = Past(54, 77, 93, 150, 180) }, lasting: 40);
+        Draw("hour-just-started", s => s.DetailsOpen = true, s => Usual(s) with { CpuHour = Past(60, 70, 35, 150, 165, from: 138), GpuHour = Past(52, 60, 30, 150, 165, from: 138) });
+        Draw("hour-slept", s => s.DetailsOpen = true, s => Usual(s) with { CpuHour = Past(60, 74, 48, 20, 60, 70, 105), GpuHour = Past(52, 60, 30, 20, 60, 70, 105) });
+        Draw("hour-no-heat", s => s.DetailsOpen = true, s => Usual(s) with { CpuHour = Past(null, null, 80, 55, 138), GpuHour = Past(null, null, 93, 55, 138) });
+        Draw("hour-no-graphics", s => s.DetailsOpen = true, s => Usual(s) with { Absent = new HashSet<string>(Usual(s).Absent) { "gpuload", "gputemp" } });
+        Draw("hour-before-the-first-reading", s => s.DetailsOpen = true, _ => new Snapshot { Sensors = FeedState.Live });
+        Draw("hour-empty", s => s.DetailsOpen = true, s => Usual(s) with { CpuHour = new(), GpuHour = new() });
         Draw("details-health-unknown", s => s.DetailsOpen = true, s => s with { Drives = [s.Drives[0], s.Drives[1], s.Drives[2] with { Health = DriveHealth.Unknown, Asked = true }, s.Drives[3]] });
         Draw("details-just-opened", s => s.DetailsOpen = true, s => s with { Absent = new HashSet<string> { "ownsvc" }, Details = new Dictionary<string, string?>(s.Details) { ["own"] = Format.None + " · 45 MB" } });
         Draw("details-large", s => s.DetailsOpen = true, s => s, fontSize: 20);
@@ -300,6 +312,25 @@ internal static class Demo
         png.Save(f);
     }
 
+    /// <summary>An hour in 180 steps: calm, then work from one step to another. Between the last two the PC slept.</summary>
+    private static Hour Past(double? calm, double? warm, double load, int a, int z, int sleep = -1, int awake = -1, int from = 0)
+    {
+        var hour = new Hour();
+        var r = new Random(7);
+        double? heat = calm;
+        double use = 16;
+        var start = new DateTime(2027, 1, 5, 8, 41, 10, DateTimeKind.Local).ToUniversalTime();
+        for (int i = 0; i <= 180; i++)
+        {
+            bool work = i > a && i < z;
+            use += ((work ? load : 16) - use) * 0.35 + (r.NextDouble() - 0.5) * (work ? 14 : 9);
+            heat += ((work ? warm : calm) - heat) * 0.09 + (r.NextDouble() - 0.5) * 1.6;
+            if (i < from || (i >= sleep && i < awake)) continue;
+            for (int half = 0; half < 2; half++) hour.Add(heat, Math.Clamp(use, 2, 100), start.AddSeconds(i * 20 + half * 10), "sample");
+        }
+        return hour;
+    }
+
     private static History Always(double value)
     {
         var h = new History();
@@ -344,6 +375,7 @@ internal static class Demo
         return new Snapshot
         {
             Now = new DateTime(2027, 1, 5, 9, 41, 16), Machine = Texts.Language == "tr" ? "BİLGİSAYARIM" : "MY-PC", Uptime = new TimeSpan(1, 6, 20, 0), Sensors = FeedState.Live,
+            CpuHour = Past(62, 74, 48, 80, 120), GpuHour = Past(54, 63, 30, 80, 120),
             SecondSensorDisk = "Example SSD 1TB", CpuName = "Ryzen 7 9700X", GpuName = "Example Graphics",
             CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 34, Power = PowerParts.From(34, 19, 4, GpuKind.Integrated), GpuPower = 4, EnergyToday = 0.31, EnergySeconds = 31_000, ChipPowerHistory = Wave(34, 4, 0), CoresPowerHistory = Wave(18, 3, 0), GpuPowerHistory = Wave(4, 1.2, 1), RestPowerHistory = Wave(11, 0.8, 2), CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
             MemoryUsed = 18200L << 20, MemoryTotal = 32100L << 20, VideoUsed = 4700L << 20, VideoTotal = 8192L << 20, CpuHistory = Wave(22, 8, 0), GpuHistory = Wave(28, 7, 1),

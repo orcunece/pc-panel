@@ -21,6 +21,7 @@ internal sealed class PanelView
 {
     public static readonly (string Id, string Group, string Label)[] DetailRows =
     [
+        ("hour", "hour", "Last hour"),
         ("busiest", "cpu", "Busiest core"), ("cpumax", "cpu", "Highest temperature"), ("threads", "cpu", "Cores, threads"), ("cpuboard", "cpu", "Board sensor"), ("mult", "cpu", "Multiplier"), ("fsb", "cpu", "FSB"), ("vcore", "cpu", "Core voltage"), ("vid", "cpu", "VID"),
         ("gpumax", "gpu", "Highest temperature"), ("gpu2", "gpu", "Second temperature"), ("gpuvideo", "gpu", "Video playback"), ("gpufan", "gpu", "Fan"), ("gpumclk", "gpu", "Memory clock"), ("gpuvolt", "gpu", "Voltage"), ("gpudyn", "gpu", "Shared memory"), ("driver", "gpu", "Driver"),
         ("mspd", "mem", "Type"), ("memmods", "mem", "Modules"), ("free", "mem", "Free memory"), ("virt", "mem", "Virtual memory"), ("mclk", "mem", "Speed"), ("ratio", "mem", "DRAM:FSB ratio"), ("tim", "mem", "Timings"),
@@ -32,7 +33,7 @@ internal sealed class PanelView
 
     public static string SectionName(string id) => id switch
     {
-        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "board" => T("Board"), "own" => "PC Panel", _ => T("Details"),
+        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "board" => T("Board"), "own" => "PC Panel", "hour" => T("Last hour"), _ => T("Details"),
     };
 
     private readonly PanelActions actions;
@@ -924,6 +925,7 @@ internal sealed class PanelView
         var list = new StackPanel();
         foreach (var group in DetailRows.Where(r => settings.Shows(r.Id) && !Absent(r.Id)).GroupBy(r => r.Group))
         {
+            if (group.Key == "hour") { list.Children.Add(LastHour()); continue; }
             TextBlock model = Name(() => group.Key switch { "cpu" => data.CpuName, "gpu" => data.GpuName, _ => "" }, look.Dim);
             model.HorizontalAlignment = HorizontalAlignment.Right;
             StackPanel rows = Column(At(Row(8, 2, Icon(DetailIcon(group.Key), look.Icon), Title(SectionName(group.Key)), model), bottom: 3));
@@ -956,6 +958,52 @@ internal sealed class PanelView
             list.Children.Add(At(card, top: list.Children.Count > 0 ? settings.Spacing : 0));
         }
         return list;
+    }
+
+    /// <summary>Processor and graphics during the last hour. The mouse over one graph shows the same moment in both.</summary>
+    private FrameworkElement LastHour()
+    {
+        int mine = updates.Count;
+        int? at = null;
+        Action[] texts = [];
+        var graphs = new List<HourGraph>();
+        // The panel is built once before the first reading: then there is no time yet.
+        string Clock(int point) => data.CpuHour.Load.TimeOf(point) is DateTime t ? t.ToLocalTime().ToString("HH:mm") : "";
+        StackPanel rows = Column(Row(8, 2, Icon("head", look.Icon), Title(T("Last hour")), Right(Small(() => T(data.CpuHour is { Temperature.Highest: null, Load.Highest: not null } && data.GpuHour.Temperature.Highest is null ? "load" : "line temperature, area load"), look.Dim))));
+        void Part(string id, string name, Func<Hour> hour)
+        {
+            Limit Limits() => settings.Limits[id];
+            // Beside the name: the highest values, or those of the moment under the mouse.
+            double? Heat() => at is int i ? hour().Temperature[i] : hour().Temperature.Highest;
+            TextBlock heat = Small(() => Heat() is double c ? Temp(c) : at is null || hour().Temperature.Highest is null ? "" : Format.None);
+            On(() =>
+            {
+                Level l = Heat() is double c ? c >= Limits().Red ? Level.Red : c >= Limits().Amber ? Level.Amber : Level.Ok : Level.Ok;
+                (heat.Foreground, heat.FontWeight) = (look.For(l, look.Text), l == Level.Ok ? FontWeights.Normal : FontWeights.SemiBold);
+            });
+            rows.Children.Add(At(Row(7, 2, Icon(id, look.Dim, 16), Small(() => name), Right(Small(() => at is int i ? Clock(i) : T("highest"), look.Dim)), heat, Small(() => Format.Percent(at is int i ? hour().Load[i] : hour().Load.Highest))), top: 7));
+            var graph = new HourGraph(look, hour(), Limits) { Height = look.U(46), Margin = new Thickness(0, look.U(4), 0, 0) };
+            graph.Pointed += point =>
+            {
+                at = point;
+                foreach (HourGraph g in graphs) g.Marker = point;
+                foreach (Action u in texts) u();
+            };
+            On(graph.Refresh);
+            On(() => AutomationProperties.SetName(graph, $"{name}: {T("Last hour")}, {T("highest")} {heat.Text}"));
+            graphs.Add(graph);
+            rows.Children.Add(graph);
+        }
+        Part("cpu", T("Processor"), () => data.CpuHour);
+        if (!Absent("gpuload") || !Absent("gputemp")) Part("gpu", T("Graphics"), () => data.GpuHour);
+        TextBlock Hours(int point, HorizontalAlignment side) { TextBlock t = Small(() => Clock(point), look.Dim); t.HorizontalAlignment = side; return t; }
+        rows.Children.Add(At(new Grid { Children = { Hours(0, HorizontalAlignment.Left), Hours(HourLog.Points / 2, HorizontalAlignment.Center), Hours(HourLog.Points, HorizontalAlignment.Right) } }, top: 4));
+        texts = [.. updates.Skip(mine)];
+        Hit card = Card(rows);
+        card.Padding = new Thickness(look.U(14), look.U(10), look.U(14), look.U(8));
+        return card;
+
+        static TextBlock Right(TextBlock t) { t.HorizontalAlignment = HorizontalAlignment.Right; return t; }
     }
 
     private string Condition(string letter)

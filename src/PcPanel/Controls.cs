@@ -162,7 +162,7 @@ internal abstract class Plot : FrameworkElement
     protected static int Tenth(double? v) => v is double d ? (int)Math.Round(d * 10) : int.MinValue;
 
     /// <summary>Runs of seconds with a value: a missing second stays a gap.</summary>
-    protected static IEnumerable<(int From, int To)> Runs(int from, int to, Func<int, bool> has)
+    internal static IEnumerable<(int From, int To)> Runs(int from, int to, Func<int, bool> has)
     {
         for (int i = from; i <= to; i++)
         {
@@ -238,6 +238,70 @@ internal sealed class Graph(Look look, GraphStyle style, History history, Func<(
         if (hot > last || level == Level.Ok) return;
         Brush color = Look.For(level, Look.Text);
         Part(hot, last, Solid ? color : Look.Fade(color, 0.28), Look.Pen(color, Look.U(2.2)));
+    }
+}
+
+/// <summary>
+/// The last hour: the load as an area, the temperature as a line, both from 0 to 100. The part of the line above a limit has
+/// the color of the warning. Drawn again only when ten more seconds are over.
+/// </summary>
+internal sealed class HourGraph : FrameworkElement
+{
+    private readonly Look look;
+    private readonly Hour hour;
+    private readonly Func<Limit> limit;
+    private (int, int, int, int) drawn = (-1, 0, 0, 0);
+    private int? marker;
+
+    /// <summary>The point under the mouse, or null when it left.</summary>
+    public event Action<int?>? Pointed;
+
+    public HourGraph(Look look, Hour hour, Func<Limit> limit)
+    {
+        (this.look, this.hour, this.limit) = (look, hour, limit);
+        MouseMove += (_, e) => Pointed?.Invoke(Math.Clamp((int)Math.Round(e.GetPosition(this).X / Math.Max(1, ActualWidth) * (HourLog.Points - 1)), 0, HourLog.Points - 1));
+        MouseLeave += (_, _) => Pointed?.Invoke(null);
+    }
+
+    public int? Marker { get => marker; set { if (marker == value) return; marker = value; InvalidateVisual(); } }
+
+    public void Refresh()
+    {
+        Limit l = limit();
+        var now = (hour.Temperature.Version, hour.Load.Version, l.Amber, l.Red);
+        if (now == drawn) return;
+        drawn = now;
+        InvalidateVisual();
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = ActualHeight, step = w / (HourLog.Points - 1);
+        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
+        // A thin ground line shows where the hour is empty.
+        dc.DrawRectangle(look.Track, null, new Rect(0, h - 1, w, 1));
+        Point At(HourLog log, int i) => new(i * step, h - Math.Clamp(log[i]!.Value, 0, 100) * h / 100);
+        void Trace(HourLog log, int from, int to, Brush? fill, Pen? pen)
+        {
+            var g = new StreamGeometry();
+            using (StreamGeometryContext c = g.Open())
+            {
+                Point first = At(log, from);
+                // A single point between two gaps gets a width of its own.
+                double end = Math.Max(to * step, first.X + 1);
+                c.BeginFigure(fill is null ? first : new Point(first.X, h), fill is not null, fill is not null);
+                if (fill is not null) c.LineTo(first, false, false);
+                for (int i = from + 1; i <= to; i++) c.LineTo(At(log, i), pen is not null, true);
+                if (from == to) c.LineTo(new Point(end, first.Y), pen is not null, true);
+                if (fill is not null) c.LineTo(new Point(end, h), false, false);
+            }
+            g.Freeze();
+            dc.DrawGeometry(fill, pen, g);
+        }
+        foreach ((int from, int to) in Plot.Runs(0, HourLog.Points - 1, i => hour.Load[i] is not null)) Trace(hour.Load, from, to, look.PlotFill, null);
+        foreach ((int from, int to) in Plot.Runs(0, HourLog.Points - 1, i => hour.Temperature[i] is not null)) Trace(hour.Temperature, from, to, null, look.LinePen);
+        foreach ((int from, int to, Level level) in hour.Temperature.Above(limit())) Trace(hour.Temperature, from, to, null, Look.Pen(look.For(level, look.Text), look.U(2.4)));
+        if (marker is int at) dc.DrawLine(look.Marker, new Point(at * step, 0), new Point(at * step, h));
     }
 }
 

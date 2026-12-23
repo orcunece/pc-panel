@@ -2,6 +2,9 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.10.0 (2026-12-23)
+- Ayrıntılar artık işlemcinin ve ekran kartının son bir saatiyle başlıyor: sıcaklık, yük ve sınırın ne zaman aşıldığı.
+
 ## 0.9.2 (2026-12-23)
 - Sabit disklerin sağlığı da görünüyor: bozuk sektör sarı, üreticinin sınırının altına inen bir değer kırmızı uyarı veriyor.
 

@@ -1031,3 +1031,111 @@ public class DiagnosticsTests
         Assert.Equal(Line, Diagnostics.Clean(Line, ["DATA", "logger", "core2"]));
     }
 }
+
+public class HourTests
+{
+    static readonly DateTime Start = new(2027, 1, 5, 9, 0, 0, DateTimeKind.Utc);
+    static DateTime S(double seconds) => Start.AddSeconds(seconds);
+    static double?[] End(HourLog h, int count) => [.. Enumerable.Range(HourLog.Points - count, count).Select(i => h[i])];
+
+    static HourLog Fill(params double?[] points)
+    {
+        var h = new HourLog();
+        for (int i = 0; i < points.Length; i++) h.Add(points[i], S(i * 10));
+        h.Add(null, S(points.Length * 10));
+        return h;
+    }
+
+    [Fact]
+    public void A_point_is_the_highest_of_ten_seconds()
+    {
+        var h = new HourLog();
+        for (int s = 0; s < 20; s++) h.Add(s == 4 ? 88 : 50, S(s));
+        // The second ten seconds are not finished yet.
+        Assert.Equal([null, 88], End(h, 2));
+        int version = h.Version;
+        h.Add(99, S(19.5));
+        Assert.Equal(version, h.Version);
+        h.Add(50, S(20));
+        Assert.Equal([88, 99], End(h, 2));
+        Assert.NotEqual(version, h.Version);
+        Assert.Equal(99, h.Highest);
+    }
+
+    [Fact]
+    public void Sleep_leaves_a_gap_and_an_hour_later_nothing_old_is_left()
+    {
+        var h = new HourLog();
+        h.Add(60, S(0)); h.Add(61, S(10)); h.Add(62, S(70)); h.Add(63, S(80));
+        Assert.Equal([60, 61, null, null, null, null, null, 62], End(h, 8));
+        h.Add(40, S(80 + 5 * 3600)); h.Add(40, S(90 + 5 * 3600));
+        Assert.Equal(40, h.Highest);
+        Assert.Null(h[HourLog.Points - 2]);
+    }
+
+    [Fact]
+    public void Ten_seconds_without_a_reading_stay_empty()
+    {
+        var h = new HourLog();
+        h.Add(60, S(9)); h.Add(70, S(21)); h.Add(65, S(30));
+        Assert.Equal([60, null, 70], End(h, 3));
+    }
+
+    [Fact]
+    public void Points_know_their_time()
+    {
+        var h = new HourLog();
+        Assert.Null(h.TimeOf(0));
+        h.Add(60, S(3)); h.Add(61, S(14));
+        // The point of the first ten seconds is finished; its time does not move with the seconds.
+        Assert.Equal((S(0), S(10), S(10 - 3600)), (h.TimeOf(HourLog.Points - 1), h.TimeOf(HourLog.Points), h.TimeOf(0)));
+        h.Add(61, S(19));
+        Assert.Equal(S(0), h.TimeOf(HourLog.Points - 1));
+        // After the clock was set back the newest time is right again.
+        h.Add(62, S(-7195)); h.Add(62, S(-7185));
+        Assert.Equal(S(-7190), h.TimeOf(HourLog.Points));
+    }
+
+    [Fact]
+    public void Another_sensor_begins_a_new_line_and_the_load_goes_on()
+    {
+        var h = new Hour();
+        h.Add(90, 50, S(0), "a"); h.Add(91, 51, S(10), "a"); h.Add(null, 52, S(20), "none"); h.Add(40, 53, S(30), "b"); h.Add(41, 54, S(40), "b");
+        Assert.Equal([null, null, null, 40], End(h.Temperature, 4));
+        Assert.Equal([50, 51, 52, 53], End(h.Load, 4));
+        Assert.Equal(h.Load.TimeOf(0), h.Temperature.TimeOf(0));
+    }
+
+    [Fact]
+    public void A_clock_that_is_set_back_does_not_stop_the_hour()
+    {
+        var h = new HourLog();
+        h.Add(60, S(0)); h.Add(61, S(10)); h.Add(62, S(-7200)); h.Add(63, S(-7190)); h.Add(64, S(-7180));
+        Assert.Equal([60, 62, 63], End(h, 3));
+    }
+
+    [Fact]
+    public void Nothing_read_is_nothing_shown()
+    {
+        HourLog h = Fill(null, null, null);
+        Assert.Null(h.Highest);
+        Assert.Empty(h.Above(new Limit(80, 90)));
+        h = Fill(50, 60);
+        h.Clear();
+        Assert.Null(h.Highest);
+    }
+
+    [Fact]
+    public void Parts_above_the_limit()
+    {
+        var limit = new Limit(80, 90);
+        const int End = HourLog.Points;
+        Assert.Empty(Fill(79, 79.9).Above(limit));
+        Assert.Equal([(End - 3, End - 2, Level.Amber)], Fill(70, 80, 85, 70).Above(limit));
+        // Half a minute below stays one part, more than a minute does not; one red point makes its part red.
+        Assert.Equal([(End - 6, End - 1, Level.Red)], Fill(85, 79, 79, 79, 91, 85).Above(limit));
+        Assert.Equal([(End - 9, End - 9, Level.Amber), (End - 1, End - 1, Level.Red)], Fill(85, 70, 70, 70, 70, 70, 70, 70, 95).Above(limit));
+        // Across a gap nobody knows what was.
+        Assert.Equal([(End - 3, End - 3, Level.Amber), (End - 1, End - 1, Level.Amber)], Fill(85, null, 85).Above(limit));
+    }
+}

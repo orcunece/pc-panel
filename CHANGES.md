@@ -2,6 +2,9 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.10.0 (2026-12-23)
+- Details begins with the last hour of the processor and the graphics: temperature, load, and when a limit was passed.
+
 ## 0.9.2 (2026-12-23)
 - Hard disks tell their health too: bad sectors give a yellow warning, a value below the limit of the maker a red one.
 

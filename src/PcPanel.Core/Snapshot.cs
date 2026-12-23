@@ -80,6 +80,8 @@ public sealed record Snapshot
     public long MemoryTotal { get; init; }
     public long? VideoUsed { get; init; }
     public long? VideoTotal { get; init; }
+    public Hour CpuHour { get; init; } = new();
+    public Hour GpuHour { get; init; } = new();
     public History CpuHistory { get; init; } = new();
     public History GpuHistory { get; init; } = new();
     public IReadOnlyList<ProgramUse> TopCpu { get; init; } = [];

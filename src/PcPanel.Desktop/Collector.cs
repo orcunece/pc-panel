@@ -19,6 +19,7 @@ public sealed class Collector : IDisposable
     private readonly EnergyDay energy;
     private readonly ProgramRanking ranking = new(Environment.ProcessorCount);
     private readonly PcFacts facts = new();
+    private readonly Hour cpuHour = new(), gpuHour = new();
     private readonly Peak cpuPeak = new(), gpuPeak = new();
     private (string Card, string? Date) driver = ("", null);
     private readonly OwnUse ownUse = new(Environment.ProcessorCount, Environment.ProcessId);
@@ -112,7 +113,7 @@ public sealed class Collector : IDisposable
         // 0: no card, or not surely the shown one. Never show another card in its place.
         int gpuNumber = SensorPicker.SameGpu(all, machine.Cards.Count, settings.GpuNumber) ?? 0;
         string shown = card?.Name ?? (cardsKnown || gpuNumber == 0 ? shownGpu : "GPU " + gpuNumber);
-        if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); } shownGpu = shown; }
+        if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); gpuHour.Clear(); foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); } shownGpu = shown; }
         double? Choose(string value, double? first, string? id) => Pick(value, now, ("PC", first), ("AIDA64", aida.Number(id)));
 
         double? load = system.CpuLoad(), gpuLoad = Choose("gpu load", card?.Load, SensorPicker.GpuUse(all, gpuNumber));
@@ -179,8 +180,13 @@ public sealed class Collector : IDisposable
         double? gpuHeat = Choose("gpu temperature", card?.Temperature, SensorPicker.GpuTemperature(all, gpuNumber));
         // Two sensors do not share a highest value.
         string? heatFrom = settings.CpuSensor.Length > 0 ? settings.CpuSensor : sources.SourceOf("cpu temperature") is "Service" ? ServicePicker.Cpu(measured, "")?.Id : "AIDA64";
+        string gpuHeatFrom = shown + "|" + sources.SourceOf("gpu temperature");
         cpuPeak.Add(heat, DateTime.Now, heatFrom ?? "");
-        gpuPeak.Add(gpuHeat, DateTime.Now, shown + "|" + sources.SourceOf("gpu temperature"));
+        gpuPeak.Add(gpuHeat, DateTime.Now, gpuHeatFrom);
+        // Also while nobody looks: that is what the last hour is for. One moment for both, so that their points stand under each other.
+        DateTime moment = DateTime.UtcNow;
+        cpuHour.Add(heat, load, moment, heatFrom ?? "");
+        gpuHour.Add(gpuHeat, gpuLoad, moment, gpuHeatFrom);
         (int Index, double Load)? busiest = detailed && settings.Shows("busiest") ? system.BusiestCore() : null;
         if (!detailed) system.ForgetCores();
         if (card is not null && driver.Card != card.WindowsName) driver = (card.WindowsName, PcFacts.Driver(card.WindowsName) is { } made ? made.Date?.ToString("d", CultureInfo.CurrentCulture) ?? made.Version : null);
@@ -217,6 +223,8 @@ public sealed class Collector : IDisposable
             MemoryTotal = total,
             VideoUsed = (long?)Pick("video", now, ("PC", card?.Used), ("AIDA64", Video(SensorPicker.VideoUsed(all, gpuNumber)))),
             VideoTotal = card?.Total ?? SystemInfo.VideoTotal,
+            CpuHour = cpuHour,
+            GpuHour = gpuHour,
             CpuHistory = cpu,
             GpuHistory = gpu,
             TopCpu = programs.Cpu,

@@ -13,7 +13,8 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
   green for download and upload.
 - A warning says what is wrong, for how long, and which program uses most. The graph has its color from the moment it began.
 - A warning when a drive says that it wears out or fails. This needs the sensor part (see below).
-- **Details** opens in the place of the cards, so the panel keeps its size. It also shows how much PC Panel itself uses.
+- **Details** opens in the place of the cards, so the panel keeps its size. It begins with the last hour of the processor and the
+  graphics, so you see how warm the PC became while nobody looked, and it shows how much PC Panel itself uses.
 - Light on the PC: while windows cover the panel, the PC is locked or the display is off, it draws nothing. Values are still
   read, so the graphs have no gap.
 - The panel runs without administrator rights. Only installing asks for them.
