@@ -137,3 +137,62 @@ public class ServicePickerTests
         Assert.Equal("sensors", new Assessor().Assess(new Snapshot { Sensors = FeedState.Missing }, s, default).Issues.Single(i => i.Kind == IssueKind.NoSensors).Subject);
     }
 }
+
+public class ReadingTests
+{
+    [Theory] [InlineData("temperature", 41, 41.0)] [InlineData("temperature", 0, null)] [InlineData("temperature", 200, null)] [InlineData("fan", 0, 0.0)] [InlineData("fan", 700, 700.0)] [InlineData("fan", -1, null)]
+    public void A_list_shows_only_what_the_panel_would_show(string kind, double value, double? shown)
+    {
+        SensorValue[] all = [new("/board/1", "board", kind, "Example #1", value)];
+        Assert.Equal(shown, ServicePicker.Reading(all, "/board/1"));
+        Assert.Null(ServicePicker.Reading(all, "/board/2"));
+    }
+}
+
+public class DiskSearchTests
+{
+    const long Second = 1000, Minute = 60 * Second;
+
+    [Fact]
+    public void A_missing_disk_is_looked_for_soon_and_then_less_often()
+    {
+        var s = new DiskSearch();
+        Assert.False(s.Due(0));
+        Assert.False(s.Due(9 * Second));
+        long now = 10 * Second;
+        foreach (long wait in (long[])[Minute, 5 * Minute, 30 * Minute, 60 * Minute, 60 * Minute])
+        {
+            Assert.True(s.Due(now));
+            Assert.Equal([0], s.Compare(now, [0, 1, 2], [1, 2]).Missing);
+            Assert.False(s.Due(now + wait - 1));
+            now += wait;
+        }
+    }
+
+    [Fact]
+    public void Each_change_is_told_once()
+    {
+        var s = new DiskSearch();
+        Assert.Equal([0], s.Compare(0, [0, 1], [1]).New);
+        Assert.Empty(s.Compare(1, [0, 1], [1]).New);
+        var found = s.Compare(2, [0, 1], [1, 0]);
+        Assert.Equal((0, 0, 1), (found.Missing.Count, found.New.Count, found.Back.Count));
+        Assert.Empty(s.Compare(3, [0, 1], [1, 0]).Back);
+        // Unplugged while it was missing: gone, not found.
+        s.Compare(4, [1, 3], [1]);
+        Assert.Empty(s.Compare(5, [1], [1]).Back);
+    }
+
+    [Fact]
+    public void Nothing_missing_is_looked_at_once_an_hour()
+    {
+        var s = new DiskSearch();
+        // A disk only the library has, such as one in a USB case, is not our question.
+        Assert.Empty(s.Compare(0, [1], [1, 4]).Missing);
+        Assert.False(s.Due(59 * Minute));
+        Assert.True(s.Due(60 * Minute));
+        // Missing now for the first time: the short times again.
+        s.Compare(60 * Minute, [0, 1], [1]);
+        Assert.True(s.Due(61 * Minute));
+    }
+}

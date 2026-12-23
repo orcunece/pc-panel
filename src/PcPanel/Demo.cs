@@ -220,7 +220,7 @@ internal static class Demo
         foreach (string t in (string[])["Settings", "Open AIDA64", "Update the weather", "Hide the panel", "Exit"]) menu.Items.Add(new System.Windows.Controls.MenuItem { Header = t });
         Save(menu, 210, 200, Path.Combine(folder, "menu.png"));
         var combo = new System.Windows.Controls.ComboBox();
-        foreach (string t in (string[])["No temperature", "Example SSD 1TB", "Example NVMe 2TB", "Example HDD 8TB"]) combo.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = t });
+        foreach (string t in (string[])["Automatic: Fan #2|842", "Fan #1|0", "Fan #2|842", "Fan #3|1130"]) combo.Items.Add(new System.Windows.Controls.ComboBoxItem { Content = t.Split('|')[0], Tag = t.Split('|')[1] });
         combo.SelectedIndex = 2;
         Save(combo, 236, 34, Path.Combine(folder, "list-closed.png"));
         var popup = (System.Windows.Controls.Primitives.Popup)combo.Template.FindName("PART_Popup", combo);
@@ -326,7 +326,7 @@ internal static class Demo
     {
         if (!Wanted(name)) return;
         Settings settings = Settings.FromJson(null);
-        settings.Language = "tr";
+        (settings.Language, settings.VpnUsed) = ("tr", true);
         settings.Cities = [new() { Name = "Londra", Short = "LON", Latitude = 51.5, Longitude = -0.1, TimeZone = "Europe/London" }, new() { Name = "New York", Short = "NYC", Latitude = 40.7143, Longitude = -74.006, TimeZone = "America/New_York" }];
         change(settings);
         if (settings.Language == "en" && settings.Cities[0].Name == "Londra") settings.Cities[0].Name = "London";

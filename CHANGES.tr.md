@@ -2,6 +2,12 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.14.3 (2026-12-23)
+- Ayarlardaki açılır listeler Hava durumu sayfasına girdikten sonra da açılıyor. Önceden pencere kapanana kadar açılmıyordu.
+- Başlangıçta yanıt vermeyen disk yeniden aranıyor. Önceden sensör servisi yeniden başlayana kadar sıcaklığı görünmüyordu.
+- VPN satırı ancak VPN bir kez bağlandıktan sonra geliyor, ya da onu Donanım sayfasında seçersen veya uyarısını açarsan. Yalnızca kurulu olan VPN programı satır göstermiyor.
+- Fan ve işlemci sıcaklığı listeleri her sensörün o anki değerini gösteriyor.
+
 ## 0.14.2 (2026-12-23)
 - Tıklama için program veya klasör seçmek artık panelin belleğinde başka programların parçalarını bırakmıyor.
 

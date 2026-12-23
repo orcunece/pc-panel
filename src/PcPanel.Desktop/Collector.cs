@@ -62,10 +62,16 @@ public sealed class Collector : IDisposable
     /// <summary>All sensors for the processor temperature: those of the service first, AIDA64 with its name.</summary>
     public IReadOnlyList<(string Id, string Label)> TemperatureSensors => sample is not null ? [("/cpu", "Core (Tctl/Tdie)"), ("/board", "Temperature #1")]
         : [.. ServicePicker.CpuChoices(Measured).Select(s => (s.Id, s.Name)), .. SensorPicker.Temperatures(aida.Values).Select(t => (t.Id, "AIDA64: " + t.Label))];
-    public IReadOnlyList<(string Id, string Label)> FanSensors => sample is not null ? [("/fan", "Fan #2")] : [.. ServicePicker.Fans(Measured).Select(s => (s.Id, s.Name))];
+    public IReadOnlyList<(string Id, string Label)> FanSensors => sample is not null ? [("/fan/1", "Fan #1"), ("/fan/2", "Fan #2"), ("/fan/3", "Fan #3")] : [.. ServicePicker.Fans(Measured).Select(s => (s.Id, s.Name))];
     /// <summary>What the automatic choice found, for the settings.</summary>
     public string? FoundCpuSensor => sample is not null ? "Core (Tctl/Tdie)" : ServicePicker.Cpu(Measured, "")?.Name ?? (SensorPicker.CpuTemperature(aida.Values, "") is string id ? "AIDA64: " + aida.Values[id].Label : null);
     public string? FoundFan => sample is not null ? "Fan #2" : ServicePicker.Fan(Measured, "", foundFan)?.Name;
+    /// <summary>The same as ids, for <see cref="ValueOf"/>. Without one of the service, the one of AIDA64, as on the panel.</summary>
+    public string? FoundCpuId => sample is not null ? "/cpu" : ServicePicker.Cpu(Measured, "")?.Id ?? SensorPicker.CpuTemperature(aida.Values, "");
+    public string? FoundFanId => sample is not null ? "/fan/2" : ServicePicker.Fan(Measured, "", foundFan)?.Id ?? SensorPicker.CpuFan(aida.Values);
+    /// <summary>What one sensor reads now, by an id of the service or of AIDA64.</summary>
+    public double? ValueOf(string? id) => id is null ? null : sample is not null ? SampleSensors.GetValueOrDefault(id) : id.StartsWith('/') ? ServicePicker.Reading(Measured, id) : aida.Number(id);
+    private static readonly Dictionary<string, double?> SampleSensors = new() { ["/cpu"] = 58, ["/board"] = 41, ["/fan/1"] = 0, ["/fan/2"] = 842, ["/fan/3"] = 1130 };
     private string? foundFan;
     private IReadOnlyList<SensorValue> Measured => service.Latest?.Sensors ?? [];
 

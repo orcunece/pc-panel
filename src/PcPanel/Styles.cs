@@ -115,8 +115,11 @@ internal static class Styles
           <Style TargetType="ComboBoxItem">
             <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
             <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
-              <Border x:Name="b" Background="Transparent" CornerRadius="4" Padding="10,7,10,7" Margin="4,1,4,1"><ContentPresenter/></Border>
+              <Border x:Name="b" Background="Transparent" CornerRadius="4" Padding="10,7,10,7" Margin="4,1,4,1">
+                <DockPanel><TextBlock DockPanel.Dock="Right" Margin="24,0,0,0" Typography.NumeralAlignment="Tabular" Text="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" x:Name="value"/><ContentPresenter/></DockPanel>
+              </Border>
               <ControlTemplate.Triggers>
+                <Trigger Property="Tag" Value="{x:Null}"><Setter TargetName="value" Property="Visibility" Value="Collapsed"/></Trigger>
                 <Trigger Property="IsSelected" Value="True"><Setter TargetName="b" Property="Background" Value="{DynamicResource On}"/><Setter Property="Foreground" Value="{DynamicResource OnInk}"/></Trigger>
                 <MultiTrigger><MultiTrigger.Conditions><Condition Property="IsHighlighted" Value="True"/><Condition Property="IsSelected" Value="False"/></MultiTrigger.Conditions><Setter TargetName="b" Property="Background" Value="{DynamicResource Over}"/></MultiTrigger>
               </ControlTemplate.Triggers>

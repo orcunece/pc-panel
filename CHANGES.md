@@ -2,6 +2,12 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.14.3 (2026-12-23)
+- The lists in the settings open again after a visit to the page Weather. Before, they stayed shut until the window was closed.
+- A disk that gives no answer at the start is looked for again. Before, it had no temperature until the sensor service started anew.
+- The VPN has a line only after it was connected once, or when you choose it in Hardware or want the warning. An installed VPN program alone shows nothing.
+- The lists for the fan and the temperature of the processor show what each sensor reads now.
+
 ## 0.14.2 (2026-12-23)
 - Choosing a program or folder for a click no longer leaves parts of other programs in the memory of the panel.
 

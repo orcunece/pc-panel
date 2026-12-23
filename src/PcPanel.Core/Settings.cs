@@ -118,8 +118,10 @@ public sealed class Settings
     /// <summary>Chosen adapters; empty means automatic.</summary>
     public string MainAdapter { get; set; } = "";
     public string VpnAdapter { get; set; } = "";
-    /// <summary>The VPN found last, so its line can say "Disconnected" after a restart.</summary>
+    /// <summary>The VPN connected last, so its line can say "Disconnected" after a restart. Up to 0.14.2 also one that was only installed.</summary>
     public string KnownVpn { get; set; } = "";
+    /// <summary>A VPN was connected here, so it has a line from then on: <see cref="AdapterPicker.ShowsVpn"/>.</summary>
+    public bool VpnUsed { get; set; }
     public List<string> DriveOrder { get; set; } = [];
     public Dictionary<string, DriveKind> DriveKinds { get; set; } = [];
     /// <summary>Drive letter to the disk name AIDA64 uses. No entry: found automatically; empty: no temperature.</summary>
@@ -268,7 +270,7 @@ public sealed class Settings
         {
             Language = mine.Language, Fahrenheit = mine.Fahrenheit, PcFahrenheit = mine.PcFahrenheit, TwelveHours = mine.TwelveHours, Megabits = mine.Megabits, Display = mine.Display, OnBattery = mine.OnBattery, Opens = mine.Opens, Cities = mine.Cities, DetailsOpen = mine.DetailsOpen && mine.Shows("more"), SeenHealth = mine.SeenHealth,
             CpuSensor = mine.CpuSensor, FanSensor = mine.FanSensor, GraphicsCard = mine.GraphicsCard, GpuNumber = mine.GpuNumber, UseAida = mine.UseAida, KnownAida = mine.KnownAida,
-            MainAdapter = mine.MainAdapter, VpnAdapter = mine.VpnAdapter, KnownVpn = mine.KnownVpn, AdapterOrder = mine.AdapterOrder,
+            MainAdapter = mine.MainAdapter, VpnAdapter = mine.VpnAdapter, KnownVpn = mine.KnownVpn, VpnUsed = mine.VpnUsed, AdapterOrder = mine.AdapterOrder,
             DriveOrder = mine.DriveOrder, DriveKinds = mine.DriveKinds, DriveSensors = mine.DriveSensors,
         };
         static bool OfThisPc(string id) => id.StartsWith("nic:", StringComparison.Ordinal) || id.StartsWith("drv:", StringComparison.Ordinal);

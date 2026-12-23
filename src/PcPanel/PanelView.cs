@@ -206,8 +206,7 @@ internal sealed class PanelView
         settings.AdapterOrder.Where(id => settings.Shows("nic:" + id)).Select(id => all.FirstOrDefault(a => a.Id == id)).OfType<AdapterInfo>()
             .Where(a => a.Id switch
             {
-                // A PC without a VPN has no VPN line; a known or chosen one stays visible when it is off.
-                "vpn" => a.Exists || settings.VpnAdapter.Length > 0 || settings.KnownVpn.Length > 0,
+                "vpn" => AdapterPicker.ShowsVpn(settings, all),
                 "wifi" => a.Connected || !all.Any(o => o.Id is "eth" or "wwan" && (o.Connected || o.Exists)),
                 "wwan" => a.Connected || (a.Exists && !all.Any(o => o.Id is "eth" or "wifi" && (o.Connected || o.Exists))),
                 // A laptop on Wi-Fi does not need to hear that its cable is missing.

@@ -80,7 +80,7 @@ public sealed class Adapters : IDisposable
             _ => NicKind.Other,
         }, n.OperationalStatus == OperationalStatus.Up)).Select((n, i) => n.Up ? Way(n, all[i], best) : n).ToList();
         Choices = AdapterPicker.Choices(infos);
-        IReadOnlyDictionary<string, NicInfo> picked = AdapterPicker.Pick(infos, main, vpn);
+        IReadOnlyDictionary<string, NicInfo> picked = AdapterPicker.Pick(infos, main, vpn, knownVpn);
         foreach ((string id, Line l) in lines)
         {
             NicInfo? info = picked.GetValueOrDefault(id);

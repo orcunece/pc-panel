@@ -122,9 +122,9 @@ internal sealed class PanelWindow : Window
             energySaved = collector.Elapsed;
             Store.SaveEnergy(collector.Energy);
         }
-        if (Settings.VpnAdapter.Length == 0 && snapshot.Adapters.FirstOrDefault(a => a is { Id: "vpn", Exists: true }) is AdapterInfo vpn && vpn.Name != Settings.KnownVpn)
+        if (snapshot.Adapters.FirstOrDefault(a => a is { Id: "vpn", Connected: true }) is AdapterInfo vpn && (vpn.Name != Settings.KnownVpn || !Settings.VpnUsed))
         {
-            Settings.KnownVpn = vpn.Name;
+            (Settings.KnownVpn, Settings.VpnUsed) = (vpn.Name, true);
             SaveSoon();
         }
         Redraw();

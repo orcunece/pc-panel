@@ -270,7 +270,7 @@ public class SettingsTests
         Layer = PanelLayer.AlwaysOnTop, Language = "tr", ForecastDays = 3, Cities = [new() { Name = "Paris", Short = "PAR", Latitude = 48.8, Longitude = 2.3, TimeZone = "Europe/Paris" }],
         StartWithWindows = false, LookForUpdates = false, LockPosition = false, Clicks = false, WarnVpn = true, WarnHealth = false, SeenHealth = ["a1"], WarningStays = 10,
         TopCpu = 5, TopMemory = 1, DetailsOpen = true, Hidden = ["cpu", "nic:wifi", "drv:D"], Order = ["mem", "weather", "cpu", "gpu", "power", "net", "disk", "more"],
-        AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi", "wwan"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", DriveOrder = ["D", "C"],
+        AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi", "wwan"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", VpnUsed = true, DriveOrder = ["D", "C"],
         DriveKinds = new() { ["D"] = DriveKind.Hdd }, DriveSensors = new() { ["D"] = "Sample disk" }, CpuSensor = "/cpu/0", FanSensor = "/fan/1", GraphicsCard = "Sample card",
         PcFahrenheit = true, TwelveHours = true, Megabits = true, Display = "monitor-2", OnBattery = OnBattery.Same, Opens = new() { ["gpu"] = "taskmgr" },
         Sizes = new() { ["net"] = CardSize.Small }, CpuOrder = [.. CardValues.Cpu.Reverse()], GpuOrder = [.. CardValues.Gpu.Reverse()], OnCard = ["gpuvolt"],
@@ -284,7 +284,7 @@ public class SettingsTests
     {
         Dictionary<string, string> before = Values(Changed()), usual = Values(new Settings()), after = Values(Changed().Reset());
         Assert.DoesNotContain(before.Keys, k => before[k] == usual[k]);
-        string[] kept = ["Language", "Fahrenheit", "PcFahrenheit", "TwelveHours", "Megabits", "Display", "OnBattery", "Opens", "Cities", "DetailsOpen", "SeenHealth", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
+        string[] kept = ["Language", "Fahrenheit", "PcFahrenheit", "TwelveHours", "Megabits", "Display", "OnBattery", "Opens", "Cities", "DetailsOpen", "SeenHealth", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "VpnUsed", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
         foreach (string k in before.Keys.Where(k => k != "Hidden")) Assert.Equal((k, kept.Contains(k) ? before[k] : usual[k]), (k, after[k]));
         // Hidden networks and drives stay hidden, hidden sections and rows come back.
         Assert.Equal(["drv:D", "extip", "nic:wifi", "seconds"], Changed().Reset().Hidden.Order(StringComparer.Ordinal));
@@ -596,6 +596,28 @@ public class AdapterTests
     {
         Assert.DoesNotContain("vpn=", Show(Example, vpn: "Mullvad"));
         Assert.DoesNotContain("eth=", Show(Example, main: "Ethernet 7"));
+    }
+
+    [Fact]
+    public void The_line_of_a_VPN_comes_with_its_first_connection()
+    {
+        AdapterInfo Vpn(bool up) => new("vpn", "NordLynx", true, up, null, null, null, null, new(), new());
+        Assert.False(AdapterPicker.ShowsVpn(new Settings(), [Vpn(false)]));
+        // An older version wrote down what was only installed.
+        Assert.False(AdapterPicker.ShowsVpn(new Settings { KnownVpn = "NordLynx" }, [Vpn(false)]));
+        Assert.True(AdapterPicker.ShowsVpn(new Settings(), [Vpn(true)]));
+        Assert.True(AdapterPicker.ShowsVpn(new Settings { VpnUsed = true }, []));
+        Assert.True(AdapterPicker.ShowsVpn(new Settings { VpnAdapter = "NordLynx" }, [Vpn(false)]));
+        Assert.True(AdapterPicker.ShowsVpn(new Settings { WarnVpn = true }, [Vpn(false)]));
+    }
+
+    [Fact]
+    public void Of_several_VPNs_that_are_off_the_last_one_keeps_the_line()
+    {
+        NicInfo[] nord = [Wired("Local Area Connection 2", "TAP-NordVPN Windows Adapter V9", false), new("NordLynx", "NordLynx Tunnel", NicKind.Other, false)];
+        Assert.Equal("Local Area Connection 2", AdapterPicker.Pick(nord, "", "")["vpn"].Name);
+        Assert.Equal("NordLynx", AdapterPicker.Pick(nord, "", "", "NordLynx")["vpn"].Name);
+        Assert.Equal("Local Area Connection 2", AdapterPicker.Pick([nord[0] with { Up = true }, nord[1]], "", "", "NordLynx")["vpn"].Name);
     }
 
     static NicInfo Dialed(string name) => new(name, name, NicKind.Dialed, true);

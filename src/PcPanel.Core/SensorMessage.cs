@@ -60,6 +60,9 @@ public static class ServicePicker
         return CpuNames.Select(n => own.FirstOrDefault(s => s.Name == n)).FirstOrDefault(s => s is not null) ?? own.FirstOrDefault();
     }
 
+    /// <summary>What a temperature or a fan reads now; null for a number that is none, as everywhere else.</summary>
+    public static double? Reading(IReadOnlyList<SensorValue> all, string id) => all.FirstOrDefault(s => s.Id == id && (Warm(s) || s is { Kind: "fan", Value: >= 0 }))?.Value;
+
     public static IReadOnlyList<SensorValue> Fans(IReadOnlyList<SensorValue> all) => [.. all.Where(s => s.Kind == "fan" && s.Value >= 0)];
 
     /// <param name="last">The fan found before: it stays, also while it stands still. Only a fan named after the processor replaces another one.</param>

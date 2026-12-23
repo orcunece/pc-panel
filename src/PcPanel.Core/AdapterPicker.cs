@@ -41,10 +41,18 @@ public static class AdapterPicker
     public static IReadOnlyList<string> Choices(IEnumerable<NicInfo> all) =>
         [.. all.Where(n => !n.Name.Contains('*') && !n.Name.Contains("Loopback", StringComparison.OrdinalIgnoreCase)).Select(n => n.Name).Distinct().Order(StringComparer.CurrentCultureIgnoreCase)];
 
+    /// <summary>
+    /// Whether the VPN has a line. The adapters of a VPN program are there from its installation on, also when nobody uses it:
+    /// without a choice the line comes with the first connection and then stays, or when the person wants to be warned.
+    /// </summary>
+    public static bool ShowsVpn(Settings s, IEnumerable<AdapterInfo> lines) =>
+        s.VpnAdapter.Length > 0 || s.VpnUsed || s.WarnVpn || lines.Any(a => a is { Id: "vpn", Connected: true });
+
     /// <param name="main">Chosen main adapter, empty for automatic.</param>
     /// <param name="vpn">Chosen VPN adapter, empty for automatic.</param>
+    /// <param name="known">The VPN that was connected last: while none is, it comes before the others.</param>
     /// <returns>Line id to adapter. An adapter is never on two lines.</returns>
-    public static IReadOnlyDictionary<string, NicInfo> Pick(IReadOnlyList<NicInfo> all, string main, string vpn)
+    public static IReadOnlyDictionary<string, NicInfo> Pick(IReadOnlyList<NicInfo> all, string main, string vpn, string known = "")
     {
         var result = new Dictionary<string, NicInfo>();
         void Take(string id, NicInfo? n) { if (n is not null && !result.Values.Any(r => r.Name == n.Name)) result[id] = n; }
@@ -67,7 +75,7 @@ public static class AdapterPicker
             Take("eth", (over ? null : all.FirstOrDefault(n => Dialed(n) && n.Name != vpn)) ?? wired);
         }
         if (vpn.Length == 0)
-            Take("vpn", all.Where(n => (Has(n, Vpn) || (over && Dialed(n))) && !IsTailscale(n) && n.Name != main && !n.Name.Contains('*')).OrderByDescending(n => n.Up).ThenBy(n => n.Name, StringComparer.Ordinal).FirstOrDefault());
+            Take("vpn", all.Where(n => (Has(n, Vpn) || (over && Dialed(n))) && !IsTailscale(n) && n.Name != main && !n.Name.Contains('*')).OrderByDescending(n => n.Up).ThenByDescending(n => n.Name == known).ThenBy(n => n.Name, StringComparer.Ordinal).FirstOrDefault());
         Take("ts", all.FirstOrDefault(IsTailscale));
         Take("wsl", all.FirstOrDefault(n => n.Name.StartsWith("vEthernet (WSL", StringComparison.Ordinal)));
         foreach ((string id, NicKind kind) in new[] { ("wifi", NicKind.Wireless), ("wwan", NicKind.Mobile) })

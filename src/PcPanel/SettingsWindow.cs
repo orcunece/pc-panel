@@ -43,6 +43,8 @@ internal sealed class SettingsWindow : Window
         Height = Math.Max(MinHeight, Math.Min(820, room.Height - 60));
         Dress(this);
         Content = frame;
+        Grid.SetColumn(content, 1);
+        frame.Children.Add(content);
         Build();
         panel.Updates.Changed += OnUpdates;
         panel.Fresh += OnFresh;
@@ -99,7 +101,9 @@ internal sealed class SettingsWindow : Window
         TitleBar(this);
         live.Clear();
         panel.Collector.Choosing = page == "Sections" && (open.Contains("cpu") || open.Contains("gpu"));
-        frame.Children.Clear();
+        // The container of the pages stays in the window. Taken out and filled with a page that has a text box, WPF would keep it
+        // as "not loaded", and no list in it would open until the window is closed.
+        foreach (UIElement old in frame.Children.OfType<UIElement>().Where(c => c != content).ToList()) frame.Children.Remove(old);
 
         var tabs = new StackPanel();
         TextBlock name = Label("PC Panel", 17, true);
@@ -111,11 +115,9 @@ internal sealed class SettingsWindow : Window
         DockPanel.SetDock(railFoot, Dock.Bottom);
         var rail = new Border { Background = Paint("Rail"), Child = new DockPanel { Children = { railFoot, tabs } } };
         Grid.SetRowSpan(rail, 2);
-        frame.Children.Add(rail);
+        frame.Children.Insert(0, rail);
 
         content.Content = page switch { "Sections" => Sections(), "Weather" => Weather(), "Warnings" => Warnings(), "Hardware" => Hardware(), "General" => General(), About => AboutPage(), _ => Appearance() };
-        Grid.SetColumn(content, 1);
-        frame.Children.Add(content);
 
         Button reset = Push(T("Reset to defaults"), Reset, "Quiet");
         reset.Margin = new Thickness(0, 0, -8, 0);
@@ -490,9 +492,8 @@ internal sealed class SettingsWindow : Window
     private IEnumerable<(string Id, string Group, string Label)> DetailRows() => PanelView.DetailRows.Where(r => S is { UseAida: true, KnownAida: true } || !SensorPicker.OnlyAida.Contains(r.Id));
 
     /// <summary>This PC has the network, or had it, or the person chose it.</summary>
-    private bool Here(string id) => Now.Adapters.Any(a => a.Id == id && a.Exists) || id switch
+    private bool Here(string id) => id == "vpn" ? AdapterPicker.ShowsVpn(S, Now.Adapters) : Now.Adapters.Any(a => a.Id == id && a.Exists) || id switch
     {
-        "vpn" => S.VpnAdapter.Length > 0 || S.KnownVpn.Length > 0,
         "eth" => S.MainAdapter.Length > 0,
         // Without any network the panel says that Wi-Fi is not connected.
         "wifi" => !Now.Adapters.Any(a => a.Id is "eth" or "wwan" && a.Exists),
@@ -947,8 +948,8 @@ internal sealed class SettingsWindow : Window
         void Add(string icon, string name, ComboBox list, Func<string>? now) { AutomationProperties.SetName(list, name); all.Children.Add(Part(icon, name, list, now)); }
         string Degrees(double? v) => Format.ShortTemperature(v, S.PcFahrenheit);
 
-        if (source.TemperatureSensors.Count > 0 || S.CpuSensor.Length > 0) Add("cpu", T("Processor temperature"), Source(source.FoundCpuSensor, source.TemperatureSensors, S.CpuSensor, v => S.CpuSensor = v), () => Degrees(Now.CpuTemperature));
-        if (source.FanSensors.Count > 0 || S.FanSensor.Length > 0) Add("fan", T("Fan"), Source(source.FoundFan, source.FanSensors, S.FanSensor, v => S.FanSensor = v), () => Format.Number(Now.CpuFan));
+        if (source.TemperatureSensors.Count > 0 || S.CpuSensor.Length > 0) Add("cpu", T("Processor temperature"), Source(source.FoundCpuSensor, source.TemperatureSensors, S.CpuSensor, v => S.CpuSensor = v, id => Degrees(source.ValueOf(id.Length > 0 ? id : source.FoundCpuId))), () => Degrees(Now.CpuTemperature));
+        if (source.FanSensors.Count > 0 || S.FanSensor.Length > 0) Add("fan", T("Fan"), Source(source.FoundFan, source.FanSensors, S.FanSensor, v => S.FanSensor = v, id => Format.Number(source.ValueOf(id.Length > 0 ? id : source.FoundFanId))), () => Format.Number(Now.CpuFan));
         if (source.GraphicsCards.Count > 0 || S.GraphicsCard.Length > 0)
             Add("gpu", T("Graphics card"), Source(source.FoundCard, source.GraphicsCards.Select(n => (n, n)), S.GraphicsCard, v => S.GraphicsCard = v), () => Degrees(Now.GpuTemperature));
         if (source.CardInside is string inside)
@@ -1003,16 +1004,32 @@ internal sealed class SettingsWindow : Window
     private static string Automatic(string? found) => string.IsNullOrEmpty(found) ? T("Automatic") : string.Format(T("Automatic: {0}"), found);
 
     /// <summary>A list with "Automatic" on top. A choice that is missing now stays visible.</summary>
-    private ComboBox Source(string? found, IEnumerable<(string Id, string Text)> all, string chosen, Action<string> set)
+    /// <param name="value">What the sensor of this id reads now, empty for the automatic one: it stands behind each name while the list is open.</param>
+    private ComboBox Source(string? found, IEnumerable<(string Id, string Text)> all, string chosen, Action<string> set, Func<string, string>? value = null)
     {
         List<(string Id, string Text)> entries = [.. all];
         if (chosen.Length > 0 && !entries.Any(e => string.Equals(e.Id, chosen, StringComparison.OrdinalIgnoreCase))) entries.Insert(0, (chosen, string.Format(T("{0} (not found)"), chosen)));
-        return Combo("", [Automatic(found), .. entries.Select(e => e.Text)], chosen.Length == 0 ? 0 : 1 + entries.FindIndex(e => string.Equals(e.Id, chosen, StringComparison.OrdinalIgnoreCase)), i =>
+        ComboBox list = Combo("", [Automatic(found), .. entries.Select(e => e.Text)], chosen.Length == 0 ? 0 : 1 + entries.FindIndex(e => string.Equals(e.Id, chosen, StringComparison.OrdinalIgnoreCase)), i =>
         {
             set(i == 0 ? "" : entries[i - 1].Id);
             panel.ReadNow();
             Changed(true);
         });
+        if (value is null) return list;
+        void Values()
+        {
+            for (int i = 0; i < list.Items.Count; i++)
+            {
+                var item = (ComboBoxItem)list.Items[i];
+                string now = value(i == 0 ? "" : entries[i - 1].Id);
+                if (now.Equals(item.Tag)) continue;
+                item.Tag = now;
+                AutomationProperties.SetItemStatus(item, now);
+            }
+        }
+        list.DropDownOpened += (_, _) => Values();
+        live.Add(() => { if (list.IsDropDownOpen) Values(); });
+        return list;
     }
 
     private string? working, sensorProblem;

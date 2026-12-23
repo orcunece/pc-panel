@@ -1,11 +1,9 @@
 using System.Reflection;
-using System.Runtime.InteropServices;
 using DiskInfoToolkit.Enums.Interop;
 using DiskInfoToolkit.Interop.Enums;
 using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.Hardware.Storage;
 using LibreHardwareMonitor.PawnIo;
-using Microsoft.Win32.SafeHandles;
 using PcPanel.Core;
 using SensorValue = PcPanel.Core.SensorValue;
 
@@ -14,10 +12,6 @@ namespace PcPanel.Sensors;
 /// <summary>Reads processor, board and disks. One part that fails does not stop the others.</summary>
 internal sealed class SensorReader(Action<string> log) : IDisposable
 {
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern SafeFileHandle CreateFileW(string name, uint access, uint share, nint security, uint creation, uint flags, nint template);
-    [DllImport("kernel32.dll")] private static extern bool GetDevicePowerState(SafeFileHandle device, out bool on);
-
     private const long DiskInterval = 30_000, DiskRetry = 5_000, DiskMemory = 120_000, Pause = 10 * 60_000;
     private static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
 
@@ -29,12 +23,14 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
     }
     private sealed class DiskState(Record record) { public readonly Record Record = record; public List<SensorValue> Values = []; public long Next, Good; public int Misses; public bool Ever; public readonly HealthReadings Health = new(); public string? Unit; }
     private readonly Dictionary<string, DiskState> disks = [];
+    private readonly DiskSearch search = new();
     private Computer? computer;
 
     public SensorMessage Read()
     {
         computer ??= Open();
         long now = Environment.TickCount64;
+        if (search.Due(now)) FindMissing(now);
         var values = new List<SensorValue>();
         IHardware[] all = [.. computer.Hardware];
         foreach (IHardware h in all)
@@ -57,11 +53,26 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
         return new SensorMessage(Version, PawnIo.Version?.ToString(3), values);
     }
 
+    /// <summary>A disk that did not answer when the library looked for disks gets another chance.</summary>
+    private void FindMissing(long now)
+    {
+        try
+        {
+            int[] found = [.. computer!.Hardware.OfType<StorageDevice>().Select(d => d.Storage.DriveNumber)];
+            (IReadOnlyList<int> missing, IReadOnlyList<int> fresh, IReadOnlyList<int> back) = search.Compare(now, WindowsDisks.Inside(), found);
+            if (back.Count > 0) log($"found on another look: disk {string.Join(", ", back)}");
+            if (fresh.Count > 0) log($"Windows has disk {string.Join(", ", fresh)}, the sensor library left it out: asked again");
+            // The library then asks every disk it does not have, also one in a USB case: not while one of them sleeps.
+            if (missing.Count > 0 && WindowsDisks.All().Except(found).All(WindowsDisks.Awake)) WindowsDisks.LookAgain();
+        }
+        catch (Exception e) { log("no other look for disks: " + e.Message); }
+    }
+
     private void ReadDisk(StorageDevice disk, string id, DiskState state, int failures, long now)
     {
         int number = disk.Storage.DriveNumber;
         // Asking a sleeping hard disk for its temperature would wake it. An SSD has nothing to spin up.
-        if (!disk.Storage.IsSSD && !disk.Storage.IsNVMe && !Awake(number))
+        if (!disk.Storage.IsSSD && !disk.Storage.IsNVMe && !WindowsDisks.Awake(number))
         {
             (state.Values, state.Next) = ([.. state.Values.Where(v => v.Kind == "life")], now + DiskInterval);
             return;
@@ -172,12 +183,6 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
             if (kind is not null && s.Value is float v && float.IsFinite(v)) yield return new SensorValue(s.Identifier.ToString(), part, kind, s.Name, Math.Round(v, 3), SensorMessage.Clean(h.Name), disk);
         }
         foreach (IHardware sub in h.SubHardware) foreach (SensorValue v in Values(sub, part, disk)) yield return v;
-    }
-
-    private static bool Awake(int drive)
-    {
-        using SafeFileHandle h = CreateFileW($@"\\.\PhysicalDrive{drive}", 0, 3, 0, 3, 0, 0);
-        return !h.IsInvalid && (!GetDevicePowerState(h, out bool on) || on);
     }
 
     public void Dispose()
