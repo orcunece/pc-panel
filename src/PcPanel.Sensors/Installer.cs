@@ -78,6 +78,8 @@ internal static class Installer
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { Log("download: " + e.Message); return SensorSetup.NoDownload; }
             if (!PawnIoFile.IsRight(setup)) { Log($"download: {setup.Length} bytes with another check sum"); return SensorSetup.WrongFile; }
+            // Nothing from before may lie beside a program that runs as administrator.
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
             Directory.CreateDirectory(folder);
             File.WriteAllBytes(file, setup);
             using Process? run = Process.Start(new ProcessStartInfo(file) { UseShellExecute = false, WorkingDirectory = folder, ArgumentList = { "-install", "-silent" } });

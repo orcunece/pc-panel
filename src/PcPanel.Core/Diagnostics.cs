@@ -26,7 +26,8 @@ public static partial class Diagnostics
     public static string Write(string head, IEnumerable<(string Title, IReadOnlyList<Finding> Lines)> parts, IReadOnlyList<string> log, IEnumerable<string?> secrets)
     {
         var text = new StringBuilder(head).AppendLine();
-        foreach ((string title, IReadOnlyList<Finding> lines) in parts)
+        // A name with a line break in it must not look like a line of its own.
+        foreach ((string title, IReadOnlyList<Finding> lines) in parts.Select(p => (p.Title, (IReadOnlyList<Finding>)[.. p.Lines.Select(l => new Finding(SensorMessage.Clean(l.Name), SensorMessage.Clean(l.Value), SensorMessage.Clean(l.Source)))])))
         {
             if (lines.Count == 0) continue;
             text.AppendLine().AppendLine(title);

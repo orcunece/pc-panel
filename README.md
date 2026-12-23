@@ -43,6 +43,8 @@ your download. When the two differ, do not start the file:
 Get-FileHash "$HOME\Downloads\PcPanel-Setup-*.exe"
 ```
 
+This finds a damaged or exchanged download. It cannot help when somebody else controls the page itself: only a signature could.
+
 **Smart App Control.** When this part of Windows 11 is on, it can block programs without a signature, and there is no "Run anyway". PC Panel then cannot
 be installed yet. We do not advise turning it off for one program. It stands in Windows Security, **App & browser control**.
 

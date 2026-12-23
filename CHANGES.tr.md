@@ -6,6 +6,7 @@ Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHAN
 - PC Panel artık açık kaynaklı, MIT lisansıyla. Kurulum lisans koşullarını gösteriyor, Microsoft'a ait parçalarınkini de.
 - Hakkında sayfası başkalarına ait bütün parçaları ve lisanslarının yerini söylüyor.
 - GitHub'daki kılavuzun Türkçesi de var.
+- Güvenlik taramasından sonra: yönetici izniyle çalışan parça kullanıcının ortam değişkenlerinden kod almıyor, sürücü kurulumu boş bir klasörden başlıyor, hava durumu yanıtlarının boyutu sınırlı.
 
 ## 0.14.0 (2026-12-23)
 - Panelin duracağı ekranı Genel sayfasında seçebilirsin. O ekran kapanınca panel ana ekrana geçiyor, açılınca geri dönüyor.

@@ -14,6 +14,9 @@ internal static class Opener
         catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException) { Store.Log($"could not open {kind ?? (Uri.TryCreate(file, UriKind.Absolute, out Uri? page) && !page.IsFile ? page.Scheme + ":" + page.Host : Path.GetFileName(file))}: {e.GetType().Name} {(e as Win32Exception)?.NativeErrorCode}"); }
     }
 
+    /// <summary>A tool of Windows with its whole path, so that no other program of that name is found first.</summary>
+    private static string Tool(string name) => Path.Combine(Environment.SystemDirectory, name);
+
     public static void NewVersion() => Start(Updates.PageUrl);
     public static void OwnFolder() => Start(Store.Folder);
     /// <summary>What a person chose for a card, see <see cref="ClickTargets"/>. False: the program or folder is not there.</summary>
@@ -31,7 +34,7 @@ internal static class Opener
         switch (target)
         {
             case "taskmgr": Tasks(); break;
-            case "resmon": Start("resmon.exe"); break;
+            case "resmon": Start(Tool("resmon.exe")); break;
             case "maker": Gpu(); break;
             case "display": Start("ms-settings:display"); break;
             case "powersettings": Start("ms-settings:powersleep"); break;
@@ -47,10 +50,10 @@ internal static class Opener
     /// <summary>Asked beside the panel: a sleeping disk or a server that is off can take seconds.</summary>
     public static Task<bool> Exists(string path) => Task.Run(() => File.Exists(path) || Directory.Exists(path));
 
-    public static void Tasks() => Start("taskmgr.exe");
-    public static void Services() => Start("services.msc");
-    public static void Network() => Start("control.exe", "/name Microsoft.NetworkAndSharingCenter");
-    public static void Drive(string letter) => Start("explorer.exe", letter + @":\");
+    public static void Tasks() => Start(Tool("taskmgr.exe"));
+    public static void Services() => Start(Tool("services.msc"));
+    public static void Network() => Start(Tool("control.exe"), "/name Microsoft.NetworkAndSharingCenter");
+    public static void Drive(string letter) => Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), letter + @":\");
     public static void Forecast(City c) => Start(OpenMeteo.PageUrl(c));
 
     public static void Gpu()

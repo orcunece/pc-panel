@@ -11,6 +11,8 @@
     <DebugType>none</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- A variable of the person (DOTNET_STARTUP_HOOKS) must not load code into the part that runs as administrator. -->
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
   <ItemGroup>
     <!-- Bytes of new objects before .NET cleans up. Without it the size follows the cache of the processor and can be many times larger. -->

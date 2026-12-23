@@ -11,7 +11,7 @@ public sealed class WeatherService : IDisposable
 
     private sealed class Entry { public WeatherReport? Report; public bool Failed, Busy; public DateTimeOffset NextTry; public DateTimeOffset? Tried; }
 
-    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 1 << 20 };
     private readonly Dictionary<string, Entry> entries = [];
 
     public event Action? Changed;

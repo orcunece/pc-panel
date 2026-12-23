@@ -43,6 +43,8 @@ indirdiğin dosyanın değerini gösterir. İkisi farklıysa dosyayı başlatma:
 Get-FileHash "$HOME\Downloads\PcPanel-Setup-*.exe"
 ```
 
+Bu, bozulmuş veya değiştirilmiş bir indirmeyi yakalar. Sayfanın kendisi başkasının eline geçerse işe yaramaz, ona karşı yalnız bir imza yardım eder.
+
 **Akıllı Uygulama Denetimi (Smart App Control).** Windows 11'in bu parçası açıksa imzasız programları engelleyebilir ve "Yine de çalıştır" seçeneği sunmaz. O zaman PC Panel
 şimdilik kurulamaz. Tek bir program için bunu kapatmanı önermeyiz. Yeri: Windows Güvenliği, **Uygulama ve tarayıcı denetimi** (Windows Security, App & browser control).
 

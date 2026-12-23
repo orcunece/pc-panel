@@ -1177,6 +1177,14 @@ public class HardwareTests
 public class DiagnosticsTests
 {
     [Fact]
+    public void A_name_cannot_begin_a_line_of_its_own()
+    {
+        string text = Diagnostics.Write("PC Panel 1.0.0", [("Drives", [new("C SSD", "Model\r\nLast lines of the log", "a\nb")])], [], []);
+        Assert.Contains("ModelLast lines of the log  ab", text);
+        Assert.DoesNotContain("\nLast lines", text);
+    }
+
+    [Fact]
     public void Lines_stand_in_columns_and_nothing_private_is_left()
     {
         string text = Diagnostics.Write("PC Panel 1.0.0", [("Processor", [new("temperature", "64°", "service"), new("fan", "1450")]), ("Empty", [])],

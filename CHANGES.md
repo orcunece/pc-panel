@@ -6,6 +6,7 @@ The settings show this list at the bottom of the page About. The Turkish text is
 - PC Panel is open source now, with the MIT license. The setup program shows the license terms, also those of the parts from Microsoft.
 - The page About names all parts of others, and where their licenses are.
 - The guide on GitHub is in Turkish too.
+- After a security review: the part that runs as administrator takes no code from variables of the person, the setup of the driver starts from an empty folder, and answers of the weather service have a limit in size.
 
 ## 0.14.0 (2026-12-23)
 - Choose the display of the panel, in General. When it is off, the panel goes to the main one and comes back later.

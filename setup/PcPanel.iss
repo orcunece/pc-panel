@@ -187,8 +187,27 @@ begin
   Result := '';
 end;
 
+function SetVariable(Name: String; Nothing: Int64): Boolean;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+
+// Variables of the person that load other code into a .NET program must not reach the one that runs as administrator.
+procedure ForgetDotNetVariables;
+var
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  Names := ['STARTUP_HOOKS', 'GCName', 'GCPath', 'AltJit', 'AltJitName', 'ENABLE_PROFILING', 'PROFILER', 'PROFILER_PATH', 'PROFILER_PATH_64', 'ENABLE_NOTIFICATION_PROFILERS', 'NOTIFICATION_PROFILERS', 'NOTIFICATION_PROFILERS_64'];
+  for I := 0 to GetArrayLength(Names) - 1 do
+  begin
+    SetVariable('DOTNET_' + Names[I], 0);
+    SetVariable('COMPlus_' + Names[I], 0);
+    SetVariable('CORECLR_' + Names[I], 0);
+  end;
+end;
+
 function Sensors(const What: String): Integer;
 begin
+  ForgetDotNetVariables;
   if not Exec(ExpandConstant('{app}\PcPanel.Sensors.exe'), What, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Result) then Result := 1;
   Log('Sensor service, ' + What + ': ' + IntToStr(Result));
 end;
