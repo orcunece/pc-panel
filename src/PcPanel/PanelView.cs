@@ -391,12 +391,13 @@ internal sealed class PanelView
 
     private static string Lasting(Issue i)
     {
+        if (i.Calm) return T("Below the limit again.");
         (int h, int m, int s) = Layout.Lasting(i.Lasting);
         return h > 0 && m > 0 ? string.Format(T("For {0} h {1} min."), h, m) : h > 0 ? string.Format(T("For {0} h."), h) : m > 0 ? string.Format(T("For {0} min."), m) : string.Format(T("For {0} seconds."), s);
     }
 
     /// <summary>The program that most likely causes it.</summary>
-    private (string Name, string Value)? Cause(Issue i) => i.Subject switch
+    private (string Name, string Value)? Cause(Issue i) => i.Calm ? null : i.Subject switch
     {
         "cpu" when settings.Shows("cpuapps") && data.TopCpu.Count > 0 => (data.TopCpu[0].Name, Format.Percent1(data.TopCpu[0].Value)),
         "mem" when settings.Shows("memapps") && data.TopMemory.Count > 0 => (data.TopMemory[0].Name, Format.Gigabytes(data.TopMemory[0].Value) + " GB"),

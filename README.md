@@ -57,7 +57,7 @@ Right-click the panel, or its icon next to the Windows clock, and choose **Setti
 | Hardware | The value read now stands beside each choice. If "Automatic" shows the wrong processor temperature, fan or network, choose another. With two graphics cards, choose which one to show |
 | Hardware, Drives | The temperature is found by itself. For a USB disk you may have to choose it by hand |
 | Appearance | Choose a theme, the font size and the kind of graphs: thin line or solid. "Fine tuning" has the background, which can be see-through down to 50%, and single colors |
-| Warnings | Set the limits for yellow and red |
+| Warnings | Set the limits for yellow and red, and how long a warning stays after the value is fine again |
 | Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options |
 | General | Language, start with Windows, place of the panel |
 | About | Look for a new version, and see what changed in each version |

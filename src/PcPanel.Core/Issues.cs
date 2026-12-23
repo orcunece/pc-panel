@@ -4,16 +4,18 @@ public enum Level { Ok, Amber, Red }
 
 /// <summary>
 /// Turns values into warning levels without flicker: a level starts after the value stayed over the
-/// limit for 5 s and ends only when the value is clearly below it again.
+/// limit for 5 s. The warning ends only when the value was clearly below the limit for a while without a break.
+/// A value that goes to and fro around its limit would otherwise move the whole panel each time.
 /// </summary>
 public sealed class LevelWatch
 {
-    private sealed class Entry { public Level Level; public TimeSpan? AmberSince, RedSince, Start; }
+    private sealed class Entry { public Level Level; public TimeSpan? AmberSince, RedSince, Start, CalmSince; public int Limit; }
 
     private static readonly TimeSpan Hold = TimeSpan.FromSeconds(5);
     private readonly Dictionary<string, Entry> entries = [];
 
-    public Level Update(string id, double? value, Limit limit, double margin, TimeSpan now)
+    /// <param name="stays">How long the value must be fine before the warning goes.</param>
+    public Level Update(string id, double? value, Limit limit, double margin, TimeSpan now, TimeSpan stays)
     {
         if (!entries.TryGetValue(id, out Entry? e)) entries[id] = e = new Entry();
         if (value is not double v)
@@ -23,22 +25,29 @@ public sealed class LevelWatch
         }
         e.AmberSince = v >= limit.Amber ? e.AmberSince ?? now : null;
         e.RedSince = v >= limit.Red ? e.RedSince ?? now : null;
+        // Someone who just changed the first limit wants to see at once what it does.
+        if (e.Limit != limit.Amber) (e.Limit, stays, margin) = (limit.Amber, TimeSpan.Zero, 0);
+        e.CalmSince = e.Level == Level.Ok || v > limit.Amber - margin ? null : e.CalmSince ?? now;
         bool Long(TimeSpan? since) => since is TimeSpan t && now - t >= Hold;
         Level keep = e.Level switch
         {
             Level.Red when v > limit.Red - margin => Level.Red,
-            Level.Red or Level.Amber when v > limit.Amber - margin => Level.Amber,
+            Level.Red or Level.Amber when e.CalmSince is not TimeSpan t || now - t < stays => Level.Amber,
             _ => Level.Ok,
         };
         Level start = Long(e.RedSince) ? Level.Red : Long(e.AmberSince) ? Level.Amber : Level.Ok;
         e.Level = start > keep ? start : keep;
         // The whole time above the first limit, also when the value dips for a moment while the warning lasts.
         e.Start = e.Level == Level.Ok ? null : e.Start ?? e.AmberSince ?? now;
+        if (e.Level == Level.Ok) e.CalmSince = null;
         return e.Level;
     }
 
     /// <summary>How long the value is above its first limit; null without a warning.</summary>
     public TimeSpan? Lasting(string id, TimeSpan now) => entries.TryGetValue(id, out Entry? e) && e.Start is TimeSpan t ? now - t : null;
+
+    /// <summary>The value is fine again; the warning only waits whether it stays so.</summary>
+    public bool Calm(string id) => entries.TryGetValue(id, out Entry? e) && e.CalmSince is not null;
 }
 
 public enum IssueKind { Temperature, Space, Vpn, NoSensors }
@@ -46,11 +55,13 @@ public enum IssueKind { Temperature, Space, Vpn, NoSensors }
 /// <param name="Subject">cpu, gpu, mem, vram, vpn, sensors, service or a drive letter.</param>
 /// <param name="Limit">The first limit.</param>
 /// <param name="Lasting">How long it lasts already.</param>
-public sealed record Issue(IssueKind Kind, Level Level, string Subject, double Value = 0, long Free = 0, int Limit = 0, TimeSpan Lasting = default)
+/// <param name="Calm">The value is fine again, the warning goes soon.</param>
+public sealed record Issue(IssueKind Kind, Level Level, string Subject, double Value = 0, long Free = 0, int Limit = 0, TimeSpan Lasting = default, bool Calm = false)
 {
-    /// <summary>Red first, then a lost VPN, then amber values, then missing sensor data.</summary>
+    /// <summary>Red first, then a lost VPN, then amber values, then what is fine again, then missing sensor data.</summary>
     public int Rank => Kind switch
     {
+        _ when Calm => 5,
         IssueKind.NoSensors => 0,
         IssueKind.Vpn => 15,
         IssueKind.Temperature => (int)Level * 10,
@@ -76,13 +87,14 @@ public sealed class Assessor
         var issues = new List<Issue>();
         var levels = new Dictionary<string, Level>();
         var times = new Dictionary<string, TimeSpan>();
+        TimeSpan stays = TimeSpan.FromSeconds(settings.WarningStays);
         void Check(string id, IssueKind kind, string subject, double? value, string limit, double margin, long free = 0)
         {
-            Level level = watch.Update(id, value, settings.Limits[limit], margin, now);
+            Level level = watch.Update(id, value, settings.Limits[limit], margin, now, stays);
             levels[id] = level;
             if (level == Level.Ok) return;
             times[id] = watch.Lasting(id, now) ?? default;
-            issues.Add(new Issue(kind, level, subject, value ?? 0, free, settings.Limits[limit].Amber, times[id]));
+            issues.Add(new Issue(kind, level, subject, value ?? 0, free, settings.Limits[limit].Amber, times[id], watch.Calm(id)));
         }
 
         if (settings.Shows("cpu")) Check("cpu", IssueKind.Temperature, "cpu", s.CpuTemperature, "cpu", 3);

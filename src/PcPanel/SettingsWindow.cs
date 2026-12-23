@@ -711,7 +711,15 @@ internal sealed class SettingsWindow : Window
             Limits("disk", "ssd", T("Drive temperature"), true, () => Highest(Now.Drives.Select(d => d.Temperature), Degrees)),
             Limits("full", "ssd", T("Drive full"), false, () => Highest(Now.Drives.Select(d => (double?)d.UsedPercent), Format.Percent)),
             Limits("mem", "mem", T("Memory and video memory"), false, () => Highest([Snapshot.Percent(Now.MemoryUsed, Now.MemoryTotal), Snapshot.Percent(Now.VideoUsed, Now.VideoTotal)], Format.Percent)),
-            Gap(Check(T("Warn if the VPN is lost"), S.WarnVpn, v => { S.WarnVpn = v; Changed(); }), 12));
+            Gap(Line(Row(Widths(-1, 0), Label(T("Warning stays after the value is fine again")), Stays())), 12),
+            Line(Row(Widths(-1, 38), Label(T("Warn if the VPN is lost")), Switch(T("Warn if the VPN is lost"), S.WarnVpn, v => { S.WarnVpn = v; Changed(); }))));
+    }
+
+    private WrapPanel Stays()
+    {
+        // A time written into the file by hand stays among the choices.
+        IEnumerable<int> times = new[] { 10, 30, 60, 300 }.Append(S.WarningStays).Distinct().Order();
+        return Pick(T("Warning stays after the value is fine again"), S.WarningStays, [.. times.Select(t => (t, t >= 60 && t % 60 == 0 ? string.Format(T("{0} min"), t / 60) : string.Format(T("{0} s"), t)))], v => { S.WarningStays = v; Changed(); });
     }
 
     /// <summary>One limit: type a number, or change it with the arrow keys.</summary>

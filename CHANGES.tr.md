@@ -2,6 +2,9 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.8.2 (2026-12-23)
+- Uyarı, değer bir süre düzgün kalınca kayboluyor, böylece panel yukarı aşağı zıplamıyor. Süre Uyarılar sayfasında seçiliyor.
+
 ## 0.8.1 (2026-12-23)
 - Bölümler sayfasında bir ok, satırların açıldığını gösteriyor.
 

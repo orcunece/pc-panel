@@ -291,8 +291,71 @@ public class IssueTests
         var a = new Assessor(); var set = new Settings();
         for (int i = 0; i <= 6; i++) a.Assess(Base(91), set, S(i));
         foreach ((double t, int i) in new[] { 89.0, 90, 88, 91, 89 }.Select((t, i) => (t, i))) Assert.Equal(Level.Amber, a.Assess(Base(t), set, S(7 + i))["cpu"]);
-        Assert.Equal(Level.Ok, a.Assess(Base(87), set, S(20))["cpu"]);
+        Assert.Equal(Level.Amber, a.Assess(Base(87), set, S(20))["cpu"]);
+        Assert.Equal(Level.Ok, a.Assess(Base(87), set, S(80))["cpu"]);
     }
+
+    [Fact]
+    public void A_value_that_comes_and_goes_is_one_warning()
+    {
+        // Video memory of a real PC: over the limit for a few seconds, below it for up to 50 seconds, again and again.
+        var a = new Assessor(); var set = new Settings();
+        Snapshot At(int percent) => Base() with { VideoUsed = percent, VideoTotal = 100 };
+        int changes = 0; Level last = Level.Ok;
+        for (int i = 0; i < 600; i++)
+        {
+            Level now = a.Assess(At(i % 60 < 12 ? 87 : 80), set, S(i))["vram"];
+            if (now != last) changes++;
+            last = now;
+        }
+        Assert.Equal((1, Level.Amber), (changes, last));
+        // The last time over the limit ended at 551.
+        Assert.Equal(Level.Amber, a.Assess(At(80), set, S(611))["vram"]);
+        Assert.Equal(Level.Ok, a.Assess(At(80), set, S(612))["vram"]);
+    }
+
+    [Fact]
+    public void A_warning_that_waits_says_so_and_comes_after_the_others()
+    {
+        var a = new Assessor(); var set = new Settings { WarningStays = 30 };
+        for (int i = 0; i <= 6; i++) a.Assess(Base(91) with { VideoUsed = 87, VideoTotal = 100 }, set, S(i));
+        var both = a.Assess(Base(70) with { VideoUsed = 87, VideoTotal = 100 }, set, S(7)).Issues;
+        Assert.Equal([("vram", false), ("cpu", true)], both.Select(i => (i.Subject, i.Calm)));
+        Assert.Equal(["cpu"], a.Assess(Base(91) with { VideoUsed = 50, VideoTotal = 100 }, set, S(20)).Issues.Where(i => !i.Calm).Select(i => i.Subject));
+        // From red the color goes back at once, the warning stays.
+        var hot = new Assessor();
+        for (int i = 0; i <= 6; i++) hot.Assess(Base(99), set, S(i));
+        Assert.Equal(Level.Red, hot.Assess(Base(99), set, S(7))["cpu"]);
+        Assert.Equal(Level.Amber, hot.Assess(Base(60), set, S(8))["cpu"]);
+        Assert.Equal(Level.Amber, hot.Assess(Base(60), set, S(37))["cpu"]);
+        Assert.Equal(Level.Ok, hot.Assess(Base(60), set, S(38))["cpu"]);
+    }
+
+    [Fact]
+    public void A_higher_limit_ends_the_warning_at_once()
+    {
+        var a = new Assessor(); var set = new Settings();
+        for (int i = 0; i <= 6; i++) a.Assess(Base(91), set, S(i));
+        // Also when the value is only a little below the new limit.
+        set.SetLimit("cpu", false, 92);
+        Assert.Equal(Level.Ok, a.Assess(Base(91), set, S(7))["cpu"]);
+    }
+
+    [Fact]
+    public void Another_red_limit_does_not_end_a_yellow_warning()
+    {
+        var a = new Assessor(); var set = new Settings();
+        for (int i = 0; i <= 6; i++) a.Assess(Base(91), set, S(i));
+        a.Assess(Base(80), set, S(7));
+        set.SetLimit("cpu", true, 99);
+        Assert.Equal(Level.Amber, a.Assess(Base(80), set, S(8))["cpu"]);
+    }
+
+    [Theory]
+    [InlineData("{}", 60)]
+    [InlineData("{\"WarningStays\":300}", 300)]
+    [InlineData("{\"WarningStays\":-5}", 0)]
+    public void An_older_file_gets_the_usual_time(string json, int seconds) => Assert.Equal(seconds, Settings.FromJson(json).WarningStays);
 
     [Fact]
     public void A_warning_knows_its_limit_and_how_long_it_lasts()
@@ -305,7 +368,8 @@ public class IssueTests
         Assessment now = a.Assess(Base(98), set, S(50));
         Assert.Equal((90, S(40), 98.0), (now.Issues[0].Limit, now.Issues[0].Lasting, now.Issues[0].Value));
         Assert.Equal(S(40), now.Lasting("cpu"));
-        Assert.Null(a.Assess(Base(60), set, S(60)).Lasting("cpu"));
+        Assert.Equal(S(50), a.Assess(Base(60), set, S(60)).Lasting("cpu"));
+        Assert.Null(a.Assess(Base(60), set, S(120)).Lasting("cpu"));
         Assert.Null(now.Lasting("gpu"));
     }
 

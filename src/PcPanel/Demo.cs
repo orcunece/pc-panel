@@ -29,6 +29,7 @@ internal static class Demo
             Draw("warning-1-" + theme.ToLowerInvariant(), s => s.Theme = theme, Warm, lasting: 40);
             Draw("warning-2-" + theme.ToLowerInvariant(), s => s.Theme = theme, Hot, lasting: 40);
         }
+        Draw("warning-goes-soon", _ => { }, s => s with { VideoUsed = s.VideoTotal * 82 / 100 }, lasting: 40, before: s => s with { VideoUsed = s.VideoTotal * 88 / 100 });
         Draw("english", s => s.Language = "en", s => s);
         Draw("english-warning", s => { s.Language = "en"; s.Theme = "Anthracite"; }, Hot, lasting: 40);
         Draw("own-opacity", s => s.Opacity = Settings.LeastOpacity, s => s);
@@ -234,7 +235,7 @@ internal static class Demo
     private static Snapshot Lost(Snapshot s) => s with { Sensors = FeedState.Missing, CpuTemperature = null, CpuClock = null, CpuPower = null, CpuFan = null, GpuLoad = null, GpuTemperature = null, GpuClock = null, GpuSecondTemperature = null, VideoUsed = null, Drives = [.. s.Drives.Select(d => d with { Temperature = null })] };
     private static Snapshot NoVpn(Snapshot s) => s with { Adapters = [.. s.Adapters.Select(a => a.Id == "vpn" ? a with { Exists = true, Connected = false, Down = null, Up = null, Address = null } : a)] };
 
-    private static void Draw(string name, Action<Settings> change, Func<Snapshot, Snapshot> values, double fontSize = 15, bool openList = false, double lasting = 6, WeatherService.State? weather = null)
+    private static void Draw(string name, Action<Settings> change, Func<Snapshot, Snapshot> values, double fontSize = 15, bool openList = false, double lasting = 6, WeatherService.State? weather = null, Func<Snapshot, Snapshot>? before = null)
     {
         if (!Wanted(name)) return;
         Settings settings = Settings.FromJson(null);
@@ -246,8 +247,9 @@ internal static class Demo
         Texts.Language = settings.Language;
         Snapshot data = values(Sample());
         var assessor = new Assessor();
-        assessor.Assess(data, settings, TimeSpan.Zero);
-        assessor.Assess(data, settings, TimeSpan.FromSeconds(6));
+        Snapshot first = before?.Invoke(data) ?? data;
+        assessor.Assess(first, settings, TimeSpan.Zero);
+        assessor.Assess(first, settings, TimeSpan.FromSeconds(6));
         Assessment state = assessor.Assess(data, settings, TimeSpan.FromSeconds(lasting));
         WeatherService.State report = weather ?? new WeatherService.State(Weather(settings.Shows("cold")), false);
         PanelView? view = null;

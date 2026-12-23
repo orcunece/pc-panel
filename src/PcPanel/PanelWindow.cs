@@ -138,10 +138,23 @@ internal sealed class PanelWindow : Window
         if (++seenNotes <= 12) Store.Log(seen ? "panel is seen again" : "panel cannot be seen: values are read, nothing is drawn");
     }
 
+    private string warned = "";
+    private int warnedNotes;
+
+    /// <summary>Which values warn, by their short names: explains later why the panel changed its height.</summary>
+    private void NoteWarnings(Assessment state)
+    {
+        string now = string.Join(", ", state.Levels.Where(l => l.Value != Level.Ok).Select(l => l.Key).Order());
+        if (now == warned) return;
+        warned = now;
+        if (++warnedNotes <= 20) Store.Log(now.Length > 0 ? "warnings: " + now : "no warning any more");
+    }
+
     private void Redraw()
     {
         // Warnings count the time also while nobody looks.
         Assessment state = assessor.Assess(snapshot, Settings, collector.Elapsed);
+        NoteWarnings(state);
         if (seen && view.Show(snapshot, state)) layer.Place();
     }
 

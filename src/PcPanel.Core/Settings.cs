@@ -75,6 +75,8 @@ public sealed class Settings
     public bool LockPosition { get; set; } = true;
     public bool Clicks { get; set; } = true;
     public bool WarnVpn { get; set; } = true;
+    /// <summary>Seconds a value must be below its limit without a break before its warning goes.</summary>
+    public int WarningStays { get; set; } = 60;
     public int TopCpu { get; set; } = 3;
     public int TopMemory { get; set; } = 3;
     public bool DetailsOpen { get; set; }
@@ -221,6 +223,7 @@ public sealed class Settings
         Spacing = Math.Clamp(Spacing, 4, 22);
         Corner = Math.Clamp(Corner, 0, 24);
         RefreshSeconds = Math.Clamp(RefreshSeconds, 1, 10);
+        WarningStays = Math.Clamp(WarningStays, 0, 3600);
         ForecastDays = ForecastDays == 5 ? 5 : 3;
         TopCpu = Math.Clamp(TopCpu, 1, 10);
         // The memory bar has room for three named parts.
