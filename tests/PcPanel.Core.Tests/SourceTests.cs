@@ -163,6 +163,59 @@ public class EnergyDayTests
         Assert.Equal(1, e.Seconds);
     }
 
+    static EnergyDay Counted(params int[] days)
+    {
+        var e = new EnergyDay();
+        // Each day has its number in tens of watt-hours, measured for an hour.
+        foreach (int d in days) for (int i = 0; i <= 360; i++) e.Add(Day.AddDays(d), 10 * (d + 1), S(d * 86400 + i * 10));
+        return e;
+    }
+
+    [Fact]
+    public void The_days_before_stay_for_the_week()
+    {
+        EnergyDay e = EnergyDay.FromJson(Counted(0, 1, 3, 7).ToJson());
+        var week = e.Week(Day.AddDays(7));
+        Assert.Equal(Enumerable.Range(1, 7).Select(i => Day.AddDays(i)), week.Select(w => w.Day));
+        Assert.Equal([0.02, null, 0.04, null, null, null, 0.08], week.Select(w => w.KilowattHours is double k ? Math.Round(k, 6) : (double?)null));
+        Assert.Equal((3600, 0), (Math.Round(week[0].Seconds), week[1].Seconds));
+        // Right after midnight, before anything was measured.
+        e.Add(Day.AddDays(8), null, S(9 * 86400));
+        week = e.Week(Day.AddDays(8));
+        Assert.Null(week[6].KilowattHours);
+        Assert.Equal(0.08, week[5].KilowattHours!.Value, 6);
+    }
+
+    [Fact]
+    public void A_wrong_clock_does_not_cost_the_week()
+    {
+        EnergyDay e = Counted(0, 1, 2);
+        e.Add(new DateOnly(2001, 1, 1), 60, S(900_000)); e.Add(new DateOnly(2001, 1, 1), 60, S(900_010));
+        e.Add(Day.AddDays(2), 60, S(900_011)); 
+        Assert.Equal(3601, Math.Round(e.Seconds));
+        Assert.Equal([0.01, 0.02, 0.03], e.Week(Day.AddDays(2)).TakeLast(3).Select(w => Math.Round(w.KilowattHours!.Value, 3)));
+    }
+
+    [Fact]
+    public void Not_more_than_two_weeks_are_kept()
+    {
+        EnergyDay e = Counted([.. Enumerable.Range(0, 40)]);
+        Assert.Equal(14, e.Past.Count);
+        Assert.All(e.Week(Day.AddDays(39)), w => Assert.NotNull(w.KilowattHours));
+    }
+
+    [Fact]
+    public void Files_of_older_versions_and_damaged_days()
+    {
+        EnergyDay e = EnergyDay.FromJson("""{"Day":"2027-01-05","WattHours":440.4,"Seconds":46406.1}""");
+        Assert.Equal((440.4, 0), (e.WattHours, e.Past.Count));
+        e = EnergyDay.FromJson("""{"Day":"2027-01-05","WattHours":4,"Seconds":6,"Past":[null,{"Day":null,"WattHours":1,"Seconds":1},{"Day":"2027-01-04","WattHours":-1,"Seconds":1},{"Day":"2027-01-03","WattHours":7,"Seconds":9},{"Day":"2027-01-03","WattHours":8,"Seconds":9}]}""");
+        Assert.Equal(new EnergyPast("2027-01-03", 7, 9), Assert.Single(e.Past));
+        // A damaged day of today does not take the others along.
+        Assert.Single(EnergyDay.FromJson("""{"Day":"2027-01-05","WattHours":-3,"Seconds":1,"Past":[{"Day":"2027-01-03","WattHours":7,"Seconds":9}]}""").Past);
+        Assert.Empty(EnergyDay.FromJson("""{"Day":"2027-01-05","WattHours":4,"Seconds":6,"Past":null}""").Past);
+    }
+
     [Fact]
     public void Survives_a_restart_and_damaged_files()
     {

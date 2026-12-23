@@ -213,6 +213,7 @@ public sealed class Collector : IDisposable
             Power = power,
             EnergyToday = energy.WattHours / 1000,
             EnergySeconds = energy.Seconds,
+            EnergyWeek = detailed ? energy.Week(DateOnly.FromDateTime(DateTime.Now)) : [],
             ChipPowerHistory = chipPower,
             CoresPowerHistory = coresPower,
             GpuPowerHistory = gpuPower,

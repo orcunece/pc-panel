@@ -65,6 +65,8 @@ public sealed record Snapshot
     public PowerParts Power { get; init; } = new();
     public double EnergyToday { get; init; }
     public double EnergySeconds { get; init; }
+    /// <summary>Seven days up to today; empty while Details is closed.</summary>
+    public IReadOnlyList<(DateOnly Day, double? KilowattHours, double Seconds)> EnergyWeek { get; init; } = [];
     public History ChipPowerHistory { get; init; } = new();
     public History CoresPowerHistory { get; init; } = new();
     public History GpuPowerHistory { get; init; } = new();

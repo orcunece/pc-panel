@@ -49,6 +49,12 @@ internal static class Demo
         // A PC without AIDA64, as most are.
         Snapshot Usual(Snapshot s) => s with { Absent = new HashSet<string> { "cpuboard", "mult", "fsb", "vid", "gpufan", "gpuvolt", "mclk", "ratio", "tim", "aux", "extip" } };
         Draw("hour-usual", s => s.DetailsOpen = true, Usual);
+        Draw("week-first-day", s => s.DetailsOpen = true, s => Usual(s) with { EnergyWeek = Week(null, null, null, null, null, null, 0.31) });
+        Draw("week-with-gaps-english", s => (s.DetailsOpen, s.Theme, s.Language) = (true, "Daylight", "en"), s => Usual(s) with { EnergyWeek = Week(0.42, null, null, 0.78, 0.66, 0.39, 0.31) });
+        Draw("week-much", s => (s.DetailsOpen, s.Theme) = (true, "Anthracite"), s => Usual(s) with { EnergyWeek = Week(0.92, 1.14, 1.02, 14.86, 13.71, 0.88, 0.64) });
+        Draw("week-nothing", s => s.DetailsOpen = true, s => Usual(s) with { EnergyWeek = Week(null, null, null, null, null, null, null) });
+        Draw("week-no-power", s => s.DetailsOpen = true, s => Usual(s) with { EnergyWeek = Week(null, null, null, null, null, null, null), Absent = new HashSet<string>(Usual(s).Absent) { "power" } });
+        Draw("week-saved-only", s => s.DetailsOpen = true, s => Usual(s) with { EnergyWeek = Week(0.42, 0.35, 0.51, 0.78, 0.66, 0.39, null), Absent = new HashSet<string>(Usual(s).Absent) { "power" }, Details = new Dictionary<string, string?>(s.Details) { ["memmods"] = "1 × 64, 2 × 32, 1 × 16 GB", ["mspd"] = null } });
         Draw("hour-warm", s => (s.DetailsOpen, s.Theme) = (true, "Anthracite"), s => Usual(s) with { CpuHour = Past(62, 94, 80, 55, 138), GpuHour = Past(54, 77, 93, 55, 138) });
         Draw("hour-hot-english", s => (s.DetailsOpen, s.Theme, s.Language, s.Fahrenheit) = (true, "Daylight", "en", true), s => Usual(s) with { CpuHour = Past(64, 101, 92, 55, 138), GpuHour = Past(54, 86, 96, 55, 138) });
         Draw("hour-warning", s => (s.DetailsOpen, s.Theme) = (true, "Anthracite"), s => Usual(Hot(s)) with { CpuHour = Past(62, 98, 90, 150, 180), GpuHour = Past(54, 77, 93, 150, 180) }, lasting: 40);
@@ -331,6 +337,8 @@ internal static class Demo
         return hour;
     }
 
+    private static IReadOnlyList<(DateOnly, double?, double)> Week(params double?[] energy) => [.. energy.Select((e, i) => (new DateOnly(2027, 1, 5).AddDays(i - 6), e, e is null ? 0 : 32_000.0))];
+
     private static History Always(double value)
     {
         var h = new History();
@@ -377,7 +385,7 @@ internal static class Demo
             Now = new DateTime(2027, 1, 5, 9, 41, 16), Machine = Texts.Language == "tr" ? "BİLGİSAYARIM" : "MY-PC", Uptime = new TimeSpan(1, 6, 20, 0), Sensors = FeedState.Live,
             CpuHour = Past(62, 74, 48, 80, 120), GpuHour = Past(54, 63, 30, 80, 120),
             SecondSensorDisk = "Example SSD 1TB", CpuName = "Ryzen 7 9700X", GpuName = "Example Graphics",
-            CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 34, Power = PowerParts.From(34, 19, 4, GpuKind.Integrated), GpuPower = 4, EnergyToday = 0.31, EnergySeconds = 31_000, ChipPowerHistory = Wave(34, 4, 0), CoresPowerHistory = Wave(18, 3, 0), GpuPowerHistory = Wave(4, 1.2, 1), RestPowerHistory = Wave(11, 0.8, 2), CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
+            CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 34, Power = PowerParts.From(34, 19, 4, GpuKind.Integrated), GpuPower = 4, EnergyToday = 0.31, EnergySeconds = 31_000, EnergyWeek = Week(0.42, 0.35, 0.51, 0.78, 0.66, 0.39, 0.31), ChipPowerHistory = Wave(34, 4, 0), CoresPowerHistory = Wave(18, 3, 0), GpuPowerHistory = Wave(4, 1.2, 1), RestPowerHistory = Wave(11, 0.8, 2), CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
             MemoryUsed = 18200L << 20, MemoryTotal = 32100L << 20, VideoUsed = 4700L << 20, VideoTotal = 8192L << 20, CpuHistory = Wave(22, 8, 0), GpuHistory = Wave(28, 7, 1),
             TopCpu = [new("chrome", 5.8), new("Code", 4.1), new("explorer", 1.2)], TopMemory = [new("chrome", 4.4 * (1L << 30)), new("Code", 2.6 * (1L << 30)), new("explorer", 0.4 * (1L << 30))],
             Adapters = [Nic("eth", "192.168.0.20", 1.12, 2.31), Nic("vpn", "10.8.0.2", 1.08, 2.24), Nic("ts", "100.64.0.1", 0, 0), Nic("wsl", "172.16.0.1", 0, 0)],

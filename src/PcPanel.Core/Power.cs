@@ -51,21 +51,48 @@ public static class EnergyMeter
     }
 }
 
-/// <summary>Energy of one day, added up from the measured watts. Sleep and gaps count as nothing.</summary>
+/// <summary>What was counted on a day that is over.</summary>
+public sealed record EnergyPast(string Day, double WattHours, double Seconds);
+
+/// <summary>Energy of today, added up from the measured watts, and of the days before. Sleep and gaps count as nothing.</summary>
 public sealed class EnergyDay
 {
     private static readonly TimeSpan LongestGap = TimeSpan.FromSeconds(15);
+    /// <summary>Counted by entries, not by dates: a clock that is wrong for a while must not cost the week.</summary>
+    private const int MostPast = 14;
     private TimeSpan? last;
 
     public string Day { get; set; } = "";
     public double WattHours { get; set; }
     public double Seconds { get; set; }
+    public List<EnergyPast> Past { get; set; } = [];
+
+    private static string Name(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Seven days, today is the last. Null: nothing was measured on that day.</summary>
+    public IReadOnlyList<(DateOnly Day, double? KilowattHours, double Seconds)> Week(DateOnly today) =>
+        [.. Enumerable.Range(-6, 7).Select(i =>
+        {
+            string name = Name(today.AddDays(i));
+            EnergyPast? found = name == Day ? new(Day, WattHours, Seconds) : Past.FirstOrDefault(p => p.Day == name);
+            return (today.AddDays(i), found is { Seconds: > 0 } ? found.WattHours / 1000 : (double?)null, found?.Seconds ?? 0);
+        })];
+
+    private void Turn(string day)
+    {
+        if (Seconds > 0) Past.Add(new(Day, WattHours, Seconds));
+        // The clock was set back: that day goes on.
+        EnergyPast? again = Past.FirstOrDefault(p => p.Day == day);
+        Past.RemoveAll(p => p.Day == day);
+        if (Past.Count > MostPast) Past.RemoveRange(0, Past.Count - MostPast);
+        (Day, WattHours, Seconds) = (day, again?.WattHours ?? 0, again?.Seconds ?? 0);
+    }
 
     /// <param name="now">When the watts were measured: the same reading twice adds nothing.</param>
     public void Add(DateOnly today, double? watts, TimeSpan now)
     {
-        string day = today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
-        if (day != Day) (Day, WattHours, Seconds) = (day, 0, 0);
+        string day = Name(today);
+        if (day != Day) Turn(day);
         if (watts is double w && last is TimeSpan before && now > before && now - before <= LongestGap)
         {
             double seconds = (now - before).TotalSeconds;
@@ -82,7 +109,10 @@ public sealed class EnergyDay
         try
         {
             EnergyDay? d = string.IsNullOrWhiteSpace(json) ? null : JsonSerializer.Deserialize<EnergyDay>(json);
-            return d is null || d.Day is null || !(d.WattHours >= 0 && d.Seconds >= 0) ? new EnergyDay() : d;
+            if (d is null) return new EnergyDay();
+            d.Past = [.. (d.Past ?? []).Where(p => p is { Day.Length: 10, WattHours: >= 0, Seconds: > 0 } && double.IsFinite(p.WattHours)).DistinctBy(p => p.Day).TakeLast(MostPast)];
+            if (d.Day is null || !(d.WattHours >= 0 && d.Seconds >= 0)) (d.Day, d.WattHours, d.Seconds) = ("", 0, 0);
+            return d;
         }
         catch (JsonException) { return new EnergyDay(); }
     }

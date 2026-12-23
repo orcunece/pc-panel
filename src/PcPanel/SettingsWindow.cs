@@ -564,7 +564,7 @@ internal sealed class SettingsWindow : Window
     private static string DetailName(string section, string id, string name)
     {
         string group = section == "more" ? PanelView.DetailRows.First(r => r.Id == id).Group : "";
-        return group is "cpu" or "gpu" or "own" ? PanelView.SectionName(group) + ": " + T(name) : id is "mclk" or "mspd" or "tim" ? T("Memory") + ": " + T(name) : T(name);
+        return group is "cpu" or "gpu" or "own" ? PanelView.SectionName(group) + ": " + T(name) : id is "mclk" or "mspd" or "memmods" or "tim" ? T("Memory") + ": " + T(name) : T(name);
     }
 
     private List<string> DriveLetters()

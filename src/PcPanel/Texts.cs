@@ -12,7 +12,7 @@ internal static class Texts
     private static readonly Dictionary<string, string> Turkish = new()
     {
         ["Processor"] = "İşlemci", ["Graphics"] = "Ekran kartı", ["Memory"] = "Bellek", ["Video memory"] = "Ekran belleği", ["Network"] = "Ağ", ["Drives"] = "Diskler", ["Details"] = "Ayrıntılar",
-        ["Weather"] = "Hava durumu", ["Clock and mascot"] = "Saat ve maskot", ["Board"] = "Anakart", ["Download"] = "İndirme", ["Upload"] = "Yükleme", ["Background"] = "Arka plan",
+        ["Weather"] = "Hava durumu", ["Clock and mascot"] = "Saat ve maskot", ["Download"] = "İndirme", ["Upload"] = "Yükleme", ["Background"] = "Arka plan",
         ["Speed"] = "Hız", ["Chip"] = "Çip", ["Fan"] = "Fan", ["Humidity"] = "Nem", ["Wind"] = "Rüzgâr", ["Rain today"] = "Yağış", ["Today"] = "Bugün",
         ["Feels like {0}, sunset {1}"] = "Hissedilen {0}, gün batımı {1}", ["Feels like {0}"] = "Hissedilen {0}", ["Updated {0}"] = "Güncelleme {0}", ["Offline, {0}"] = "Bağlantı yok, {0}", ["Weather is not available"] = "Hava durumu alınamadı", ["Weather is not available, last try {0}"] = "Hava durumu alınamadı, son deneme {0}", ["Loading the weather"] = "Hava durumu alınıyor",
         ["up {0}"] = "{0} açık", ["{0}d {1}h {2}m"] = "{0}g {1}s {2}dk", ["{0}h {1}m"] = "{0}s {1}dk", ["Disconnected"] = "Bağlı değil", ["includes VPN"] = "VPN dahil", ["Peak"] = "En çok", ["Peak {0}"] = "En çok {0}", ["now"] = "şimdi", ["{0} s ago"] = "{0} sn önce",
@@ -60,6 +60,7 @@ internal static class Texts
         ["Warn when a drive wears out or fails"] = "Disk yıpranınca veya arızalanınca uyar", ["Busiest core"] = "En yoğun çekirdek", ["Highest temperature"] = "En yüksek sıcaklık", ["Cores, threads"] = "Çekirdek, iş parçacığı", ["Video playback"] = "Video oynatma", ["Memory clock"] = "Bellek hızı", ["Voltage"] = "Voltaj", ["Driver"] = "Sürücü tarihi", ["Modules"] = "Modüller",
         ["Diagnostics"] = "Tanı bilgisi", ["Sensors, their sources and errors."] = "Sensörler, kaynakları ve hatalar.", ["Without the name of the PC, addresses, cities and programs."] = "Bilgisayar adı, adres, şehir ve program adı içermez.", ["Copy"] = "Kopyala", ["Copy diagnostics"] = "Tanı bilgisini kopyala",
         ["Copied. Paste it into a message."] = "Kopyalandı. Bir mesaja yapıştırabilirsin.", ["Another program holds the clipboard. Try again."] = "Panoyu başka bir program kullanıyor. Yeniden dene.",
+        ["Energy, last 7 days"] = "Enerji, son 7 gün", ["Energy, {0}"] = "Enerji, {0}", ["total"] = "toplam", ["{0} h measured"] = "{0} saat ölçüldü", ["{0} min measured"] = "{0} dk ölçüldü", ["not measured"] = "ölçülmedi", ["Only processor and graphics, while the panel runs. Not the whole PC."] = "Yalnızca işlemci ve ekran kartı, panel çalışırken. Bütün PC değil.",
         ["Last hour"] = "Son 1 saat", ["line temperature, area load"] = "çizgi sıcaklık, dolgu yük", ["load"] = "yük", ["highest"] = "en çok",
         ["Panel"] = "Panel", ["Sensor service"] = "Sensör servisi",
         ["Graphite"] = "Grafit", ["Dusk"] = "Alacakaranlık", ["Anthracite"] = "Antrasit", ["Daylight"] = "Gün ışığı", ["Size"] = "Boyut", ["on this display"] = "bu ekranda", ["on this display, {0}"] = "bu ekranda, {0}", ["the same on every display"] = "her ekranda aynı",

@@ -22,18 +22,18 @@ internal sealed class PanelView
     public static readonly (string Id, string Group, string Label)[] DetailRows =
     [
         ("hour", "hour", "Last hour"),
-        ("busiest", "cpu", "Busiest core"), ("cpumax", "cpu", "Highest temperature"), ("threads", "cpu", "Cores, threads"), ("cpuboard", "cpu", "Board sensor"), ("mult", "cpu", "Multiplier"), ("fsb", "cpu", "FSB"), ("vcore", "cpu", "Core voltage"), ("vid", "cpu", "VID"),
+        ("busiest", "cpu", "Busiest core"), ("cpumax", "cpu", "Highest temperature"), ("threads", "cpu", "Cores, threads"), ("cpuboard", "cpu", "Board sensor"), ("mult", "cpu", "Multiplier"), ("fsb", "cpu", "FSB"), ("vcore", "cpu", "Core voltage"), ("vid", "cpu", "VID"), ("board", "cpu", "Motherboard"), ("aux", "cpu", "Aux"),
         ("gpumax", "gpu", "Highest temperature"), ("gpu2", "gpu", "Second temperature"), ("gpuvideo", "gpu", "Video playback"), ("gpufan", "gpu", "Fan"), ("gpumclk", "gpu", "Memory clock"), ("gpuvolt", "gpu", "Voltage"), ("gpudyn", "gpu", "Shared memory"), ("driver", "gpu", "Driver"),
+        ("week", "week", "Energy, last 7 days"),
         ("mspd", "mem", "Type"), ("memmods", "mem", "Modules"), ("free", "mem", "Free memory"), ("virt", "mem", "Virtual memory"), ("mclk", "mem", "Speed"), ("ratio", "mem", "DRAM:FSB ratio"), ("tim", "mem", "Timings"),
         ("link", "net", "Link speed"), ("vpnip", "net", "VPN address"), ("extip", "net", "External IP"),
         ("health", "disk", "Health"), ("d2", "disk", "Second drive sensor"),
-        ("board", "board", "Motherboard"), ("aux", "board", "Aux"),
         ("own", "own", "Panel"), ("ownsvc", "own", "Sensor service"),
     ];
 
     public static string SectionName(string id) => id switch
     {
-        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "board" => T("Board"), "own" => "PC Panel", "hour" => T("Last hour"), _ => T("Details"),
+        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "own" => "PC Panel", "hour" => T("Last hour"), "week" => T("Energy, last 7 days"), _ => T("Details"),
     };
 
     private readonly PanelActions actions;
@@ -151,7 +151,7 @@ internal sealed class PanelView
         // Hidden weather is not asked for either.
         WeatherService.State w = settings.Shows("weather") ? weather(settings.Cities[city]) : new(null, false);
         return string.Join('|', revision, data.NewVersion, issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, state.Issues.FirstOrDefault()?.Kind, state.Issues.FirstOrDefault() is { Kind: IssueKind.Health } ill ? ill.Level + ill.Subject : "", issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject + (i.Kind == IssueKind.Health ? i.Level : null))) : "",
-            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null) + state["health:" + d.Letter] + (d.Health != DriveHealth.Unknown) + d.Asked)), data.CpuName, data.GpuName,
+            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null) + state["health:" + d.Letter] + (d.Health != DriveHealth.Unknown) + d.Asked)), data.CpuName, data.GpuName, HasWeek, data.Details.GetValueOrDefault("memmods"),
             string.Join(',', data.Absent.Order()), data.GpuSecondName, data.VideoTotal is null, data.TopCpu.Count, data.TopMemory.Count, city, w.Report?.Fetched.UtcTicks, w.Failed, w.Report is null ? w.Tried : null, Today(settings.Cities[city]), settings.DetailsOpen);
     }
 
@@ -917,7 +917,7 @@ internal sealed class PanelView
 
     // ---- details and the bottom row
 
-    private static string DetailIcon(string group) => group switch { "net" => "eth", "disk" => "ssd", "board" => "fan", _ => group };
+    private static string DetailIcon(string group) => group switch { "net" => "eth", "disk" => "ssd", _ => group };
 
     /// <summary>Details stands in the place of the cards.</summary>
     private StackPanel Details()
@@ -925,8 +925,16 @@ internal sealed class PanelView
         var list = new StackPanel();
         foreach (var group in DetailRows.Where(r => settings.Shows(r.Id) && !Absent(r.Id)).GroupBy(r => r.Group))
         {
-            if (group.Key == "hour") { list.Children.Add(LastHour()); continue; }
-            TextBlock model = Name(() => group.Key switch { "cpu" => data.CpuName, "gpu" => data.GpuName, _ => "" }, look.Dim);
+            if (group.Key is "hour" or "week")
+            {
+                // Saved days are shown also while the power cannot be read.
+                if (group.Key == "hour" || !Absent("power") || HasWeek) list.Children.Add(At(group.Key == "hour" ? LastHour() : LastWeek(), top: list.Children.Count > 0 ? settings.Spacing : 0));
+                continue;
+            }
+            // What does not change stands beside the title and takes no row.
+            // Modules of several sizes are too long for that: a number is never cut.
+            string[] fixedFacts = [.. group.Select(r => r.Id).Where(id => id == "mspd" || (id == "memmods" && data.Details.GetValueOrDefault(id)?.Contains(',') != true))];
+            TextBlock model = Name(() => group.Key switch { "cpu" => data.CpuName, "gpu" => data.GpuName, "mem" => fixedFacts.All(id => data.Details.GetValueOrDefault(id) is null) ? fixedFacts.Length > 0 ? Format.None : "" : string.Join(", ", fixedFacts.Select(id => data.Details.GetValueOrDefault(id) ?? Format.None)), _ => "" }, look.Dim);
             model.HorizontalAlignment = HorizontalAlignment.Right;
             StackPanel rows = Column(At(Row(8, 2, Icon(DetailIcon(group.Key), look.Icon), Title(SectionName(group.Key)), model), bottom: 3));
             void Line(FrameworkElement name, TextBlock value)
@@ -938,6 +946,7 @@ internal sealed class PanelView
             }
             foreach ((string id, string _, string label) in group)
             {
+                if (fixedFacts.Contains(id)) continue;
                 if (id == "health")
                 {
                     foreach (DriveInfoLine d in Shown(data.Drives).Where(d => d.Asked || d.Health != DriveHealth.Unknown || state["health:" + d.Letter] != Level.Ok))
@@ -952,7 +961,7 @@ internal sealed class PanelView
                 Line(Small(Label, look.Dim), Name(() => data.Details.GetValueOrDefault(id) ?? Format.None));
             }
             // Only the head: no drive says how it is.
-            if (rows.Children.Count == 1) continue;
+            if (rows.Children.Count == 1 && fixedFacts.Length == 0) continue;
             Hit card = Card(rows);
             card.Padding = new Thickness(look.U(14), look.U(10), look.U(14), look.U(7));
             list.Children.Add(At(card, top: list.Children.Count > 0 ? settings.Spacing : 0));
@@ -1004,6 +1013,58 @@ internal sealed class PanelView
         return card;
 
         static TextBlock Right(TextBlock t) { t.HorizontalAlignment = HorizontalAlignment.Right; return t; }
+    }
+
+    private bool HasWeek => data.EnergyWeek.Any(d => d.KilowattHours is not null);
+
+    /// <summary>One bar per day. The mouse over a day shows how long was measured.</summary>
+    private FrameworkElement LastWeek()
+    {
+        const double Tall = 30;
+        int mine = updates.Count;
+        int? at = null;
+        Action[] texts = [];
+        CultureInfo culture = CultureInfo.GetCultureInfo(settings.Language == "tr" ? "tr-TR" : "en-US");
+        (DateOnly Day, double? Energy, double Seconds)? Of(int i) => i < data.EnergyWeek.Count ? data.EnergyWeek[i] : null;
+        string Called(int i) => i == 6 ? T("Today") : Of(i) is { } d ? d.Day.ToString("ddd", culture) : "";
+        string Measured(double seconds) => seconds >= 3600 ? string.Format(T("{0} h measured"), Math.Round(seconds / 3600)) : string.Format(T("{0} min measured"), Math.Round(seconds / 60));
+        // Half a watt all day is no reason for a full bar.
+        double Top() => Math.Max(0.1, data.EnergyWeek.Max(d => d.KilowattHours) ?? 0);
+        string Sum() => HasWeek ? Format.Energy(data.EnergyWeek.Sum(d => d.KilowattHours ?? 0)) + " kWh" : Format.None;
+        TextBlock what = Small(() => at is not int i ? T("total") : Of(i) is { Energy: not null } d ? Measured(d.Seconds) : T("not measured"), look.Dim);
+        what.HorizontalAlignment = HorizontalAlignment.Right;
+        Grid head = Row(8, 2, Icon("power", look.Icon), Txt(() => at is int i ? string.Format(T("Energy, {0}"), Called(i)) : T("Energy, last 7 days"), bold: true), what, Small(() => at is not int i ? Sum() : Of(i)?.Energy is double k ? Format.Energy(k) + " kWh" : Format.None));
+        head.Background = Brushes.Transparent;
+        head.ToolTip = T("Only processor and graphics, while the panel runs. Not the whole PC.");
+        var days = new Grid { Height = look.U(Tall + 36) };
+        for (int n = 0; n < 7; n++)
+        {
+            int day = n;
+            var bar = new Border { CornerRadius = new CornerRadius(look.U(2), look.U(2), 0, 0) };
+            TextBlock value = Txt(() => Format.Energy(Of(day)?.Energy), size: 13), name = Txt(() => Called(day), day == 6 ? look.Text : look.Dim, 13);
+            (value.HorizontalAlignment, name.HorizontalAlignment) = (HorizontalAlignment.Center, HorizontalAlignment.Center);
+            On(() =>
+            {
+                double? k = Of(day)?.Energy;
+                value.Foreground = k is null ? look.Dim : look.Text;
+                bar.Height = k is double v ? Math.Max(look.U(2), look.U(Tall * v / Top())) : 1;
+                bar.Background = k is null ? look.Track : day == 6 || day == at ? look.Fill : look.Plot;
+            });
+            var column = new Grid { Background = Brushes.Transparent, Children = { At(new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Children = { value, At(bar, top: 2), At(name, top: 2) } }, 4, 0, 4) } };
+            void Point(int? to) { at = to; foreach (Action u in texts) u(); }
+            column.MouseEnter += (_, _) => Point(day);
+            column.MouseLeave += (_, _) => Point(null);
+            On(() => AutomationProperties.SetName(column, $"{name.Text}: {value.Text} kWh"));
+            Grid.SetColumn(column, n);
+            days.ColumnDefinitions.Add(new ColumnDefinition());
+            days.Children.Add(column);
+        }
+        // The first and the last bar end with the text above.
+        days.Margin = new Thickness(look.U(-4), look.U(5), look.U(-4), 0);
+        texts = [.. updates.Skip(mine)];
+        Hit card = Card(Column(head, days));
+        card.Padding = new Thickness(look.U(14), look.U(10), look.U(14), look.U(8));
+        return card;
     }
 
     private string Condition(string letter)

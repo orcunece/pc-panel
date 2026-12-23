@@ -23,6 +23,8 @@ public static class Format
     public static string Percent1(double v) => Signed(Two(v));
     public static string Gigabytes(double bytes) => (bytes / GB).ToString("0.0", CultureInfo.CurrentCulture);
     public static string Rate(double? bytesPerSecond) => bytesPerSecond is double b ? Three(b / MB) : None;
+    /// <summary>Three digits: 0.42, 12.5.</summary>
+    public static string Energy(double? kilowattHours) => kilowattHours is double k ? Three(k) : None;
     public static string Peak(double bytesPerSecond) => Two(bytesPerSecond / MB);
 
     /// <summary>Three digits, cut and not rounded up, like Explorer: 571 GB, 1.30 TB, 4.68 TB.</summary>
