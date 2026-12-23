@@ -15,6 +15,7 @@ internal static class Opener
     }
 
     public static void NewVersion() => Start(Updates.PageUrl);
+    public static void OwnFolder() => Start(Store.Folder);
     public static void Tasks() => Start("taskmgr.exe");
     public static void Services() => Start("services.msc");
     public static void Network() => Start("control.exe", "/name Microsoft.NetworkAndSharingCenter");

@@ -39,6 +39,9 @@ public sealed class ServiceFeed : IDisposable
     /// <summary>The service is set up on this PC, running or not.</summary>
     public bool Installed { get; private set; }
 
+    /// <summary>The process of the service while it is read; null otherwise.</summary>
+    public int? Process { get; private set; }
+
     public SensorMessage? Latest => latest is Reading r && clock() - r.At < Fresh ? r.Message : null;
 
     private async Task Loop()
@@ -49,6 +52,7 @@ public sealed class ServiceFeed : IDisposable
             {
                 uint? process = ProcessOf();
                 Installed = process is not null;
+                Process = process is > 0 ? (int)process.Value : null;
                 if (process is > 0) await Listen(process.Value);
                 else Say(process is null ? "is not installed" : "does not run");
             }

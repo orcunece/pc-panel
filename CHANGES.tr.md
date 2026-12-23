@@ -1,0 +1,37 @@
+# Neler değişti
+
+Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
+
+## 0.8.0 (2026-12-23)
+- Ayarlar yedi sayfa oldu ve panelin temasına uyuyor.
+- Donanım sayfasında her sensörün yanında şu an okunan değer yazıyor, doğru sensörü bulmak kolaylaştı.
+- Arka plan %50'ye kadar saydam olabiliyor. Kartlar okunaklı kalıyor.
+- Ayrıntılar, PC Panel'in kendisinin ne kadar kullandığını gösteriyor. Yalnızca Ayrıntılar açıkken ölçülür.
+- Yeni sürüme artık kendin de bakabilirsin. Bu liste de yeni.
+
+## 0.7.1 (2026-12-23)
+- Panel ve sensör servisi daha az bellek kullanıyor.
+
+## 0.7.0 (2026-12-23)
+- Panel artık kartlardan oluşuyor. Yeni bir tema var: Antrasit.
+- Uyarı sınırı, ne kadar sürdüğünü ve en çok kullanan programı söylüyor.
+- Ayrıntılar kartların yerinde açılıyor.
+- Panel görünmüyorken hiçbir şey çizilmiyor. Grafiklerde boşluk kalmıyor.
+
+## 0.6.0 (2026-12-23)
+- Tek kurulum dosyası var, sensör servisi de içinde.
+- İlk açılışta dil ve şehir soruluyor.
+- Yeni sürüm çıkınca panel haber veriyor.
+
+## 0.5.2 (2026-12-23)
+- İşlemci sıcaklığını, fanı ve diskleri küçük bir servis okuyor. AIDA64 artık gerekmiyor.
+
+## 0.4.0 (2026-12-23)
+- Güç bölümü işlemcinin, ekran kartının ve çipin kalanının ne kadar harcadığını ve bugünkü tüketimi gösteriyor.
+- Ekran kartı değerleri AIDA64 olmadan geliyor.
+
+## 0.3.0 (2026-12-22)
+- Her diskin ne kadar meşgul olduğu görünüyor.
+
+## 0.2.0 (2026-12-22)
+- Her bilgisayara uyan ilk sürüm: saat, hava durumu, işlemci, ekran kartı, bellek, ağlar ve diskler.

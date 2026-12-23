@@ -30,10 +30,41 @@ public class UpdatesTests
     }
 
     [Fact]
+    public void Knows_whether_anything_was_published()
+    {
+        Assert.Equal(new Version(0, 6, 0), Updates.Latest(new Uri(Tag + "v0.6.0")));
+        Assert.Null(Updates.Latest(new Uri("https://github.com/orcunece/pc-panel/releases")));
+    }
+
+    [Fact]
     public void Older_settings_look_for_updates()
     {
         Assert.True(Settings.FromJson("""{"Theme":"Dusk"}""").LookForUpdates);
         Assert.False(Settings.FromJson("""{"LookForUpdates":false}""").LookForUpdates);
+    }
+}
+
+public class ChangelogTests
+{
+    static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+
+    [Fact]
+    public void Both_languages_have_the_same_versions_and_points()
+    {
+        IReadOnlyList<Release> english = Changelog.Read(File.ReadAllText(Path.Combine(Root(), "CHANGES.md"))), turkish = Changelog.Read(File.ReadAllText(Path.Combine(Root(), "CHANGES.tr.md")));
+        Assert.Equal(english.Select(r => (r.Version, r.Date, r.Points.Count)), turkish.Select(r => (r.Version, r.Date, r.Points.Count)));
+        Assert.All(english, r => Assert.NotEmpty(r.Points));
+        Assert.Equal(english.OrderByDescending(r => Version.Parse(r.Version)), english);
+        // A new version needs its entry before it is built.
+        Assert.Contains($"<Version>{english[0].Version}</Version>", File.ReadAllText(Path.Combine(Root(), "Directory.Build.props")));
+    }
+
+    [Fact]
+    public void Other_lines_do_not_matter()
+    {
+        Release r = Assert.Single(Changelog.Read("# Title\r\n- before\r\n\r\n## 1.2.0 (2027-01-05)\r\n- one\r\ntext\r\n- two\r\n## broken\r\n"));
+        Assert.Equal(("1.2.0", new DateOnly(2027, 1, 5)), (r.Version, r.Date));
+        Assert.Equal(["one", "two"], r.Points);
     }
 }
 

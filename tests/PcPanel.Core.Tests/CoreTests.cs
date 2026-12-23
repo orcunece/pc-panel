@@ -153,6 +153,21 @@ public class ColorTests
         }
     }
 
+    [Theory]
+    [InlineData("")] [InlineData("#221d33")] [InlineData("#f3f5f8")] [InlineData("#ffffff")] [InlineData("#000000")] [InlineData("#0d3b2e")] [InlineData("#f5e6c8")] [InlineData("#777777")] [InlineData("#8a8a8a")] [InlineData("#5f6a70")]
+    public void The_settings_are_readable_in_every_theme(string ground)
+    {
+        foreach (string name in Themes.Names)
+        {
+            Skin s = Skin.Of(Themes.Get(name).On(ground));
+            void Needs(double least, Rgb a, Rgb b, string what) => Assert.True(a.Contrast(b) >= least, $"{name} {ground} {what}: {a} on {b} {a.Contrast(b):0.0}");
+            foreach (Rgb back in new[] { s.Rail, s.Back, s.Field, s.Picked }) { Needs(7, s.Ink, back, "text"); Needs(4.4, s.Dim, back, "quiet text"); }
+            Needs(4.5, s.OnInk, s.On, "chosen"); Needs(3, s.On, s.Back, "switch"); Needs(3, s.Edge, s.Back, "edge"); Needs(3, s.Edge, s.Field, "edge of a field");
+        }
+    }
+
+    [Fact] public void The_settings_use_the_color_of_the_theme() => Assert.Equal(("#ff9238", "#f1f3f3", "#2a3033"), (Skin.Of(Themes.Get("Anthracite")).On.ToString(), Skin.Of(Themes.Get("Graphite")).On.ToString(), Skin.Of(Themes.Get("Daylight")).On.ToString()));
+
     [Fact] public void The_ground_of_the_theme_changes_nothing() => Assert.Equal(Themes.Get("Dusk"), Themes.Get("Dusk").On("#1f1926"));
     [Fact] public void Without_an_own_ground_nothing_changes() => Assert.Equal(Themes.Get("Daylight"), Themes.Get("Daylight").On(""));
     [Fact] public void Good_color_stays_unchanged() => Assert.Equal("#c5b0ff", Rgb.Parse("#c5b0ff").ReadableOn(Rgb.Parse("#221d33"), 4.5).ToString());
@@ -183,8 +198,21 @@ public class SettingsTests
         Assert.NotEmpty(s.Cities);
         Assert.All(s.Colors.Values, c => Assert.True(Rgb.TryParse(c, out _)));
         Assert.All(s.Limits.Values, l => Assert.True(l.Amber < l.Red));
-        Assert.True(s.Opacity >= 75);
+        Assert.True(s.Opacity >= Settings.LeastOpacity);
     }
+
+    [Theory]
+    [InlineData("cpu", false, 95, 95, 97)] [InlineData("cpu", false, 99, 96, 97)] [InlineData("cpu", false, 3, 20, 97)] [InlineData("cpu", true, 60, 90, 91)] [InlineData("cpu", true, 400, 90, 110)] [InlineData("full", true, 400, 85, 100)]
+    public void Yellow_limit_stays_below_red(string key, bool red, int value, int amber, int end)
+    {
+        var s = new Settings();
+        s.SetLimit(key, red, value);
+        Assert.Equal((amber, end), (s.Limits[key].Amber, s.Limits[key].Red));
+        Assert.Equal((amber, end), (s.Clone().Limits[key].Amber, s.Clone().Limits[key].Red));
+    }
+
+    [Theory] [InlineData(40, 50)] [InlineData(50, 50)] [InlineData(94, 94)]
+    public void Background_can_be_half_see_through(int saved, int read) => Assert.Equal(read, Settings.FromJson($$"""{"Look":2,"Opacity":{{saved}}}""").Opacity);
 
     [Fact]
     public void Dragging_down_and_up()
@@ -608,5 +636,58 @@ public class HistoryTests
         Assert.Equal([5, null, 7, 7], h.Values.TakeLast(4));
         h.Add(1, 40);
         Assert.Null(h.Values[^2]); Assert.Equal(1, h.Last);
+    }
+}
+
+public class OwnUseTests
+{
+    static TimeSpan S(double s) => TimeSpan.FromSeconds(s);
+    static ProcessSample Panel(double cpuSeconds, long started = 1) => new(7, started, "PcPanel.exe", S(cpuSeconds).Ticks, 140 << 20);
+    static ProcessSample Service(double cpuSeconds, long started = 1) => new(8, started, "PcPanel.Sensors.exe", S(cpuSeconds).Ticks, 30 << 20);
+    static OwnUse New() => new(4, 7);
+
+    [Fact]
+    public void First_look_knows_only_the_memory()
+    {
+        OwnUse u = New();
+        Assert.True(u.Empty); Assert.Null(u.Panel);
+        u.Add([Panel(50), new(9, 1, "PcPanel.Sensors.exe", 0, 1), Service(5)], 8, S(100));
+        Assert.Equal((null, 140L << 20), (u.Panel!.Value.Cpu, u.Panel.Value.Bytes));
+        Assert.Equal(30L << 20, u.Service!.Value.Bytes);
+    }
+
+    [Fact]
+    public void Average_of_the_whole_processor()
+    {
+        OwnUse u = New();
+        u.Add([Panel(50), Service(5)], 8, S(100)); u.Add([Panel(50.06), Service(5)], 8, S(103)); u.Add([Panel(50.12), Service(5.024)], 8, S(106));
+        Assert.Equal(0.5, u.Panel!.Value.Cpu!.Value, 6);
+        Assert.Equal(0.1, u.Service!.Value.Cpu!.Value, 6);
+    }
+
+    [Fact]
+    public void Old_looks_leave_the_average()
+    {
+        OwnUse u = New();
+        for (int i = 0; i <= 40; i++) u.Add([Panel(i < 10 ? i * 3 : 27)], 8, S(i * 3));
+        Assert.Equal(0, u.Panel!.Value.Cpu!.Value, 6);
+        Assert.Null(u.Service);
+    }
+
+    [Fact]
+    public void Service_that_started_again_begins_at_zero()
+    {
+        OwnUse u = New();
+        u.Add([Panel(1), Service(90)], 8, S(0)); u.Add([Panel(1), Service(1, 2)], 8, S(3));
+        Assert.Null(u.Service!.Value.Cpu);
+        u.Add([Panel(1), Service(1.12, 2) with { MemoryBytes = 0 }], 8, S(6));
+        Assert.Equal(1, u.Service!.Value.Cpu!.Value, 6);
+        Assert.Null(u.Service.Value.Bytes);
+        u.Add([Panel(1)], 8, S(9));
+        Assert.Null(u.Service);
+        u.Add([Panel(1), Service(1.12, 2)], null, S(12));
+        Assert.Null(u.Service);
+        u.Clear();
+        Assert.True(u.Empty); Assert.Null(u.Panel);
     }
 }

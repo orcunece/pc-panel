@@ -34,6 +34,12 @@ internal sealed class PanelWindow : Window
     public WeatherService Weather => weather;
     public Collector Collector => collector;
     public UpdateService Updates => updates;
+    /// <summary>The values of the last second. Pictures set them.</summary>
+    public Snapshot Latest { get => snapshot; set => snapshot = value; }
+    /// <summary>The size of the display the panel is on, such as 3840 × 2160; empty before the panel has its place.</summary>
+    public string Display => display == "all" ? "" : display.Replace("x", " × ");
+    /// <summary>New values were read. The settings show some of them.</summary>
+    public event Action? Fresh;
 
     public PanelWindow(Settings settings)
     {
@@ -46,7 +52,7 @@ internal sealed class PanelWindow : Window
         ShowActivated = false;
         Background = Brushes.Transparent;
 
-        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, OpenSettings, () => { Redraw(); SaveSoon(); }), weather.Get);
+        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, () => OpenSettings(SettingsWindow.About), () => { Redraw(); SaveSoon(); }), weather.Get);
         Content = view.Root;
 
         layer = new DesktopLayer(this) { MeasureHeight = Fit };
@@ -116,6 +122,7 @@ internal sealed class PanelWindow : Window
             SaveSoon();
         }
         Redraw();
+        Fresh?.Invoke();
     }
 
     /// <summary>Reads all sources at once, so a new choice shows without waiting.</summary>
@@ -139,8 +146,10 @@ internal sealed class PanelWindow : Window
     }
 
     /// <summary>Brings changed settings to the screen; the settings window calls this for every change.</summary>
-    public void ApplySettings(bool store = true)
+    /// <returns>True when the colors of settings and menus changed too.</returns>
+    public bool ApplySettings(bool store = true)
     {
+        bool colors = Styles.Use(Themes.Get(Settings.Theme).On(Settings.Background));
         DisplaySize size = Settings.SizeFor(display);
         view.Apply(Settings, size.FontSize, size.Width, fitted);
         layer.PanelWidth = view.Width;
@@ -152,9 +161,10 @@ internal sealed class PanelWindow : Window
         MakeMenus();
         Redraw();
         layer.Place();
-        if (!store) return;
+        if (!store) return colors;
         Store.ApplyStart(Settings.StartWithWindows);
         SaveSoon();
+        return colors;
     }
 
     public string AdapterName(string id) => snapshot.Adapters.FirstOrDefault(a => a.Id == id)?.Name is { Length: > 0 } name ? name : id switch { "eth" => "Ethernet", "vpn" => "VPN", "ts" => "Tailscale", "wsl" => "WSL", _ => "Wi-Fi" };
@@ -169,19 +179,39 @@ internal sealed class PanelWindow : Window
 
     private void SaveSoon() { save.Stop(); save.Start(); }
 
-    private void OpenSettings()
+    private void OpenSettings() => OpenSettings("");
+
+    /// <param name="page">Empty: the page that is open, or the first one.</param>
+    private void OpenSettings(string page)
     {
         if (settingsWindow is null)
         {
             settingsWindow = new SettingsWindow(this);
-            settingsWindow.Closed += (_, _) => settingsWindow = null;
+            settingsWindow.Closed += (_, _) => { settingsWindow = null; _ = CleanUp(); };
             settingsWindow.Show();
         }
+        if (page.Length > 0) settingsWindow.Go(page);
         settingsWindow.Activate();
     }
 
+    /// <summary>
+    /// .NET keeps the memory of a closed window until it needs room, which can take hours in a program that does so little.
+    /// Once after closing, the panel gives it back.
+    /// </summary>
+    private async Task CleanUp()
+    {
+        await Task.Delay(3000);
+        if (settingsWindow is null) GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+    }
+
+    private string menuKey = "";
+
     private void MakeMenus()
     {
+        // Every step of a slider comes here; the menus change only with these.
+        string key = string.Join('|', Settings.Language, Settings.UseAida && Settings.KnownAida, updates.Newer, Styles.Now);
+        if (key == menuKey) return;
+        menuKey = key;
         (string Text, Action Run)[] items = [(T("Settings"), OpenSettings), (T("Open AIDA64"), Opener.Aida), (T("Update the weather"), () => { weather.RefreshAll(); Redraw(); }), (T("Hide the panel"), ToggleVisible), (T("Exit"), Close)];
         var menu = new ContextMenu();
         foreach ((string text, Action run) in items.Where(i => i.Run != Opener.Aida || Settings is { UseAida: true, KnownAida: true }))
@@ -198,7 +228,7 @@ internal sealed class PanelWindow : Window
             menu.Items.Insert(0, get);
         }
         ContextMenu = menu;
-        var strip = new System.Windows.Forms.ContextMenuStrip { Renderer = new Styles.TrayMenu(), ForeColor = System.Drawing.Color.WhiteSmoke, ShowImageMargin = false };
+        var strip = new System.Windows.Forms.ContextMenuStrip { Renderer = new Styles.TrayMenu(), ForeColor = Styles.TrayMenu.Of(Styles.Now.Ink), ShowImageMargin = false };
         if (newer is not null) strip.Items.Add(newer, null, (_, _) => Opener.NewVersion());
         strip.Items.Add(T("Show or hide"), null, (_, _) => ToggleVisible());
         strip.Items.Add(T("Settings"), null, (_, _) => OpenSettings());

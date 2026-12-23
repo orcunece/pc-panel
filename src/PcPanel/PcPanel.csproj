@@ -15,6 +15,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Fonts/*.ttf" />
+    <EmbeddedResource Include="../../CHANGES*.md" LogicalName="%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
     <Using Remove="System.Windows.Forms" />

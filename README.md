@@ -12,7 +12,7 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 - Four themes: Graphite, Dusk, Anthracite and Daylight. Color means something: yellow and red for a passed limit, blue and
   green for download and upload.
 - A warning says what is wrong, for how long, and which program uses most. The graph has its color from the moment it began.
-- **Details** opens in the place of the cards, so the panel keeps its size.
+- **Details** opens in the place of the cards, so the panel keeps its size. It also shows how much PC Panel itself uses.
 - Light on the PC: while windows cover the panel, the PC is locked or the display is off, it draws nothing. Values are still
   read, so the graphs have no gap.
 - The panel runs without administrator rights. Only installing asks for them.
@@ -44,7 +44,7 @@ adds two things for this:
   PawnIO yet. An existing PawnIO is never changed.
 
 Without this part everything else works. You can add or remove it at any time: right-click the panel, **Settings**,
-**General**, **Sensors**. PawnIO stays when you remove the part, because other programs may use it; you can remove it in
+**Hardware**. PawnIO stays when you remove the part, because other programs may use it; you can remove it in
 Windows Settings, Apps.
 
 ## Make it yours
@@ -54,12 +54,13 @@ Right-click the panel, or its icon next to the Windows clock, and choose **Setti
 | Page | What to do first |
 |---|---|
 | Weather | Add more cities, up to five |
-| General, Sensors | If "Automatic" shows the wrong processor temperature or fan, choose another. With two graphics cards, choose which one to show |
-| General, Networks | Choose your main network and your VPN if "Automatic" is wrong. Without a VPN there is no VPN line |
-| General, Drives | The temperature is found by itself. For a USB disk you may have to choose it by hand |
-| Appearance | Choose a theme, the font size and the kind of graphs: thin line or solid |
+| Hardware | The value read now stands beside each choice. If "Automatic" shows the wrong processor temperature, fan or network, choose another. With two graphics cards, choose which one to show |
+| Hardware, Drives | The temperature is found by itself. For a USB disk you may have to choose it by hand |
+| Appearance | Choose a theme, the font size and the kind of graphs: thin line or solid. "Fine tuning" has the background, which can be see-through down to 50%, and single colors |
 | Warnings | Set the limits for yellow and red |
-| Show and hide | Leave out what you do not need and drag the rest into your order |
+| Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options |
+| General | Language, start with Windows, place of the panel |
+| About | Look for a new version, and see what changed in each version |
 
 Values your PC does not have, such as a missing fan sensor, are left out on their own.
 
@@ -78,14 +79,14 @@ Windows Settings, **Apps**, **PC Panel**, **Uninstall**. This removes the panel 
 
 | You see | Try this |
 |---|---|
-| No processor temperature or fan | General, Sensors: the box there says what is missing and has a button for it |
-| "PawnIO could not be downloaded" | Check the connection and press the button in General, Sensors again |
-| "The sensor service does not run" | Press **Repair** in General, Sensors. Details are in `C:\Program Files\PC Panel\install.log` and in Event Viewer, Windows Logs, Application, source PcPanelSensors |
-| Graphics shows "No data", the rest works | Update the driver of the graphics card, or choose another card in General, Sensors |
+| No processor temperature or fan | Hardware: the first line there says what is missing and has a button for it |
+| "PawnIO could not be downloaded" | Check the connection and press the button in Hardware again |
+| "The sensor service does not run" | Press **Repair** in Hardware. Details are in `C:\Program Files\PC Panel\install.log` and in Event Viewer, Windows Logs, Application, source PcPanelSensors |
+| Graphics shows "No data", the rest works | Update the driver of the graphics card, or choose another card in Hardware |
 | No "Power" part | This PC does not report the power of its processor |
-| Wrong processor temperature | General, Sensors |
-| No temperature on a drive | General, Drives. Virtual and cloud drives have none |
-| Your network is missing | General, Networks |
+| Wrong processor temperature | Hardware |
+| No temperature on a drive | Hardware, Drives. Virtual and cloud drives have none |
+| Your network is missing | Hardware, Networks |
 | The panel does not start | Read `%LOCALAPPDATA%\PcPanel\panel.log` |
 | The panel is too tall | It leaves out program lists and the forecast by itself. Or make the font smaller |
 
@@ -94,7 +95,7 @@ Windows Settings, **Apps**, **PC Panel**, **Uninstall**. This removes the panel 
 If you use [AIDA64](https://www.aida64.com), the panel can take values from it that no other source has, such as memory
 timings. In AIDA64 open **File > Preferences > Hardware Monitoring > External Applications**, turn on **Enable writing sensor
 values to Registry** and press **Select All**. **Time** must be selected. If you do not use AIDA64 any more, turn it off in
-General, Sensors.
+Hardware.
 
 ## Privacy
 
@@ -103,7 +104,7 @@ Everything stays on your PC, with these exceptions:
 - The weather: the panel asks [Open-Meteo](https://open-meteo.com) with the coordinates of your cities, and with the text you
   type into the city search. Without weather nothing is sent.
 - New versions: once a day the panel opens the page of the newest release on GitHub. It sends nothing about your PC. You can
-  turn this off in the settings, General.
+  turn this off in the settings, About.
 - PawnIO is downloaded from GitHub once, when you install the sensor part and it is missing.
 
 Settings and log are in `%LOCALAPPDATA%\PcPanel`.
@@ -115,6 +116,7 @@ Settings and log are in `%LOCALAPPDATA%\PcPanel`.
 - `src/PcPanel.Sensors`: the sensor service, the only part with administrator rights. `--install` and `--remove` set it up; they
   work only from Program Files, so that nobody can change the files before an administrator starts them
 - `src/PcPanel`: the panel, the settings window and the tray icon
+- `CHANGES.md` and `CHANGES.tr.md`: what changed in each version, shown in the settings. A new version needs its entry in both
 - `setup/PcPanel.iss`: the setup program
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [Inno Setup 7](https://jrsoftware.org/isdl.php) for the

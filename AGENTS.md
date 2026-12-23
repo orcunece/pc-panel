@@ -14,6 +14,8 @@ Remote: `git@github.com:orcunece/pc-panel.git` (private). Read `README.md` befor
   sets up the service and PawnIO; the setup program and the settings call it. Exit codes: `SensorSetup.cs`, also used in
   `setup/PcPanel.iss`.
 - Sizes in the panel are those of the design at font size 15 and go through `Look.U`. Numbers are never cut, only names (`Name`).
+- Settings, menus and tool tips take their colors from `Skin` through the resources in `Styles.cs`; no fixed colors there.
+- A new version needs an entry in `CHANGES.md` and `CHANGES.tr.md`: a test compares them with `Directory.Build.props`.
 - Color is for warnings, download and upload. Themes: `Themes.cs`, with a contrast test.
 - A graph draws only when its picture differs (`Plot.State`). Nothing is drawn while `DesktopLayer.LookSeen` is false, but every
   value with a graph is read each second.

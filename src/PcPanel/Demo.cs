@@ -31,11 +31,14 @@ internal static class Demo
         }
         Draw("english", s => s.Language = "en", s => s);
         Draw("english-warning", s => { s.Language = "en"; s.Theme = "Anthracite"; }, Hot, lasting: 40);
+        Draw("own-opacity", s => s.Opacity = Settings.LeastOpacity, s => s);
+        Draw("own-opacity-daylight", s => (s.Theme, s.Opacity) = ("Daylight", Settings.LeastOpacity), Warm, lasting: 40);
         Draw("solid", s => s.GraphStyle = GraphStyle.Solid, s => s);
         Draw("solid-warning", s => s.GraphStyle = GraphStyle.Solid, Hot, lasting: 40);
         Draw("details", s => s.DetailsOpen = true, s => s);
         Draw("details-anthracite-english", s => { s.DetailsOpen = true; s.Theme = "Anthracite"; s.Language = "en"; }, s => s);
         Draw("details-warning", s => s.DetailsOpen = true, s => Worst(s), lasting: 4330);
+        Draw("details-just-opened", s => s.DetailsOpen = true, s => s with { Absent = new HashSet<string> { "ownsvc" }, Details = new Dictionary<string, string?>(s.Details) { ["own"] = Format.None + " · 45 MB" } });
         Draw("details-large", s => s.DetailsOpen = true, s => s, fontSize: 20);
         Draw("hard-values", Many, Worst, lasting: 4330);
         Draw("hard-values-english", s => { Many(s); s.Language = "en"; }, Worst, lasting: 4330);
@@ -67,7 +70,7 @@ internal static class Demo
         Draw("own-ground-see-through", s => { s.Background = "#0d3b2e"; s.Colors["line"] = "#7fd39a"; s.Opacity = 75; }, s => s);
         Draw("fahrenheit", s => { s.Fahrenheit = true; s.Language = "en"; }, Hot, lasting: 40);
         Letters();
-        if (Wanted("s-")) Pages();
+        Pages();
         if (Wanted("welcome")) { Welcome("welcome", "en", null); Welcome("welcome-turkish", "tr", new City { Name = "London" }); }
         if (Wanted("menu")) Menu();
         File.WriteAllLines(Path.Combine(folder, "sizes.txt"), sizes);
@@ -75,41 +78,55 @@ internal static class Demo
 
     private static void Pages()
     {
-        CultureInfo.CurrentCulture = new CultureInfo("en-US");
-        Texts.Language = "en";
-        foreach ((string page, string[] open) in ((string, string[])[])[("Appearance", []), ("Show and hide", ["cpu", "net"]), ("Weather", []), ("Warnings", []), ("General", [])])
+        foreach (string language in (string[])["en", "tr"])
         {
-            var window = new PanelWindow(Settings.FromJson(null));
-            window.Collector.UseSample([new("C", "SYSTEM", DriveKind.Ssd, 100, 72), new("D", "DATA", DriveKind.Ssd, 100, 34), new("E", "BACKUP", DriveKind.Hdd, 100, 64), new("G", "Google Drive", DriveKind.Cloud, 100, 83)], ["Example NVMe 2TB", "Example SSD 1TB", "Example HDD 8TB"], ["Bluetooth Network Connection", "Ethernet", "ProtonVPN", "Tailscale", "Wi-Fi 2"]);
-            window.Settings.VpnAdapter = page == "General" ? "ProtonVPN" : "";
-            window.Settings.Cities.Add(new City { Name = "New York", Short = "NYC" });
-            foreach ((string letter, string disk) in ((string, string)[])[("C", "Example NVMe 2TB"), ("D", "Example SSD 1TB"), ("E", "Example HDD 8TB"), ("G", "")]) window.Settings.DriveSensors[letter] = disk;
-            var settings = new SettingsWindow(window);
-            Save(settings.Picture(page, open), 744, page == "General" ? 1300 : 900, Path.Combine(folder, "s-" + page.Replace(' ', '-').ToLowerInvariant() + ".png"), 1);
-            settings.Close();
-            window.Close();
+            string end = language == "tr" ? "-turkish" : "";
+            foreach (string page in (string[])["Appearance", "Sections", "Weather", "Warnings", "Hardware", "General", SettingsWindow.About])
+                Page(page.ToLowerInvariant() + end, page, language, height: page == SettingsWindow.About ? 1100 : 780);
+            Page("appearance-fine" + end, "Appearance", language, height: 960, open: ["fine"]);
+            Page("sections-open" + end, "Sections", language, height: 2300, open: ["head", "weather", "cpu", "gpu", "mem", "power", "net", "disk", "more"]);
         }
-        Sensors("not-installed", "en", (false, false, null));
-        Sensors("not-installed-turkish", "tr", (false, false, null));
-        Sensors("no-values", "en", (true, false, null));
-        Sensors("no-driver-turkish", "tr", (true, true, null));
+        foreach (string theme in Themes.Names.Skip(1)) foreach (string page in (string[])["Appearance", "Hardware", "Warnings"]) Page($"{page.ToLowerInvariant()}-{theme.ToLowerInvariant()}", page, "tr", s => s.Theme = theme);
+        Page("own-ground", "Appearance", "en", s => (s.Background, s.Colors["line"]) = ("#0d3b2e", "#ff5fae"), height: 960, open: ["fine"]);
+        Page("sections-hidden", "Sections", "en", s => s.Hidden.UnionWith(["cpu", "weather", "wxdays", "memapps"]), height: 1000, open: ["cpu"]);
+        Page("weather-hidden", "Weather", "tr", s => { s.Hidden.Add("weather"); s.Cities = [new City { Name = "London", Short = "LON" }]; });
+        Page("weather-five", "Weather", "en", s => { Many(s); s.Fahrenheit = true; });
+        Page("warnings-fahrenheit", "Warnings", "en", s => s.Fahrenheit = true);
+        Page("hardware-long", "Hardware", "tr", s => (s.MainAdapter, s.VpnAdapter, s.CpuSensor) = ("Hyper-V Virtual Ethernet Adapter #2", "Cisco AnyConnect Secure Mobility Client", "/gone/temperature/0"), Worst);
+        Page("hardware-lost", "Hardware", "en", values: s => Lost(NoVpn(s)));
+        Page("hardware-not-installed", "Hardware", "en", service: (false, false, null));
+        Page("hardware-not-installed-turkish", "Hardware", "tr", service: (false, false, null));
+        Page("hardware-no-values", "Hardware", "en", service: (true, false, null));
+        Page("hardware-no-driver-turkish", "Hardware", "tr", service: (true, true, null));
+        Page("small-window", "Hardware", "tr", height: 480, width: 844);
+        Page("small-window-fine", "Appearance", "tr", height: 700, width: 844, open: ["fine"]);
+        foreach ((UpdateState state, string name) in ((UpdateState, string)[])[(UpdateState.Current, "current"), (UpdateState.Newer, "newer"), (UpdateState.NothingToSee, "nothing"), (UpdateState.NoAnswer, "no-answer"), (UpdateState.Asking, "asking")])
+            Page("about-" + name, SettingsWindow.About, name is "newer" or "no-answer" ? "tr" : "en", height: 520, update: state);
     }
 
-    /// <summary>The settings page with one state of the sensor service, and a newer version in the bar below.</summary>
-    private static void Sensors(string name, string language, (bool, bool, string?) state)
+    /// <summary>One page of the settings with sample values.</summary>
+    private static void Page(string name, string page, string language, Action<Settings>? change = null, Func<Snapshot, Snapshot>? values = null, double height = 780, double width = 864, string[]? open = null, (bool, bool, string?)? service = null, UpdateState update = UpdateState.NotAsked)
     {
+        name = "s-" + name;
+        if (!Wanted(name)) return;
+        CultureInfo.CurrentCulture = new CultureInfo(language == "tr" ? "tr-TR" : "en-US");
         Texts.Language = language;
-        var window = new PanelWindow(Settings.FromJson(null));
-        window.Settings.Language = language;
-        window.Collector.UseSample([], [], ["Ethernet"]);
-        window.Collector.SampleService = state;
-        window.Updates.Newer = "9.0.0";
-        // After reading this PC the page knows that there is no AIDA64.
-        if (language == "tr") window.ReadNow();
-        var settings = new SettingsWindow(window);
-        Save(settings.Picture("General"), 744, 860, Path.Combine(folder, "s-sensors-" + name + ".png"), 1);
-        settings.Close();
+        Settings settings = Settings.FromJson(null);
+        settings.Language = language;
+        settings.VpnAdapter = "ProtonVPN";
+        settings.Cities.Add(new City { Name = "New York", Short = "NYC" });
+        foreach ((string letter, string disk) in ((string, string)[])[("C", "Example NVMe 2TB"), ("D", "Example SSD 1TB"), ("G", "")]) settings.DriveSensors[letter] = disk;
+        change?.Invoke(settings);
+        Styles.Use(Themes.Get(settings.Theme).On(settings.Background));
+        var panel = new PanelWindow(settings) { Latest = (values ?? (s => s))(Sample()) };
+        panel.Collector.UseSample([new("C", "SYSTEM", DriveKind.Ssd, 100, 72), new("D", "DATA", DriveKind.Ssd, 100, 34), new("E", "BACKUP", DriveKind.Hdd, 100, 64), new("G", "Google Drive", DriveKind.Cloud, 100, 83)], ["Example NVMe 2TB", "Example SSD 1TB", "Example HDD 8TB"], ["Bluetooth Network Connection", "Ethernet", "ProtonVPN", "Tailscale", "Wi-Fi 2"]);
+        if (service is not null) panel.Collector.SampleService = service.Value;
+        (panel.Updates.State, panel.Updates.Asked, panel.Updates.Found) = (update, DateTime.Today.AddHours(9.5), update == UpdateState.Newer ? "9.0.0" : null);
+        var window = new SettingsWindow(panel);
+        Save(window.Picture(page, open ?? []), width, height, Path.Combine(folder, name + ".png"));
         window.Close();
+        panel.Close();
+        Styles.Use(Themes.Get(""));
         Texts.Language = "en";
     }
 
@@ -322,7 +339,7 @@ internal static class Demo
             TopCpu = [new("chrome", 5.8), new("Code", 4.1), new("explorer", 1.2)], TopMemory = [new("chrome", 4.4 * (1L << 30)), new("Code", 2.6 * (1L << 30)), new("explorer", 0.4 * (1L << 30))],
             Adapters = [Nic("eth", "192.168.0.20", 1.12, 2.31), Nic("vpn", "10.8.0.2", 1.08, 2.24), Nic("ts", "100.64.0.1", 0, 0), Nic("wsl", "172.16.0.1", 0, 0)],
             Drives = [new("C", "SYSTEM", DriveKind.Ssd, 41, 1100L << 30, 38, true, Busy(6, 9, 2)), new("D", "DATA", DriveKind.Ssd, 58, 391L << 30, 35, true, Busy(18, 4, 1)), new("E", "BACKUP", DriveKind.Hdd, 72, 2080L << 30, 33, true, Busy(2, 17, 5)), new("G", "Google Drive", DriveKind.Cloud, 24, 76L << 30, null)],
-            Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id switch { "extip" => null, "vcore" => "1.208 V", "gpu2" => "67°", "gpudyn" => "1.2 GB", "free" => "13.5 GB", "virt" => Format.Percent(66), "mclk" => "2800 MHz", "mspd" => "DDR5-5600", "tim" => "46-45-45-90", "ratio" => "84:3", "link" => "2500 Mbps", "vpnip" => "10.8.0.2", "mult" => "46.5x", "fsb" => "100 MHz", "vid" => "1.250 V", _ => "42°" })),
+            Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id switch { "extip" => null, "vcore" => "1.208 V", "gpu2" => "67°", "gpudyn" => "1.2 GB", "free" => "13.5 GB", "virt" => Format.Percent(66), "mclk" => "2800 MHz", "mspd" => "DDR5-5600", "tim" => "46-45-45-90", "ratio" => "84:3", "link" => "2500 Mbps", "vpnip" => "10.8.0.2", "mult" => "46.5x", "fsb" => "100 MHz", "vid" => "1.250 V", "own" => Format.Percent2(0.12) + " · 45 MB", "ownsvc" => Format.Percent2(0.01) + " · 8 MB", _ => "42°" })),
         };
     }
 

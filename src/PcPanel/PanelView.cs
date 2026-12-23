@@ -27,11 +27,12 @@ internal sealed class PanelView
         ("link", "net", "Link speed"), ("vpnip", "net", "VPN address"), ("extip", "net", "External IP"),
         ("d2", "disk", "Second drive sensor"),
         ("board", "board", "Motherboard"), ("aux", "board", "Aux"),
+        ("own", "own", "Panel"), ("ownsvc", "own", "Sensor service"),
     ];
 
     public static string SectionName(string id) => id switch
     {
-        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "board" => T("Board"), _ => T("Details"),
+        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "board" => T("Board"), "own" => "PC Panel", _ => T("Details"),
     };
 
     private readonly PanelActions actions;

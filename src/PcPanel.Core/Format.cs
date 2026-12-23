@@ -18,6 +18,8 @@ public static class Format
 
     public static string Number(double? v) => v is double d ? Math.Round(d).ToString("0", CultureInfo.CurrentCulture) : None;
     public static string Percent(double? v) => v is double p ? Signed(Number(p)) : None;
+    /// <summary>For very small shares: 0.12%.</summary>
+    public static string Percent2(double v) => Signed(v.ToString("0.00", CultureInfo.CurrentCulture));
     public static string Percent1(double v) => Signed(Two(v));
     public static string Gigabytes(double bytes) => (bytes / GB).ToString("0.0", CultureInfo.CurrentCulture);
     public static string Rate(double? bytesPerSecond) => bytesPerSecond is double b ? Three(b / MB) : None;

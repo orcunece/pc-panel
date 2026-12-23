@@ -50,8 +50,10 @@ internal sealed class Look
         // An own color is moved until it can be read; the colors of the themes stay as they were approved.
         Rgb Own(string key) => s.Colors.TryGetValue(key, out string? c) ? Rgb.Parse(c).ReadableOn(card, key == "line" ? 3 : 4.5) : Rgb.Parse(Themes.ColorOf(Theme, key));
         Ground = Make(Rgb.Parse(Theme.Ground), solid);
-        Card = Make(card, solid);
-        CardHover = Make(card.Mix(ink, 0.06), solid);
+        // The cards hold the numbers: they stay easy to read when the ground is nearly gone.
+        double cards = Math.Max(solid, 0.75);
+        Card = Make(card, cards);
+        CardHover = Make(card.Mix(ink, 0.06), cards);
         Text = Make(ink);
         // The more the wallpaper shows through, the stronger the quiet text.
         Dim = Make(Rgb.Parse(Theme.Dim).Mix(ink, Math.Max(0, 94 - s.Opacity) / 19.0 * 0.3));

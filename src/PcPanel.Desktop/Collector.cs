@@ -18,6 +18,7 @@ public sealed class Collector : IDisposable
     private readonly SourceChooser sources = new();
     private readonly EnergyDay energy;
     private readonly ProgramRanking ranking = new(Environment.ProcessorCount);
+    private readonly OwnUse ownUse = new(Environment.ProcessorCount, Environment.ProcessId);
     private readonly History cpu = new(), gpu = new(), chipPower = new(), coresPower = new(), gpuPower = new(), restPower = new();
     // Kept while AIDA64 is closed, so the panel does not change its shape then.
     private readonly Dictionary<string, (string Disk, string Identity)> diskOf = [];
@@ -127,9 +128,14 @@ public sealed class Collector : IDisposable
         (long used, long total, double commit) = SystemInfo.Memory();
 
         bool wantPrograms = (settings.Shows("cpu") && settings.Shows("cpuapps")) || (settings.Shows("mem") && settings.Shows("memapps"));
-        if (seen && wantPrograms && (programsAt == TimeSpan.MinValue || now - programsAt >= TimeSpan.FromSeconds(3)))
+        // What the panel itself uses is measured only while its card in Details can be seen, from the same list.
+        bool wantOwn = seen && settings.DetailsOpen && settings.Shows("more") && (settings.Shows("own") || settings.Shows("ownsvc"));
+        if (!wantOwn) ownUse.Clear();
+        if (seen && (wantPrograms || wantOwn) && (programsAt == TimeSpan.MinValue || now - programsAt >= TimeSpan.FromSeconds(3) || (wantOwn && ownUse.Empty)))
         {
-            var found = ranking.Update(system.Processes(), now, 10);
+            IReadOnlyList<ProcessSample> processes = system.Processes();
+            if (wantOwn) ownUse.Add(processes, service.Process, now);
+            var found = ranking.Update(processes, now, 10);
             // After a pause the use of the processor is known only with a second look: until then the last list stays.
             bool half = found.Cpu is null;
             programsAt = half ? now - TimeSpan.FromSeconds(2) : now;
@@ -206,15 +212,18 @@ public sealed class Collector : IDisposable
                 ["free"] = Format.Gigabytes(total - used) + " GB", ["virt"] = Format.Percent(commit), ["mclk"] = Unit("SMEMCLK", " MHz"), ["mspd"] = aida["SMEMSPEED"], ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
                 ["link"] = nics.FirstOrDefault(n => n.Id == "eth")?.LinkSpeed is long s && s > 0 ? (s / 1_000_000) + " Mbps" : null, ["extip"] = aida["SEXTIPADDR"],
                 ["d2"] = extraHeat is double e ? Format.ShortTemperature(e, settings.Fahrenheit) : null, ["board"] = board is double b ? Format.ShortTemperature(b, settings.Fahrenheit) : null, ["aux"] = Temp("TAUX"),
+                ["own"] = Own(ownUse.Panel), ["ownsvc"] = Own(ownUse.Service),
             },
         };
         // What this PC never had is left out; what it had once shows a dash while it is missing. While AIDA64
         // is only closed, its values keep their place.
         (string Id, bool Has)[] parts = [("pwchip", power.Chip is not null), ("pwcores", power.Cores is not null), ("pwgpu", power.Gpu is not null), ("pwrest", power.Rest is not null), ("gpupw", graphicsPower is not null)];
         foreach ((string id, bool has) in parts) if (has) seenAt[id] = now; else if (seenAt.TryGetValue(id, out TimeSpan at) && now - at > SourceChooser.Hold) seenAt.Remove(id);
-        (string Id, bool Has)[] facts = [("power", power.Total is not null), ("gpuload", shot.GpuLoad is not null), ("cputemp", shot.CpuTemperature is not null), ("gputemp", shot.GpuTemperature is not null), ("cpuclock", shot.CpuClock is not null), ("cpupower", shot.CpuPower is not null), ("cpufan", shot.CpuFan is not null), ("gpuclock", shot.GpuClock is not null), ("gpusoc", shot.GpuSecondTemperature is not null), ("vram", shot.VideoUsed is not null), .. shot.Details.Select(d => (d.Key, d.Value is not null))];
+        (string Id, bool Has)[] facts = [("power", power.Total is not null), ("gpuload", shot.GpuLoad is not null), ("cputemp", shot.CpuTemperature is not null), ("gputemp", shot.GpuTemperature is not null), ("cpuclock", shot.CpuClock is not null), ("cpupower", shot.CpuPower is not null), ("cpufan", shot.CpuFan is not null), ("gpuclock", shot.GpuClock is not null), ("gpusoc", shot.GpuSecondTemperature is not null), ("vram", shot.VideoUsed is not null), .. shot.Details.Where(d => !d.Key.StartsWith("own")).Select(d => (d.Key, d.Value is not null))];
         foreach ((string id, bool has) in facts) if (has) known.Add(id);
-        return shot with { Absent = new HashSet<string>([.. parts.Where(p => !seenAt.ContainsKey(p.Id)).Select(p => p.Id), .. facts.Where(f => !known.Contains(f.Id) && (f.Id == "power" || !relied || everLive)).Select(f => f.Id)]) };
+        return shot with { Absent = new HashSet<string>([.. parts.Where(p => !seenAt.ContainsKey(p.Id)).Select(p => p.Id), .. facts.Where(f => !known.Contains(f.Id) && (f.Id == "power" || !relied || everLive)).Select(f => f.Id), .. set ? Array.Empty<string>() : ["ownsvc"]]) };
+
+        static string? Own(OwnUse.Part? p) => p is OwnUse.Part use ? (use.Cpu is double share ? Format.Percent2(share) : Format.None) + " · " + (use.Bytes is long bytes ? Format.Number(bytes / 1048576.0) + " MB" : Format.None) : null;
 
         double? DiskHeat(Drives.Volume v)
         {

@@ -1,0 +1,37 @@
+# What changed
+
+The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
+
+## 0.8.0 (2026-12-23)
+- The settings have seven pages and follow the theme of the panel.
+- Hardware shows the value read now beside each sensor, so the right one is easy to find.
+- The background can be see-through down to 50%. The cards stay easy to read.
+- Details shows how much PC Panel itself uses. It measures only while Details is open.
+- You can look for a new version yourself, and this list is new.
+
+## 0.7.1 (2026-12-23)
+- The panel and the sensor service need less memory.
+
+## 0.7.0 (2026-12-23)
+- A new panel made of cards, with a new theme: Anthracite.
+- A warning says the limit, how long it lasts and which program uses most.
+- Details opens in the place of the cards.
+- Nothing is drawn while nobody can see the panel. The graphs have no gap.
+
+## 0.6.0 (2026-12-23)
+- One setup file, with the sensor service inside.
+- The first start asks for the language and the city.
+- The panel says when there is a new version.
+
+## 0.5.2 (2026-12-23)
+- A small service reads the temperature of the processor, the fan and the disks. AIDA64 is not needed any more.
+
+## 0.4.0 (2026-12-23)
+- Power shows how much the processor, the graphics and the rest of the chip use, and the energy of today.
+- Graphics works without AIDA64.
+
+## 0.3.0 (2026-12-22)
+- Shows how busy each drive is.
+
+## 0.2.0 (2026-12-22)
+- The first version for every PC: clock, weather, processor, graphics, memory, networks and drives.

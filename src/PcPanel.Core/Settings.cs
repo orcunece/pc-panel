@@ -41,6 +41,7 @@ public sealed class Settings
     public static readonly string[] AdapterIds = ["eth", "vpn", "ts", "wsl", "wifi"];
     public static readonly string[] Fonts = ["Sofia Sans", "Segoe UI", "Bahnschrift", "Verdana"];
     public const int CurrentLook = 2;
+    public const int LeastOpacity = 50;
 
     /// <summary>2 since the panel is made of cards. Older files have no number and are carried over once.</summary>
     public int Look { get; set; } = CurrentLook;
@@ -108,6 +109,17 @@ public sealed class Settings
     {
         ["cpu"] = new(90, 97), ["gpu"] = new(80, 90), ["disk"] = new(60, 70), ["full"] = new(85, 95), ["mem"] = new(85, 95),
     };
+
+    private const int LowestLimit = 20;
+    private static int HighestLimit(string key) => key is "full" or "mem" ? 100 : 110;
+
+    /// <summary>Changes one limit. It stays in its range, and yellow stays below red.</summary>
+    public void SetLimit(string key, bool red, int value)
+    {
+        Limit l = Limits[key];
+        if (red) l.Red = Math.Clamp(value, l.Amber + 1, HighestLimit(key));
+        else l.Amber = Math.Clamp(value, LowestLimit, l.Red - 1);
+    }
 
     public bool Shows(string id) => !Hidden.Contains(id);
 
@@ -205,7 +217,7 @@ public sealed class Settings
         if (!Rgb.TryParse(Background, out _)) Background = "";
         if (!Fonts.Contains(Font)) Font = "Sofia Sans";
         GraphHeight = Math.Clamp(GraphHeight, 20, 90);
-        Opacity = Math.Clamp(Opacity, 75, 100);
+        Opacity = Math.Clamp(Opacity, LeastOpacity, 100);
         Spacing = Math.Clamp(Spacing, 4, 22);
         Corner = Math.Clamp(Corner, 0, 24);
         RefreshSeconds = Math.Clamp(RefreshSeconds, 1, 10);
@@ -238,9 +250,8 @@ public sealed class Settings
         foreach ((string key, Limit value) in DefaultLimits())
         {
             if (!Limits.TryGetValue(key, out Limit? l) || l is null) Limits[key] = l = value;
-            int top = key is "full" or "mem" ? 100 : 110;
-            l.Red = Math.Clamp(l.Red, 21, top);
-            l.Amber = Math.Clamp(l.Amber, 20, l.Red - 1);
+            l.Red = Math.Clamp(l.Red, LowestLimit + 1, HighestLimit(key));
+            l.Amber = Math.Clamp(l.Amber, LowestLimit, l.Red - 1);
         }
     }
 

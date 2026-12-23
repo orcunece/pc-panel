@@ -38,17 +38,17 @@ internal sealed class FirstStart : Window
     {
         Title = "PC Panel";
         FrameworkElement chosen = city is City c
-            ? new DockPanel { LastChildFill = false, Children = { Label(c.Name, 14, true), Gap(Push(T("Choose another city"), () => { city = null; Build(); }), left: 14) } }
-            : Stack(8, Label(T("Search for your city and choose it, or go on without weather."), 14, false, Soft), CitySearch(weather, settings.Language, found => { city = found; Build(); }, Math.Max(80, SystemParameters.WorkArea.Height - 460)));
-        Button show = Push(T("Show the panel"), () => Finish(true), true);
+            ? new DockPanel { LastChildFill = false, Children = { Label(c.Name, 15, true), Gap(Push(T("Choose another city"), () => { city = null; Build(); }), left: 14) } }
+            : Stack(8, Quiet(T("Search for your city and choose it, or go on without weather.")), CitySearch(weather, settings.Language, T("Name of the city"), found => { city = found; Build(); }, Math.Max(80, SystemParameters.WorkArea.Height - 460)));
+        Button show = Push(T("Show the panel"), () => Finish(true), "Primary");
         show.IsEnabled = city is not null;
         DockPanel.SetDock(show, Dock.Right);
         var buttons = new DockPanel { LastChildFill = false, Children = { show, Push(T("Without weather"), () => Finish(false)) } };
         page.Child = Stack(18,
-            Label(T("Welcome to PC Panel"), 22, true),
-            Label(T("Two choices, then the panel is ready. Everything can be changed later in the settings."), 14, false, Soft),
+            Label(T("Welcome to PC Panel"), 25, true),
+            Quiet(T("Two choices, then the panel is ready. Everything can be changed later in the settings.")),
             Choice(T("Language"), settings.Language, [("en", "English"), ("tr", "Türkçe")], v => { settings.Language = Texts.Language = v; Build(); }),
-            Stack(8, Label(T("City for the weather"), 14, true), chosen),
+            Stack(8, Label(T("City for the weather"), 15, true), chosen),
             Check(T("Start with Windows"), settings.StartWithWindows, v => settings.StartWithWindows = v),
             Gap(buttons, 8));
     }
