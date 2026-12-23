@@ -272,6 +272,7 @@ public class SettingsTests
         TopCpu = 5, TopMemory = 1, DetailsOpen = true, Hidden = ["cpu", "nic:wifi", "drv:D"], Order = ["mem", "weather", "cpu", "gpu", "power", "net", "disk", "more"],
         AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi", "wwan"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", DriveOrder = ["D", "C"],
         DriveKinds = new() { ["D"] = DriveKind.Hdd }, DriveSensors = new() { ["D"] = "Sample disk" }, CpuSensor = "/cpu/0", FanSensor = "/fan/1", GraphicsCard = "Sample card",
+        Sizes = new() { ["net"] = CardSize.Small }, CpuOrder = [.. CardValues.Cpu.Reverse()], GpuOrder = [.. CardValues.Gpu.Reverse()], OnCard = ["gpuvolt"],
         UseAida = false, KnownAida = true, GpuNumber = 2, Limits = new() { ["cpu"] = new(70, 80) }, Displays = new() { ["all"] = new() { FontSize = 18 } },
     };
 

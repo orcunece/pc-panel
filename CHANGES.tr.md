@@ -2,6 +2,12 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.13.0 (2026-12-23)
+- Panel alçak ekranlara sığıyor: kartlar kaybolmuyor, küçülüyor. Uyarının yeri baştan ayrıldığı için uyarı gelince hiçbir şey kaymıyor.
+- Her kart büyük veya küçük yapılabiliyor (Bölümler).
+- İşlemci ve ekran kartındaki değerleri ve sıralarını sen seçiyorsun, örneğin en yüksek sıcaklık veya voltaj.
+- Aşağıda devamı varsa panel bunu söylüyor.
+
 ## 0.12.0 (2026-12-23)
 - Ekran kartı, fanı varsa hızını da gösteriyor. Anahtarı Bölümler, Ekran kartı altında.
 - VPN kopma uyarısı artık sen açana kadar kapalı. Daha önce açık olanlarda açık kalıyor.

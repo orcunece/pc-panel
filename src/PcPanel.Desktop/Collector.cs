@@ -55,6 +55,8 @@ public sealed class Collector : IDisposable
     public string SourceOf(string value) => sources.SourceOf(value) switch { "Service" => "sensor service", "PC" or "Windows" => "Windows and drivers", null => "", string other => other };
     public IReadOnlyList<SensorValue> AllMeasured => Measured;
     public TimeSpan Elapsed => clock.Elapsed;
+    /// <summary>The settings show the values a card can have: then all of them are read.</summary>
+    public bool Choosing { get; set; }
     /// <summary>Names of the disks with a temperature, for the settings.</summary>
     public IReadOnlyCollection<string> DiskNames => sample?.Disks ?? [.. ServicePicker.DiskNames(Measured).Union(SensorPicker.Disks(aida.Values).Keys, StringComparer.OrdinalIgnoreCase)];
     /// <summary>All sensors for the processor temperature: those of the service first, AIDA64 with its name.</summary>
@@ -106,7 +108,9 @@ public sealed class Collector : IDisposable
             sources.Pick(value, at, [.. all.Where(c => c.Source switch { "AIDA64" => feed != FeedState.Missing, "Service" => message is not null, _ => true })]);
         IReadOnlyDictionary<string, Sensor> all = aida.Values;
         bool detailed = seen && settings.DetailsOpen && settings.Shows("more");
-        machine.Refresh(now, settings.GraphicsCard, detailed);
+        // Values that only stand in Details, unless one is on a card or the settings show what there is to choose.
+        bool more = detailed || Choosing || (seen && CardValues.NeedsMore(settings));
+        machine.Refresh(now, settings.GraphicsCard, more);
         MachineReader.Processor? own = machine.LatestProcessor(now);
         MachineReader.Graphics? card = machine.LatestGraphics(now);
         shownCard = card?.Name ?? shownCard;
@@ -189,8 +193,9 @@ public sealed class Collector : IDisposable
         DateTime moment = DateTime.UtcNow;
         cpuHour.Add(heat, load, moment, heatFrom ?? "");
         gpuHour.Add(gpuHeat, gpuLoad, moment, gpuHeatFrom);
-        (int Index, double Load)? busiest = detailed && settings.Shows("busiest") ? system.BusiestCore() : null;
-        if (!detailed) system.ForgetCores();
+        bool wantCores = more && (Choosing || (detailed && settings.Shows("busiest")) || settings.OnCard.Contains("busiest"));
+        (int Index, double Load)? busiest = wantCores ? system.BusiestCore() : null;
+        if (!wantCores) system.ForgetCores();
         if (card is not null && driver.Card != card.WindowsName) driver = (card.WindowsName, PcFacts.Driver(card.WindowsName) is { } made ? made.Date?.ToString("d", CultureInfo.CurrentCulture) ?? made.Version : null);
         MachineReader.Extra? extraCard = card?.More;
         string? Peaked(Peak p) => p.Value is double top ? Format.ShortTemperature(top, settings.Fahrenheit) + " · " + p.At.ToString(p.At.Date == DateTime.Today ? "t" : "g", CultureInfo.CurrentCulture) : null;
@@ -236,7 +241,7 @@ public sealed class Collector : IDisposable
             Adapters = nics,
             Drives = [.. drives.Volumes.Select(v => Well(v, new DriveInfoLine(v.Letter, v.Label, settings.DriveKinds.GetValueOrDefault(v.Letter) is var k && k != DriveKind.Auto ? k : v.Kind,
                 100.0 * (v.Total - v.Free) / v.Total, v.Free, DiskHeat(v), sources.SourceOf("disk " + v.Letter) is "Windows" or "Service" || DiskFor(v) is { Length: > 0 }, busy.GetValueOrDefault(v.Letter))))],
-            Details = !seen ? details : details = new Dictionary<string, string?>
+            Details = !seen && !Choosing ? details : details = new Dictionary<string, string?>
             {
                 ["gpu2"] = second is double also ? Format.ShortTemperature(also, settings.Fahrenheit) : null, ["vpnip"] = nics.FirstOrDefault(n => n is { Id: "vpn", Connected: true })?.Address,
                 ["cpuboard"] = Temp("TCPU"), ["mult"] = Unit("SCPUMUL", "x", "0.0"), ["fsb"] = Unit("SCPUFSB", " MHz"), ["vcore"] = volts?.ToString("0.000", CultureInfo.CurrentCulture) is string v ? v + " V" : null, ["vid"] = Unit("VCPUVID", " V", "0.000"),

@@ -2,6 +2,12 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.13.0 (2026-12-23)
+- The panel fits low screens: no card goes away, cards get smaller. Room for a warning is kept, so nothing moves when one comes.
+- Each card can be large or small, in Sections.
+- Choose the values on the cards of processor and graphics and their order, such as highest temperature or voltage.
+- When there is more below, the panel says so.
+
 ## 0.12.0 (2026-12-23)
 - The graphics card shows the speed of its fan, when it has one. The switch is in Sections, Graphics.
 - The warning about a lost VPN is off until you turn it on. Who had it before keeps it.

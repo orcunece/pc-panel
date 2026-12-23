@@ -75,7 +75,26 @@ internal static class Demo
         // Other PCs: a card with its own fan, also on a low screen; no power of the processor; every kind of drive; internet without cable and Wi-Fi.
         Draw("graphics-fan", One, Card);
         Draw("graphics-fan-off-english", s => { One(s); s.Language = "en"; s.Hidden.Add("gpufan"); }, Card);
-        Draw("graphics-fan-low-screen", One, Card, tallest: 1008);
+        // Screens of 1920 x 1080 at 100, 125 and 150%, each with a warning and with Details; then what a person can choose.
+        foreach ((string low, double room) in new[] { ("low-100", 1008.0), ("low-125", 792.0), ("low-150", 648.0) })
+        {
+            Draw(low, One, Card, tallest: room);
+            Draw(low + "-warning", One, s => Hot(Card(s)), lasting: 40, tallest: room);
+            Draw(low + "-vpn-details", s => { One(s); s.DetailsOpen = true; }, Usual, tallest: room);
+        }
+        Draw("low-125-cities-english", s => { s.Language = "en"; s.Sizes["weather"] = CardSize.Small; }, s => s, tallest: 792);
+        Draw("low-100-forecast-stays", s => { One(s); s.Sizes["weather"] = CardSize.Large; }, s => s, tallest: 1008);
+        Draw("low-100-vpn", One, s => s, tallest: 1008);
+        Draw("low-125-large-net", s => { One(s); s.Sizes["net"] = CardSize.Large; }, Card, tallest: 792);
+        Draw("low-150-hard-values", _ => { }, Worst, tallest: 648);
+        Draw("low-150-large-font", One, Card, fontSize: 18, tallest: 648);
+        Draw("low-125-no-weather", s => s.Sizes["weather"] = CardSize.Small, Card, tallest: 792, weather: new WeatherService.State(null, true));
+        // Half a unit less room than needed would scroll: the warning must fit also with wide gaps.
+        Draw("low-125-wide-gaps-warning", s => { One(s); s.Spacing = 22; }, s => Hot(Card(s)), lasting: 40, tallest: 792);
+        Draw("values-no-heat-no-graphics", s => { One(s); foreach (string id in (string[])["busiest", "vcore"]) CardValues.Set(s, id, true); }, s => Laptop(s) with { GpuLoad = null, CpuFan = 1450, Absent = new HashSet<string> { "cputemp", "gpuload", "gputemp", "vram", "gpufan", "gpuclock", "gpusoc", "gpupw", "power", "cpupower" } });
+        Draw("values-many", s => { One(s); Every(s); }, Card);
+        Draw("values-many-english", s => { One(s); Every(s); s.Language = "en"; s.CpuOrder.Reverse(); s.GpuOrder.Reverse(); }, Card);
+        Draw("values-all-small", s => { One(s); s.Language = "en"; foreach (string id in CardSizes.Sections) s.Sizes[id] = CardSize.Small; s.Hidden.Remove("seconds"); }, Card);
         Draw("graphics-only-power", One, s => Card(s) with { Power = PowerParts.From(null, null, 142, GpuKind.Separate), EnergyToday = 0.64, Absent = new HashSet<string> { "pwchip", "pwcores", "pwrest", "cpupower" } });
         Draw("laptop-mobile-broadband", One, s => Laptop(s) with { Adapters = [s.Adapters[0] with { Connected = false }, s.Adapters[0] with { Id = "wwan", Name = "Cellular", Address = "10.41.7.19" }] });
         Draw("laptop-cable-without-internet", One, s => s with { Adapters = [s.Adapters[0] with { Route = false, Name = "Ethernet 2", Address = "192.168.50.2", Down = 0, Up = 0 }, s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Address = "192.168.0.23" }] });
@@ -219,6 +238,13 @@ internal static class Demo
         };
     }
 
+    /// <summary>Every value that is not on a card by default.</summary>
+    private static void Every(Settings s)
+    {
+        foreach (string id in (string[])["cpuclock", "cpufan", "gpufan", "gpuclock", "gpusoc"]) CardValues.Set(s, id, false);
+        foreach (string id in (string[])["busiest", "cpumax", "vcore", "board", "gpumax", "gpumclk", "gpuvolt", "gpuvideo"]) CardValues.Set(s, id, true);
+    }
+
     private static Snapshot Card(Snapshot s) => s with
     {
         GpuTemperature = 66, GpuLoad = 71, GpuClock = 2610, GpuSecondName = "Hot spot", GpuSecondTemperature = 79, GpuFan = 1640, GpuPower = 142, Power = PowerParts.From(58, 41, 142, GpuKind.Separate), GpuPowerHistory = Wave(142, 9, 1),
@@ -300,7 +326,7 @@ internal static class Demo
         view.Apply(settings, fontSize, 384, tallest);
         view.Show(data, state);
         if (openList) { typeof(PanelView).GetField("issuesOpen", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, true); view.Show(data, state); }
-        sizes.Add($"{name}: {view.Width} x {view.WantedHeight}, left out {view.Shortened}{(view.WantedHeight > tallest ? ", SCROLLS" : "")}");
+        sizes.Add($"{name}: {view.Width} x {view.WantedHeight}, without [{view.Without}]{(view.WantedHeight > tallest ? ", SCROLLS" : "")}");
         var page = new Border2(view.Root, view.Width, Math.Min(tallest, view.WantedHeight));
         Save(page, view.Width + 40, page.Height + 40, Path.Combine(folder, name + ".png"));
     }

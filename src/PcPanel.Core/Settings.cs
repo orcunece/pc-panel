@@ -93,6 +93,13 @@ public sealed class Settings
     public HashSet<string> Hidden { get; set; } = ["seconds", "extip", "nic:ts", "nic:wsl"];
     public List<string> Order { get; set; } = [.. SectionIds];
     public List<string> AdapterOrder { get; set; } = [.. AdapterIds];
+    /// <summary>Size of a card by section; no entry means automatic.</summary>
+    public Dictionary<string, CardSize> Sizes { get; set; } = [];
+    /// <summary>Order of the values on the cards, see <see cref="CardValues"/>.</summary>
+    public List<string> CpuOrder { get; set; } = [.. CardValues.Cpu];
+    public List<string> GpuOrder { get; set; } = [.. CardValues.Gpu];
+    /// <summary>Values the person put on a card that are not there by default.</summary>
+    public HashSet<string> OnCard { get; set; } = [];
     /// <summary>Chosen adapters; empty means automatic.</summary>
     public string MainAdapter { get; set; } = "";
     public string VpnAdapter { get; set; } = "";
@@ -134,6 +141,8 @@ public sealed class Settings
     }
 
     public bool Shows(string id) => !Hidden.Contains(id);
+
+    public CardSize SizeOf(string section) => Sizes.GetValueOrDefault(section);
 
     public DisplaySize SizeFor(string display)
     {
@@ -264,6 +273,10 @@ public sealed class Settings
         SeenHealth ??= [];
         Order = Complete(Order, SectionIds);
         AdapterOrder = Complete(AdapterOrder, AdapterIds);
+        CpuOrder = Complete(CpuOrder, CardValues.Cpu);
+        GpuOrder = Complete(GpuOrder, CardValues.Gpu);
+        OnCard = [.. (OnCard ?? []).Where(id => CardValues.Cpu.Contains(id) || CardValues.Gpu.Contains(id))];
+        Sizes = new((Sizes ?? []).Where(s => CardSizes.Sections.Contains(s.Key) && Enum.IsDefined(s.Value)));
         (FanSensor, MainAdapter, VpnAdapter, KnownVpn, CpuSensor, GraphicsCard) = (FanSensor ?? "", MainAdapter ?? "", VpnAdapter ?? "", KnownVpn ?? "", CpuSensor ?? "", GraphicsCard ?? "");
         GpuNumber = Math.Clamp(GpuNumber, 0, 16);
         DriveOrder = [.. (DriveOrder ?? []).Distinct()];

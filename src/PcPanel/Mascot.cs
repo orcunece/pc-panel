@@ -14,10 +14,10 @@ internal sealed class Mascot : FrameworkElement
     private Mood mood;
     private bool sweat;
 
-    public Mascot(Look look)
+    public Mascot(Look look, double height = 74)
     {
         this.look = look;
-        (Width, Height) = (look.U(78), look.U(74));
+        (Width, Height) = (look.U(height * 78 / 74), look.U(height));
         VerticalAlignment = VerticalAlignment.Top;
         IsHitTestVisible = false;
     }

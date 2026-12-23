@@ -61,7 +61,7 @@ Right-click the panel, or its icon next to the Windows clock, and choose **Setti
 | Hardware, Drives | The temperature is found by itself. For a USB disk you may have to choose it by hand |
 | Appearance | Choose a theme, the font size and the kind of graphs: thin line or solid. "Fine tuning" has the background, which can be see-through down to 50%, and single colors |
 | Warnings | Set the limits for yellow and red, and how long a warning stays after the value is fine again |
-| Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options |
+| Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options: the size of its card, and for processor and graphics the values on it and their order |
 | General | Language, start with Windows, place of the panel |
 | About | Look for a new version, and see what changed in each version |
 
@@ -95,7 +95,7 @@ Windows Settings, **Apps**, **PC Panel**, **Uninstall**. This removes the panel 
 | Your network is missing | Hardware, Networks |
 | Something else, and you want help | Settings, About, **Copy** beside "Diagnostics", and paste it into your message. It lists sensors, their sources and errors, without the name of the PC, addresses, cities and programs |
 | The panel does not start | Read `%LOCALAPPDATA%\PcPanel\panel.log` |
-| The panel is too tall | It leaves out program lists and the forecast by itself. Or make the font smaller |
+| Some cards are small, or the forecast is missing | The screen is too low for all of it, so cards get smaller by themselves. In Sections, set the card that matters most to **Large**; another one gives way |
 
 ## AIDA64 (optional)
 

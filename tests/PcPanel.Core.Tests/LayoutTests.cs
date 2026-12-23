@@ -49,6 +49,102 @@ public class LayoutTests
     public void Time_of_a_warning_does_not_change_every_second(double seconds, int h, int m, int s) => Assert.Equal((h, m, s), Layout.Lasting(TimeSpan.FromSeconds(seconds)));
 }
 
+public class CardTests
+{
+    // How much lower the panel gets without each part. With everything it is 1211 units high, as on a PC with a graphics card.
+    static readonly Dictionary<string, int> Saves = new() { ["cpulist"] = 0, ["gpulist"] = 85, ["memlist"] = 26, ["power"] = 89, ["drives"] = 52, ["forecast"] = 107, ["net"] = 95, ["mem"] = 28, ["head"] = 76, ["weather"] = 52, ["cpugraph"] = 0, ["gpugraph"] = 70 };
+
+    static string Without(double room, bool shrink = true, params (string Section, CardSize Size)[] sizes) => string.Join(" ",
+        CardSizes.Fit(id => sizes.FirstOrDefault(s => s.Section == id).Size, shrink, w => 1211 - w.Sum(p => Saves[p]) + CardSizes.Warning(8) <= room).Order(StringComparer.Ordinal));
+
+    [Theory]
+    [InlineData(1368, "")] [InlineData(1008, "cpulist forecast gpulist memlist power")] [InlineData(800, "cpulist drives forecast gpulist mem memlist net power")]
+    [InlineData(300, "cpugraph cpulist drives forecast gpugraph gpulist head mem memlist net power weather")]
+    public void Cards_get_smaller_in_a_fixed_order(double room, string without) => Assert.Equal(without, Without(room));
+
+    [Fact]
+    public void A_later_step_brings_an_earlier_part_back()
+    {
+        // The drives had to go before the forecast. Without it there is room for them again.
+        Assert.Equal("cpulist drives gpulist memlist power", Without(1030));
+        Assert.Equal("cpulist forecast gpulist memlist power", Without(1008));
+        // In a weather card of one row there is no place for the forecast.
+        foreach (double room in Enumerable.Range(30, 110).Select(i => i * 10.0))
+        {
+            string[] w = Without(room).Split(' ');
+            Assert.False(w.Contains("weather") && !w.Contains("forecast"));
+            Assert.False(w.Contains("mem") && !w.Contains("memlist"));
+            Assert.False(w.Contains("gpugraph") && !w.Contains("gpulist"));
+        }
+    }
+
+    [Fact]
+    public void The_person_decides_first()
+    {
+        Assert.Equal("drives", Without(5000, sizes: ("disk", CardSize.Small)));
+        // A large weather card keeps its forecast, another card gives way.
+        Assert.Equal("cpulist gpulist memlist net power", Without(1008, sizes: ("weather", CardSize.Large)));
+        // A large card gives way only when all others are small already.
+        Assert.DoesNotContain("net", Without(792, sizes: ("net", CardSize.Large)));
+        Assert.Contains("net", Without(300, sizes: ("net", CardSize.Large)));
+        // Scrolling was chosen: nothing gets smaller by itself.
+        Assert.Equal("", Without(792, shrink: false));
+        Assert.Equal("head", Without(792, false, ("head", CardSize.Small)));
+    }
+
+    static string Values(Settings s, string section = "gpu", bool small = false, bool power = true, params string[] missing) => string.Join(" ", CardValues.Shown(s, section, id => !missing.Contains(id), power, small));
+
+    [Fact]
+    public void Default_values_of_the_cards()
+    {
+        var s = new Settings();
+        Assert.Equal("gpufan vram gpuclock gpusoc", Values(s));
+        Assert.Equal("gpufan vram", Values(s, small: true));
+        // Graphics inside the processor has no fan.
+        Assert.Equal("vram gpuclock", Values(s, small: true, missing: "gpufan"));
+        Assert.Equal("cpuclock cpufan", Values(s, "cpu"));
+        // Without a card of its own the power stands here.
+        Assert.Equal("cpuclock cpufan cpupower", Values(s, "cpu", power: false));
+    }
+
+    [Fact]
+    public void A_person_puts_values_on_a_card()
+    {
+        var s = new Settings();
+        foreach (string id in (string[])["gpuvolt", "gpumax", "gpupw"]) CardValues.Set(s, id, true);
+        // Four and the memory: the fifth waits.
+        Assert.Equal("gpufan vram gpuclock gpusoc gpupw", Values(s));
+        CardValues.Set(s, "gpusoc", false);
+        CardValues.Set(s, "gpupw", false);
+        Assert.Equal("gpufan vram gpuclock gpumax gpuvolt", Values(s = s.Clone()));
+        Assert.True(CardValues.NeedsMore(s));
+        Settings.Move(s.GpuOrder, s.GpuOrder.IndexOf("gpuvolt"), 0);
+        Assert.Equal("gpuvolt gpufan", Values(s, small: true));
+        // Taken off the card it is only in Details again, which has a switch of its own.
+        CardValues.Set(s, "gpuvolt", false);
+        Assert.True(s.Shows("gpuvolt") && !CardValues.NeedsMore(s));
+        // A row hidden in Details stays hidden there, whatever happens on the card.
+        s.Hidden.Add("gpumclk");
+        CardValues.Set(s, "gpumclk", true);
+        Assert.True(CardValues.On(s, "gpumclk", true) && !s.Shows("gpumclk"));
+        CardValues.Set(s, "gpumclk", false);
+        Assert.False(CardValues.On(s, "gpumclk", true) || s.Shows("gpumclk"));
+        // Switched off stays off, also without a card for the power.
+        Assert.DoesNotContain("gpupw", Values(s, power: false));
+    }
+
+    [Fact]
+    public void Unknown_words_in_the_file_do_no_harm()
+    {
+        Settings s = Settings.FromJson("""{"Look":2,"Sizes":{"net":"Small","moon":"Large","disk":9},"OnCard":["gpuvolt","moon",null],"GpuOrder":["vram","moon"],"Hidden":["gpufan"]}""");
+        Assert.Equal((CardSize.Small, CardSize.Auto, 1), (s.SizeOf("net"), s.SizeOf("disk"), s.Sizes.Count));
+        Assert.Equal(["gpuvolt"], s.OnCard);
+        Assert.Equal(CardValues.Gpu.Order(), s.GpuOrder.Order());
+        // Hidden in Details before 0.12.0: it stays off the card.
+        Assert.Equal("vram gpuclock gpusoc gpuvolt", Values(s));
+    }
+}
+
 public class CoverageTests
 {
     static readonly PixelRect Panel = new(3044, 12, 3428, 1216);

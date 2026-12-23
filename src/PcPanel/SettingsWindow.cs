@@ -47,7 +47,7 @@ internal sealed class SettingsWindow : Window
         panel.Fresh += OnFresh;
         // A number that is being typed counts, also when the window closes.
         Closing += (_, _) => Keyboard.ClearFocus();
-        Closed += (_, _) => { panel.Updates.Changed -= OnUpdates; panel.Fresh -= OnFresh; };
+        Closed += (_, _) => { panel.Updates.Changed -= OnUpdates; panel.Fresh -= OnFresh; panel.Collector.Choosing = false; };
     }
 
     /// <summary>One page without the window, for pictures.</summary>
@@ -97,6 +97,7 @@ internal sealed class SettingsWindow : Window
         Title = T("PC Panel settings");
         TitleBar(this);
         live.Clear();
+        panel.Collector.Choosing = page == "Sections" && (open.Contains("cpu") || open.Contains("gpu"));
         frame.Children.Clear();
 
         var tabs = new StackPanel();
@@ -466,16 +467,20 @@ internal sealed class SettingsWindow : Window
     {
         ["head"] = [("clock", "Clock"), ("seconds", "Seconds"), ("date", "Date"), ("uptime", "Uptime"), ("mascot", "Mascot")],
         ["weather"] = [("wxfeels", "Feels like, sunset"), ("wxair", "Humidity and wind")],
-        ["cpu"] = [("cpugraph", "Graph"), ("cpuclock", "Speed"), ("cpupower", "Chip power"), ("cpufan", "Fan")],
-        ["gpu"] = [("gpugraph", "Graph"), ("gpuclock", "Speed"), ("gpufan", "Fan"), ("gpusoc", "Second temperature"), ("gpupw", "Power"), ("vram", "Video memory")],
+        ["cpu"] = [("cpugraph", "Graph")],
+        ["gpu"] = [("gpugraph", "Graph")],
         ["power"] = [("powergraph", "Graph"), ("pwtoday", "Energy today")],
         ["mem"] = [("ram", "Memory")],
         ["net"] = [("netgraph", "Graph"), ("netip", "Address")],
         ["disk"] = [("diskfree", "Free space"), ("disktemp", "Temperatures"), ("diskactive", "Activity")],
     };
 
-    /// <summary>Left out while this PC does not have them.</summary>
-    private static readonly HashSet<string> OfPc = ["cpuclock", "cpupower", "cpufan", "gpuclock", "gpufan", "gpusoc", "gpupw", "vram"];
+    /// <summary>The values a card can have.</summary>
+    private static readonly Dictionary<string, string> ValueNames = new()
+    {
+        ["cpuclock"] = "Speed", ["cpufan"] = "Fan", ["cpupower"] = "Chip power", ["busiest"] = "Busiest core", ["cpumax"] = "Highest temperature", ["vcore"] = "Core voltage", ["board"] = "Motherboard",
+        ["gpufan"] = "Fan", [CardValues.Memory] = "Video memory", ["gpuclock"] = "Speed", ["gpusoc"] = "Second temperature", ["gpupw"] = "Power", ["gpumax"] = "Highest temperature", ["gpumclk"] = "Memory clock", ["gpuvolt"] = "Voltage", ["gpuvideo"] = "Video playback",
+    };
 
     /// <summary>The rows of Details this PC can fill.</summary>
     private IEnumerable<(string Id, string Group, string Label)> DetailRows() => PanelView.DetailRows.Where(r => S is { UseAida: true, KnownAida: true } || !SensorPicker.OnlyAida.Contains(r.Id));
@@ -495,7 +500,7 @@ internal sealed class SettingsWindow : Window
     private string listed = "";
 
     /// <summary>What the page Sections offers depends on what the PC has now.</summary>
-    private string Listed() => string.Join('|', [.. S.AdapterOrder.Where(Here), .. panel.Collector.Volumes.Select(v => v.Letter + v.Label), .. OfPc.Where(Now.Absent.Contains), S.KnownAida.ToString()]);
+    private string Listed() => string.Join('|', [.. S.AdapterOrder.Where(Here), .. panel.Collector.Volumes.Select(v => v.Letter + v.Label), .. ValueNames.Keys.Where(Now.Absent.Contains), S.KnownAida.ToString()]);
 
     private StackPanel Sections()
     {
@@ -513,6 +518,7 @@ internal sealed class SettingsWindow : Window
         "weather" => S.Shows("wxdays") ? T(S.ForecastDays == 5 ? "5 days" : "3 days") : T("No forecast"),
         "mem" => Programs(S.Shows("memapps") ? S.TopMemory : 0),
         "cpu" => Programs(S.Shows("cpuapps") ? S.TopCpu : 0),
+        "gpu" => CardValues.Shown(S, "gpu", v => !Now.Absent.Contains(v), S.Shows("power") && !Now.Absent.Contains("power"), false).Count is > 0 and int n ? string.Format(T("{0} values"), n) : "",
         "net" => string.Join(", ", S.AdapterOrder.Where(a => a is not ("ts" or "wsl") && S.Shows("nic:" + a) && Here(a)).Select(panel.AdapterName)),
         "disk" => string.Format(T("{0} drives"), DriveLetters().Count(l => S.Shows("drv:" + l) && panel.Collector.Volumes.Any(v => v.Letter == l))),
         "more" => string.Format(T("{0} rows"), DetailRows().Count(r => S.Shows(r.Id))),
@@ -551,11 +557,18 @@ internal sealed class SettingsWindow : Window
             control.HorizontalAlignment = HorizontalAlignment.Right;
             return Line(Row(Widths(handle is null ? 0 : 22, -1, 0), handle, Label(name), control), 38, 52);
         }
-        foreach ((string row, string label) in id == "more" ? [.. DetailRows().Select(r => (r.Id, r.Label))] : Rows[id].Where(r => !(OfPc.Contains(r.Id) && Now.Absent.Contains(r.Id))))
+        foreach ((string row, string label) in id == "more" ? [.. DetailRows().Select(r => (r.Id, r.Label))] : Rows[id])
         {
             string name = DetailName(id, row, label);
             yield return Option(name, Switch(title + ": " + name, S.Shows(row), v => Set(row, v), on));
         }
+        if (CardSizes.Sections.Contains(id))
+            yield return Option(T("Size of the card"), Pick(title + ": " + T("Size of the card"), S.SizeOf(id), [(CardSize.Auto, T("Automatic")), (CardSize.Large, T("Large")), (CardSize.Small, T("Small"))], v =>
+            {
+                if (v == CardSize.Auto) S.Sizes.Remove(id); else S.Sizes[id] = v;
+                Changed(true);
+            }, on));
+        if (id is "cpu" or "gpu") foreach (FrameworkElement row in Values(id, title, on)) yield return row;
         if (id == "weather") yield return Option(T("Forecast"), Forecast(on));
         if (id is "cpu" or "mem")
         {
@@ -577,6 +590,34 @@ internal sealed class SettingsWindow : Window
             string name = id == "net" ? panel.AdapterName(item) : $"{item}: {panel.Collector.Volumes.FirstOrDefault(v => v.Letter == item)?.Label}";
             int at = items.IndexOf(item);
             yield return Target(Option(item is "wifi" or "wwan" ? string.Format(T("{0} (only while connected)"), name) : name, Switch(title + ": " + name, S.Shows(prefix + item), v => Set(prefix + item, v), on), Handle(items, at, name, Has)), items, at);
+        }
+    }
+
+    /// <summary>The values of one card, with a switch, the value now and a place in the order.</summary>
+    private IEnumerable<FrameworkElement> Values(string section, string title, bool on)
+    {
+        List<string> order = CardValues.Order(S, section);
+        bool Has(string id) => !Now.Absent.Contains(id);
+        bool power = S.Shows("power") && !Now.Absent.Contains("power");
+        string[] all = [.. order.Where(Has)], chosen = [.. all.Where(id => CardValues.On(S, id, power))];
+        if (all.Length == 0) yield break;
+        bool full = chosen.Count(id => id != CardValues.Memory) >= CardValues.Most;
+        TextBlock about = Quiet(T(section == "gpu" ? "Values on the card: at most four and the video memory. A small card shows the first two." : "Values on the card: at most four. A small card shows the first two."));
+        about.Margin = new Thickness(52, 12, 0, 4);
+        yield return about;
+        foreach (string id in all)
+        {
+            string value = id, name = T(id == "gpusoc" ? Now.GpuSecondName : ValueNames[id]);
+            bool shown = chosen.Contains(id);
+            int at = order.IndexOf(id);
+            TextBlock now = Live(() => PanelView.ValueOf(value, Now, S));
+            now.Margin = new Thickness(0, 0, 14, 0);
+            // With four values the others wait until one of them goes.
+            Border line = Line(Row(Widths(22, -1, 0, 38), Handle(order, at, name, Has), Label(name), now, Switch(title + ": " + name, shown, v => { CardValues.Set(S, value, v); Changed(true); }, on && (shown || !full || id == CardValues.Memory))), 38, 52);
+            yield return Target(line, order, at);
+            if (chosen.Length <= CardValues.MostSmall || id != chosen[CardValues.MostSmall - 1]) continue;
+            TextBlock until = Label(T("up to here on a small card"), 13, false, Dim);
+            yield return new Border { BorderBrush = Dim, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(52, 0, 0, 0), Padding = new Thickness(0, 2, 0, 2), Child = until };
         }
     }
 
@@ -925,7 +966,7 @@ internal sealed class SettingsWindow : Window
         Head(T("Place of the panel")),
         Choice(T("Screen edge"), S.Edge, [(ScreenEdge.Left, T("Left")), (ScreenEdge.Right, T("Right"))], v => { S.Edge = v; Changed(); }),
         Choice(T("Layer"), S.Layer, [(PanelLayer.BehindWindows, T("Behind windows")), (PanelLayer.AlwaysOnTop, T("Always on top"))], v => { S.Layer = v; Changed(); }),
-        Choice(T("When too tall"), S.TooTall, [(WhenTooTall.Shorten, T("Shorten")), (WhenTooTall.Scroll, T("Scroll"))], v => { S.TooTall = v; Changed(); }),
+        Choice(T("When too tall"), S.TooTall, [(WhenTooTall.Shorten, T("Make cards smaller")), (WhenTooTall.Scroll, T("Scroll"))], v => { S.TooTall = v; Changed(); }),
         Field(T("Lock the position"), Row(Widths(52, -1), Switch(T("Lock the position"), S.LockPosition, v => { S.LockPosition = v; Changed(); }), Quiet(T("Unlocked: drag the clock up or down.")))),
         Head(T("Click")),
         Choice(T("Clicking a value"), S.Clicks, [(true, T("Opens its program")), (false, T("Does nothing"))], v => { S.Clicks = v; Changed(); }));
