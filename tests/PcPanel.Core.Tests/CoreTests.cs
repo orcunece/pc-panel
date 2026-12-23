@@ -300,6 +300,62 @@ public class SettingsTests
     public void Only_a_real_file_is_an_older_one(string? json) => Assert.False(Settings.IsOlder(json));
 }
 
+public class ToldIssueTests
+{
+    private static readonly DateTime Start = new(2027, 1, 5, 9, 0, 0);
+    private static Issue Hot(double value, Level level = Level.Amber, bool calm = false, int limit = 90) => new(IssueKind.Temperature, level, "cpu", value, 0, limit, TimeSpan.FromSeconds(value), calm);
+
+    [Fact]
+    public void Words_follow_every_five_seconds()
+    {
+        var told = new ToldIssue();
+        List<double> words = [];
+        for (int second = 0; second <= 10; second++) { told.Update(Hot(91 + second), Start.AddSeconds(second)); words.Add(told.Now!.Value); }
+        Assert.Equal([91, 91, 91, 91, 91, 96, 96, 96, 96, 96, 101], words);
+    }
+
+    [Fact]
+    public void A_tick_a_moment_too_early_counts()
+    {
+        var told = new ToldIssue();
+        told.Update(Hot(91), Start);
+        Assert.True(told.Update(Hot(92), Start.AddSeconds(4.95)));
+    }
+
+    [Fact]
+    public void Another_warning_is_told_at_once()
+    {
+        Issue[] others = [Hot(97, Level.Red), Hot(80, calm: true), Hot(92, limit: 85), Hot(92) with { Subject = "gpu" }, new(IssueKind.Vpn, Level.Amber, "vpn")];
+        foreach (Issue other in others)
+        {
+            var told = new ToldIssue();
+            told.Update(Hot(91), Start);
+            Assert.True(told.Update(other, Start.AddSeconds(1)));
+            Assert.Same(other, told.Now);
+        }
+    }
+
+    [Fact]
+    public void The_same_warning_that_came_again_is_told_at_once()
+    {
+        var told = new ToldIssue();
+        Issue vpn = new(IssueKind.Vpn, Level.Amber, "vpn", Lasting: TimeSpan.FromMinutes(40));
+        told.Update(vpn, Start);
+        Assert.True(told.Update(vpn with { Lasting = TimeSpan.FromSeconds(1) }, Start.AddSeconds(2)));
+    }
+
+    [Fact]
+    public void A_clock_set_back_and_a_new_start_do_not_hold_the_words()
+    {
+        var told = new ToldIssue();
+        told.Update(Hot(91), Start);
+        Assert.True(told.Update(Hot(92), Start.AddHours(-1)));
+        Assert.False(told.Update(Hot(93), Start.AddHours(-1).AddSeconds(1)));
+        told.Forget();
+        Assert.True(told.Update(Hot(94), Start.AddHours(-1).AddSeconds(2)));
+    }
+}
+
 public class IssueTests
 {
     static TimeSpan S(double s) => TimeSpan.FromSeconds(s);

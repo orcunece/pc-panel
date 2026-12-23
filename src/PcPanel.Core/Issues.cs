@@ -71,6 +71,33 @@ public sealed record Issue(IssueKind Kind, Level Level, string Subject, double V
     };
 }
 
+/// <summary>
+/// The warning as its words tell it. A temperature and a time that change every second would have these lines drawn anew
+/// every second, which costs a sixth more than a panel without a warning. So the words follow every five seconds,
+/// and at once when it becomes another warning, gets worse or better, or its limit changes.
+/// </summary>
+public sealed class ToldIssue
+{
+    // A little less than five seconds: a tick that comes a moment early must not wait for the next one.
+    private static readonly TimeSpan Every = TimeSpan.FromSeconds(4.5);
+    private DateTime at;
+
+    public Issue? Now { get; private set; }
+
+    /// <summary>The next update takes the new words in any case.</summary>
+    public void Forget() => Now = null;
+
+    /// <returns>True when the words are new.</returns>
+    public bool Update(Issue latest, DateTime now)
+    {
+        bool same = Now is Issue told && (told.Kind, told.Level, told.Subject, told.Calm, told.Limit) == (latest.Kind, latest.Level, latest.Subject, latest.Calm, latest.Limit);
+        // A shorter time means that it ended and came again. A clock that was set back must not hold the words.
+        if (same && latest.Lasting >= Now!.Lasting && now >= at && now - at < Every) return false;
+        (Now, at) = (latest, now);
+        return true;
+    }
+}
+
 public sealed record Assessment(IReadOnlyList<Issue> Issues, IReadOnlyDictionary<string, Level> Levels, IReadOnlyDictionary<string, TimeSpan> Times)
 {
     /// <summary>How long a value is above its first limit; null without a warning.</summary>

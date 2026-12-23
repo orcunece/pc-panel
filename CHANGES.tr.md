@@ -2,6 +2,9 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.13.2 (2026-12-23)
+- Uyarıdaki yazı artık her saniye değil, 5 saniyede bir yenileniyor. Uyarı varken panel işlemciyi belirgin şekilde daha az kullanıyor. Kartlardaki değerler yine her saniye değişiyor.
+
 ## 0.13.1 (2026-12-23)
 - İpuçları artık kartları örtmüyor. Başlığın yanındaki ok kartın bir şey açtığını gösteriyor, sağ tık ne açacağını söylüyor.
 - Kesilen adlar ve diğer bilgiler panelin yanında açılıyor. Tam görünen adlarda ipucu çıkmıyor.

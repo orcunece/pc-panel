@@ -2,6 +2,9 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.13.2 (2026-12-23)
+- The words of a warning follow every 5 seconds, no longer every second. A warning now needs clearly less of the processor. The values on the cards still change every second.
+
 ## 0.13.1 (2026-12-23)
 - Tool tips no longer cover the cards. An arrow beside the title shows that a card opens something, a right click says what.
 - Names that were cut and other information open beside the panel. Names that fit have no tool tip.

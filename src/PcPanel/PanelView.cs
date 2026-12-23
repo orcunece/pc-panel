@@ -48,6 +48,7 @@ internal sealed class PanelView
     private Look look;
     private StackPanel stack = new(), body = new();
     private FrameworkElement? issueList, foot, placedFoot, below;
+    private readonly ToldIssue told = new();
     private Snapshot data = new();
     private Assessment state = new([], new Dictionary<string, Level>(), new Dictionary<string, TimeSpan>());
     private string builtKey = "", fittedKey = "";
@@ -518,18 +519,23 @@ internal sealed class PanelView
     private FrameworkElement Warning()
     {
         Issue Top() => state.Issues.Count > 0 ? state.Issues[0] : new Issue(IssueKind.NoSensors, Level.Ok, "");
+        // First of all, so that the texts below find the words of this moment.
+        (string Name, string Value)? cause = null;
+        told.Forget();
+        On(() => { if (told.Update(Top(), data.Now)) cause = Cause(Top()); });
+        Issue Told() => told.Now ?? Top();
         bool quiet = Top().Kind == IssueKind.NoSensors, several = state.Issues.Count > 1;
         // The name of a VPN gives way to the words behind it; everything else goes on in a second line.
         bool vpn = Top().Kind == IssueKind.Vpn;
         string[] words = T("{0} is disconnected").Split("{0}");
-        TextBlock first = vpn ? Name(() => data.Adapters.FirstOrDefault(a => a.Id == "vpn")?.Name ?? "VPN", null, 15, true) : Txt(() => Say(Top()), bold: true, wrap: true), rest = Txt(() => words[^1], bold: true), more = Txt(() => state.Issues.Count > 1 ? string.Format(T("+{0} more"), state.Issues.Count - 1) : "", bold: true);
+        TextBlock first = vpn ? Name(() => data.Adapters.FirstOrDefault(a => a.Id == "vpn")?.Name ?? "VPN", null, 15, true) : Txt(() => Say(Told()), bold: true, wrap: true), rest = Txt(() => words[^1], bold: true), more = Txt(() => state.Issues.Count > 1 ? string.Format(T("+{0} more"), state.Issues.Count - 1) : "", bold: true);
         List<TextBlock> texts = [first, rest, more];
         if (several) more.TextDecorations = TextDecorations.Underline;
         FrameworkElement line = quiet ? Row(10, 1, new Glyph(look.U(18), look.U(18), 20, 20).Add(Icons.Unplugged, null, () => look.Dim), first) : Row(8, 0, [vpn ? GiveWay(Row(0, 0, first, rest)) : first, .. Seen(Top()) is Hit seen ? several ? new UIElement[] { seen, more } : [seen] : [more]]);
         FrameworkElement? second = null;
         if (!quiet)
         {
-            TextBlock time = Small(() => Lasting(Top()) + (Cause(Top()) is null ? "" : " " + T("Using most:"))), name = Name(() => Cause(Top())?.Name ?? ""), value = Small(() => Cause(Top())?.Value ?? "");
+            TextBlock time = Small(() => Lasting(Told()) + (cause is null ? "" : " " + T("Using most:"))), name = Name(() => cause?.Name ?? ""), value = Small(() => cause?.Value ?? "");
             texts.AddRange([time, name, value]);
             second = GiveWay(Row(4, 1, time, name, value));
         }
@@ -553,7 +559,7 @@ internal sealed class PanelView
                 actions.Changed();
             };
         }
-        On(() => AutomationProperties.SetName(box, Say(Top())));
+        On(() => AutomationProperties.SetName(box, Say(Told())));
         if (!issuesOpen) return box;
         var list = new StackPanel();
         for (int n = 1; n < state.Issues.Count; n++)
@@ -562,7 +568,9 @@ internal sealed class PanelView
             Issue? Item() => at < state.Issues.Count ? state.Issues[at] : null;
             var dot = new Border { Width = look.U(9), Height = look.U(9), CornerRadius = new CornerRadius(look.U(5)), VerticalAlignment = VerticalAlignment.Center };
             On(() => dot.Background = look.For(Item()?.Level ?? Level.Ok, look.Dim));
-            list.Children.Add(At(Click(Row(9, 1, [dot, Txt(() => Item() is Issue i ? Say(i) : "", wrap: true), .. Seen(Item()) is Hit button ? new UIElement[] { button } : []]), "", () => { if (Item() is Issue i) ActionFor(i)(); }), top: at > 1 ? 5 : 0));
+            var row = new ToldIssue();
+            On(() => { if (Item() is Issue i) row.Update(i, data.Now); else row.Forget(); });
+            list.Children.Add(At(Click(Row(9, 1, [dot, Txt(() => row.Now is Issue i ? Say(i) : "", wrap: true), .. Seen(Item()) is Hit button ? new UIElement[] { button } : []]), "", () => { if (Item() is Issue i) ActionFor(i)(); }), top: at > 1 ? 5 : 0));
         }
         issueList = At(Card(list, topAndBottom: 10), top: settings.Spacing);
         return Column(box, issueList);
