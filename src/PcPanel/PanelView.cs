@@ -150,7 +150,7 @@ internal sealed class PanelView
         // Hidden weather is not asked for either.
         WeatherService.State w = settings.Shows("weather") ? weather(settings.Cities[city]) : new(null, false);
         return string.Join('|', revision, data.NewVersion, issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, state.Issues.FirstOrDefault()?.Kind, state.Issues.FirstOrDefault() is { Kind: IssueKind.Health } ill ? ill.Level + ill.Subject : "", issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject + (i.Kind == IssueKind.Health ? i.Level : null))) : "",
-            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null) + state["health:" + d.Letter] + (d.Health != DriveHealth.Unknown))), data.CpuName, data.GpuName,
+            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null) + state["health:" + d.Letter] + (d.Health != DriveHealth.Unknown) + d.Asked)), data.CpuName, data.GpuName,
             string.Join(',', data.Absent.Order()), data.GpuSecondName, data.VideoTotal is null, data.TopCpu.Count, data.TopMemory.Count, city, w.Report?.Fetched.UtcTicks, w.Failed, w.Report is null ? w.Tried : null, Today(settings.Cities[city]), settings.DetailsOpen);
     }
 
@@ -938,11 +938,11 @@ internal sealed class PanelView
             {
                 if (id == "health")
                 {
-                    foreach (DriveInfoLine d in Shown(data.Drives).Where(d => d.Health != DriveHealth.Unknown || state["health:" + d.Letter] != Level.Ok))
+                    foreach (DriveInfoLine d in Shown(data.Drives).Where(d => d.Asked || d.Health != DriveHealth.Unknown || state["health:" + d.Letter] != Level.Ok))
                     {
                         string letter = d.Letter;
                         Level level = state["health:" + letter];
-                        Line(Small(() => string.Format(T("Health of {0}"), letter), look.Dim), Name(() => Condition(letter), look.For(level, look.Text), bold: level != Level.Ok));
+                        Line(Small(() => string.Format(T("Health of {0}"), letter), look.Dim), Name(() => Condition(letter), look.For(level, d.Health == DriveHealth.Unknown ? look.Dim : look.Text), bold: level != Level.Ok));
                     }
                     continue;
                 }
@@ -960,8 +960,9 @@ internal sealed class PanelView
 
     private string Condition(string letter)
     {
-        string word = T(state["health:" + letter] switch { Level.Red => "fails", Level.Amber => "wears out", _ => "good" });
-        return data.Drives.FirstOrDefault(d => d.Letter == letter)?.Life is double life ? string.Format(T("{0}, {1} of its life left"), word, Format.Percent(life)) : word;
+        DriveInfoLine? drive = data.Drives.FirstOrDefault(d => d.Letter == letter);
+        string word = T(state["health:" + letter] switch { Level.Red => "fails", Level.Amber => "wears out", _ when drive is not { Health: DriveHealth.Good } => "not known", _ => "good" });
+        return drive?.Life is double life ? string.Format(T("{0}, {1} of its life left"), word, Format.Percent(life)) : word;
     }
 
     private FrameworkElement Bottom(bool details)

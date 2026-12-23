@@ -91,7 +91,7 @@ public sealed class Drives
         const uint DeviceNumber = 0x2D1080;
         using SafeFileHandle h = CreateFileW($@"\\.\{letter}:", 0, 3, 0, 3, 0, 0);
         var output = new byte[12];
-        return !h.IsInvalid && DeviceIoControl(h, DeviceNumber, [], 0, output, output.Length, out int n, 0) && n >= 12 && BitConverter.ToInt32(output, 4) is >= 0 and int number ? number : null;
+        return !h.IsInvalid && DeviceIoControl(h, DeviceNumber, [], 0, output, output.Length, out int n, 0) ? DiskNumber.Read(output.AsSpan(0, Math.Clamp(n, 0, output.Length))) : null;
     }
 
     private static (DriveKind, string) Describe(string letter, DriveInfo drive)

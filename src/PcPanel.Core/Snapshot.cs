@@ -28,6 +28,8 @@ public sealed record AdapterInfo(string Id, string Name, bool Exists, bool Conne
 public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, double UsedPercent, long FreeBytes, double? Temperature, bool HasSensor = true, History? Activity = null)
 {
     public DriveHealth Health { get; init; }
+    /// <summary>The sensor service sees the drive. Then an unknown health is worth a word: nobody watches this drive.</summary>
+    public bool Asked { get; init; }
     /// <summary>Percent of its life an SSD has left.</summary>
     public double? Life { get; init; }
     /// <summary>Which drive it is, from <see cref="HealthReadings.Unit"/>: two letters can be on one.</summary>

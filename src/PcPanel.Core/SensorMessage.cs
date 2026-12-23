@@ -110,6 +110,9 @@ public static class ServicePicker
         return (health?.Value is 1 or 2 or 3 ? (DriveHealth)(int)health.Value : DriveHealth.Unknown, Of("life")?.Value is >= 0 and <= 100 and double life ? life : null, unit);
     }
 
+    /// <summary>The service sees this disk, whether or not it says how it is.</summary>
+    public static bool Sees(IReadOnlyList<SensorValue> all, int? disk) => disk is not null && all.Any(s => s.Part == "disk" && s.Disk == disk);
+
     public static IReadOnlyList<string> DiskNames(IReadOnlyList<SensorValue> all) => [.. all.Where(s => s.Part == "disk").Select(s => s.Hardware.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>The first disk with a second sensor.</summary>

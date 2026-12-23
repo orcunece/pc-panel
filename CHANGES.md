@@ -2,6 +2,10 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.9.1 (2026-12-23)
+- A cloud drive no longer shows the health of the first disk.
+- Details says "not known" when a drive does not tell its health, instead of leaving it out.
+
 ## 0.9.0 (2026-12-23)
 - A warning when a drive wears out or fails. Details shows the health of each drive and how much of its life an SSD has left.
 - Details knows more about the processor and the graphics: busiest core, highest temperature, video playback, fan and driver.

@@ -866,6 +866,34 @@ public class HealthTests
     }
 }
 
+public class DiskNumberTests
+{
+    static byte[] Answer(params int[] parts) => [.. parts.SelectMany(BitConverter.GetBytes)];
+
+    [Fact]
+    public void Only_a_real_disk_has_a_number()
+    {
+        Assert.Equal(0, DiskNumber.Read(Answer(7, 0, 3)));
+        Assert.Equal(2, DiskNumber.Read(Answer(7, 2, 1)));
+        // A cloud drive, a drive for discs, a disk without a number, half an answer.
+        Assert.Null(DiskNumber.Read(Answer(8, 0, -1)));
+        Assert.Null(DiskNumber.Read(Answer(2, 0, -1)));
+        Assert.Null(DiskNumber.Read(Answer(7, -1, 0)));
+        Assert.Null(DiskNumber.Read(Answer(7, 0)));
+        Assert.Null(DiskNumber.Read([]));
+    }
+
+    [Fact]
+    public void The_service_sees_a_disk_without_knowing_its_health()
+    {
+        SensorValue[] all = [new("/hdd/2", "disk", "present", "Disk", 1, "Example", 2)];
+        Assert.True(ServicePicker.Sees(all, 2));
+        Assert.Equal(DriveHealth.Unknown, ServicePicker.Health(all, 2).Health);
+        Assert.False(ServicePicker.Sees(all, 0));
+        Assert.False(ServicePicker.Sees(all, null));
+    }
+}
+
 public class HardwareTests
 {
     [Theory]

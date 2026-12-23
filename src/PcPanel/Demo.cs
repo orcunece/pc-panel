@@ -46,6 +46,7 @@ internal static class Demo
         Draw("health-several", _ => { }, s => Ill(Hot(s), DriveHealth.Caution), lasting: 60, openList: true);
         Draw("health-large", _ => { }, s => Ill(s, DriveHealth.Caution), fontSize: 20, lasting: 60);
         Draw("details-health", s => s.DetailsOpen = true, s => Ill(s, DriveHealth.Caution), lasting: 60);
+        Draw("details-health-unknown", s => s.DetailsOpen = true, s => s with { Drives = [s.Drives[0], s.Drives[1], s.Drives[2] with { Health = DriveHealth.Unknown, Asked = true }, s.Drives[3]] });
         Draw("details-just-opened", s => s.DetailsOpen = true, s => s with { Absent = new HashSet<string> { "ownsvc" }, Details = new Dictionary<string, string?>(s.Details) { ["own"] = Format.None + " · 45 MB" } });
         Draw("details-large", s => s.DetailsOpen = true, s => s, fontSize: 20);
         Draw("hard-values", Many, Worst, lasting: 4330);
