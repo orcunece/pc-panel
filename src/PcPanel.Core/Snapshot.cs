@@ -23,7 +23,13 @@ public sealed class History
 
 public sealed record ProgramUse(string Name, double Value);
 
-public sealed record AdapterInfo(string Id, string Name, bool Exists, bool Connected, string? Address, double? Down, double? Up, long? LinkSpeed, History DownHistory, History UpHistory);
+public sealed record AdapterInfo(string Id, string Name, bool Exists, bool Connected, string? Address, double? Down, double? Up, long? LinkSpeed, History DownHistory, History UpHistory)
+{
+    /// <summary>It has a way out of the local network.</summary>
+    public bool Route { get; init; } = true;
+    /// <summary>Windows sends new connections to the internet here. While a VPN is on, that is the VPN.</summary>
+    public bool Best { get; init; }
+}
 
 public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, double UsedPercent, long FreeBytes, double? Temperature, bool HasSensor = true, History? Activity = null)
 {
@@ -60,6 +66,8 @@ public sealed record Snapshot
     public double? GpuTemperature { get; init; }
     public double? GpuClock { get; init; }
     public double? GpuSecondTemperature { get; init; }
+    /// <summary>Turns per minute of the fastest fan on the card.</summary>
+    public double? GpuFan { get; init; }
     /// <summary>Only the graphics: never the power of a whole chip.</summary>
     public double? GpuPower { get; init; }
     public PowerParts Power { get; init; } = new();

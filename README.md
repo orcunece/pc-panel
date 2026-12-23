@@ -12,7 +12,7 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 - Four themes: Graphite, Dusk, Anthracite and Daylight. Color means something: yellow and red for a passed limit, blue and
   green for download and upload.
 - A warning says what is wrong, for how long, and which program uses most. The graph has its color from the moment it began.
-- A warning when a drive says that it wears out or fails. This needs the sensor part (see below).
+- A warning when a drive says that it wears out or fails, also when you hide that drive on the panel. This needs the sensor part (see below).
 - **Details** opens in the place of the cards, so the panel keeps its size. It begins with the last hour of the processor and the
   graphics, so you see how warm the PC became while nobody looked. Below are the
   energy of the last seven days and what PC Panel itself uses. After a restart the panel begins with the cards again.
@@ -88,7 +88,8 @@ Windows Settings, **Apps**, **PC Panel**, **Uninstall**. This removes the panel 
 | "PawnIO could not be downloaded" | Check the connection and press the button in Hardware again |
 | "The sensor service does not run" | Press **Repair** in Hardware. Details are in `C:\Program Files\PC Panel\install.log` and in Event Viewer, Windows Logs, Application, source PcPanelSensors |
 | Graphics shows "No data", the rest works | Update the driver of the graphics card, or choose another card in Hardware |
-| No "Power" part | This PC does not report the power of its processor |
+| No "Power" part, or it says "Graphics power" | This PC does not report the power of its processor to Windows. The sensor part can read it on many PCs |
+| No word when the VPN is lost | Warnings: turn on "Warn if the VPN is lost" |
 | Wrong processor temperature | Hardware |
 | No temperature on a drive | Hardware, Drives. Virtual and cloud drives have none |
 | Your network is missing | Hardware, Networks |

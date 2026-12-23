@@ -73,6 +73,10 @@ public static partial class SensorPicker
     public static string? CpuFan(IReadOnlyDictionary<string, Sensor> all) =>
         all.ContainsKey("FCPU") ? "FCPU" : all.Where(s => s.Key.StartsWith('F') && s.Value.Label.Contains("CPU", StringComparison.OrdinalIgnoreCase)).Select(s => s.Key).Order(StringComparer.Ordinal).FirstOrDefault();
 
+    /// <summary>Rows of Details that only AIDA64 can fill. Without it they are not offered.</summary>
+    public static readonly IReadOnlySet<string> OnlyAida = new HashSet<string> { "cpuboard", "mult", "fsb", "vid", "aux", "mclk", "ratio", "tim", "extip" };
+
+    public static string? GpuFan(IReadOnlyDictionary<string, Sensor> all, int gpu) => Known(all, $"FGPU{gpu}");
     public static string? GpuUse(IReadOnlyDictionary<string, Sensor> all, int gpu) => Known(all, $"SGPU{gpu}UTI");
     public static string? GpuClock(IReadOnlyDictionary<string, Sensor> all, int gpu) => Known(all, $"SGPU{gpu}CLK");
     public static string? GpuPower(IReadOnlyDictionary<string, Sensor> all, int gpu) => Known(all, $"PGPU{gpu}");

@@ -6,7 +6,13 @@ namespace PcPanel.Core;
 public enum GraphStyle { Thin, Solid }
 public enum PanelLayer { BehindWindows, AlwaysOnTop }
 public enum WhenTooTall { Shorten, Scroll }
-public enum DriveKind { Auto, Ssd, Hdd, Cloud }
+public enum DriveKind { Auto, Ssd, Hdd, Cloud, Network, Removable }
+
+public static class DriveKindRules
+{
+    /// <summary>Not in this PC: Windows counts no activity for it, and it has no temperature.</summary>
+    public static bool IsFar(this DriveKind kind) => kind is DriveKind.Cloud or DriveKind.Network;
+}
 
 public sealed class City
 {
@@ -38,7 +44,7 @@ public sealed class Settings
 {
     public const int MaxCities = 5;
     public static readonly string[] SectionIds = ["weather", "cpu", "gpu", "mem", "power", "net", "disk", "more"];
-    public static readonly string[] AdapterIds = ["eth", "vpn", "ts", "wsl", "wifi"];
+    public static readonly string[] AdapterIds = ["eth", "vpn", "ts", "wsl", "wifi", "wwan"];
     public static readonly string[] Fonts = ["Sofia Sans", "Segoe UI", "Bahnschrift", "Verdana"];
     public const int CurrentLook = 2;
     public const int LeastOpacity = 50;
@@ -74,7 +80,8 @@ public sealed class Settings
     public bool LookForUpdates { get; set; } = true;
     public bool LockPosition { get; set; } = true;
     public bool Clicks { get; set; } = true;
-    public bool WarnVpn { get; set; } = true;
+    /// <summary>Off by default: many people turn their VPN on only when they need it.</summary>
+    public bool WarnVpn { get; set; }
     public bool WarnHealth { get; set; } = true;
     /// <summary>Drives whose first warning the person has seen: it comes back only when the drive gets worse.</summary>
     public HashSet<string> SeenHealth { get; set; } = [];

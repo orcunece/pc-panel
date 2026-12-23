@@ -27,6 +27,8 @@ public sealed class Collector : IDisposable
     // Kept while AIDA64 is closed, so the panel does not change its shape then.
     private readonly Dictionary<string, (string Disk, string Identity)> diskOf = [];
     private readonly HashSet<string> known = [];
+    /// <summary>What another graphics card may not have.</summary>
+    private static readonly string[] OfCard = ["gpuclock", "gpusoc", "gpufan", "vram", "gpu2", "gpuvideo", "gpumclk", "gpuvolt", "gpudyn"];
     /// <summary>When each part of the power was there last: another card can have other parts.</summary>
     private readonly Dictionary<string, TimeSpan> seenAt = [];
     private string gpuSecondName = "SoC";
@@ -113,7 +115,7 @@ public sealed class Collector : IDisposable
         // 0: no card, or not surely the shown one. Never show another card in its place.
         int gpuNumber = SensorPicker.SameGpu(all, machine.Cards.Count, settings.GpuNumber) ?? 0;
         string shown = card?.Name ?? (cardsKnown || gpuNumber == 0 ? shownGpu : "GPU " + gpuNumber);
-        if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); gpuHour.Clear(); foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); } shownGpu = shown; }
+        if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); gpuHour.Clear(); foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); known.ExceptWith(OfCard); } shownGpu = shown; }
         double? Choose(string value, double? first, string? id) => Pick(value, now, ("PC", first), ("AIDA64", aida.Number(id)));
 
         double? load = system.CpuLoad(), gpuLoad = Choose("gpu load", card?.Load, SensorPicker.GpuUse(all, gpuNumber));
@@ -122,7 +124,7 @@ public sealed class Collector : IDisposable
         if (second is not null) gpuSecondName = sources.SourceOf("gpu second") == "PC" ? card!.SecondName : aidaSecond!.Value.Name;
         // The value AIDA64 calls GPU power is the whole chip when the graphics sits inside the processor.
         double? graphicsPower = Choose("gpu power", card?.Power ?? (card?.Kind == GpuKind.Integrated ? own?.Inside : null), card?.Kind == GpuKind.Separate ? SensorPicker.GpuPower(all, gpuNumber) : null);
-        double? chip = Choose("chip power", own?.Chip, "PCPUPKG");
+        double? chip = Pick("chip power", now, ("PC", own?.Chip), ("Service", ServicePicker.CpuPower(measured)), ("AIDA64", aida.Number("PCPUPKG")));
         bool counted = sources.SourceOf("chip power") == "PC";
         // Watts of different moments do not add up.
         double? together = !counted || MachineReader.Together(own, card) ? graphicsPower : null;
@@ -176,7 +178,7 @@ public sealed class Collector : IDisposable
         string? Temp(string? id) => aida.Number(id) is double c ? Format.ShortTemperature(c, settings.Fahrenheit) : null;
 
         IReadOnlyDictionary<string, string> disks = SensorPicker.Disks(all);
-        IReadOnlyDictionary<string, History> busy = counters.Read(settings.Shows("disk") && settings.Shows("diskactive") ? drives.Volumes.Where(v => v.Kind != DriveKind.Cloud).Select(v => v.Letter) : [], seconds);
+        IReadOnlyDictionary<string, History> busy = counters.Read(settings.Shows("disk") && settings.Shows("diskactive") ? drives.Volumes.Where(v => !v.Kind.IsFar()).Select(v => v.Letter) : [], seconds);
         double? gpuHeat = Choose("gpu temperature", card?.Temperature, SensorPicker.GpuTemperature(all, gpuNumber));
         // Two sensors do not share a highest value.
         string? heatFrom = settings.CpuSensor.Length > 0 ? settings.CpuSensor : sources.SourceOf("cpu temperature") is "Service" ? ServicePicker.Cpu(measured, "")?.Id : "AIDA64";
@@ -209,6 +211,7 @@ public sealed class Collector : IDisposable
             GpuName = HardwareName.Short(card?.Name ?? shownCard),
             GpuClock = Choose("gpu clock", card?.Clock, SensorPicker.GpuClock(all, gpuNumber)),
             GpuSecondTemperature = second,
+            GpuFan = Choose("gpu fan", card?.Fan, SensorPicker.GpuFan(all, gpuNumber)),
             GpuPower = graphicsPower,
             Power = power,
             EnergyToday = energy.WattHours / 1000,
@@ -242,8 +245,8 @@ public sealed class Collector : IDisposable
                 ["threads"] = facts.Cores is int cores ? $"{cores} / {Environment.ProcessorCount}" : null, ["cpumax"] = Peaked(cpuPeak), ["gpumax"] = Peaked(gpuPeak),
                 ["busiest"] = busiest is (int index, double use) ? Format.Percent(use) + (own?.Clocks.TryGetValue(index, out double mhz) == true ? " · " + (mhz / 1000).ToString("0.00", CultureInfo.CurrentCulture) + " GHz" : "") : null,
                 ["gpuvideo"] = extraCard?.Video is double video ? Format.Percent(video) : null, ["gpumclk"] = extraCard?.MemoryClock is double memory ? Format.Number(memory) + " MHz" : null,
-                ["gpufan"] = extraCard?.Fan is double turns ? Format.Number(turns) : null, ["gpuvolt"] = extraCard?.Voltage is double volt ? volt.ToString("0.000", CultureInfo.CurrentCulture) + " V" : null, ["driver"] = driver.Date, ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
-                ["link"] = nics.FirstOrDefault(n => n.Id == "eth")?.LinkSpeed is long s && s > 0 ? (s / 1_000_000) + " Mbps" : null, ["extip"] = aida["SEXTIPADDR"],
+                ["gpuvolt"] = extraCard?.Voltage is double volt ? volt.ToString("0.000", CultureInfo.CurrentCulture) + " V" : null, ["driver"] = driver.Date, ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
+                ["link"] = AdapterPicker.Carrier(nics)?.LinkSpeed is long s && s > 0 ? (s / 1_000_000) + " Mbps" : null, ["extip"] = aida["SEXTIPADDR"],
                 ["d2"] = extraHeat is double e ? Format.ShortTemperature(e, settings.Fahrenheit) : null, ["board"] = board is double b ? Format.ShortTemperature(b, settings.Fahrenheit) : null, ["aux"] = Temp("TAUX"),
                 ["own"] = Own(ownUse.Panel), ["ownsvc"] = Own(ownUse.Service),
             },
@@ -252,7 +255,7 @@ public sealed class Collector : IDisposable
         // is only closed, its values keep their place.
         (string Id, bool Has)[] parts = [("pwchip", power.Chip is not null), ("pwcores", power.Cores is not null), ("pwgpu", power.Gpu is not null), ("pwrest", power.Rest is not null), ("gpupw", graphicsPower is not null)];
         foreach ((string id, bool has) in parts) if (has) seenAt[id] = now; else if (seenAt.TryGetValue(id, out TimeSpan at) && now - at > SourceChooser.Hold) seenAt.Remove(id);
-        (string Id, bool Has)[] answers = [("power", power.Total is not null), ("gpuload", shot.GpuLoad is not null), ("cputemp", shot.CpuTemperature is not null), ("gputemp", shot.GpuTemperature is not null), ("cpuclock", shot.CpuClock is not null), ("cpupower", shot.CpuPower is not null), ("cpufan", shot.CpuFan is not null), ("gpuclock", shot.GpuClock is not null), ("gpusoc", shot.GpuSecondTemperature is not null), ("vram", shot.VideoUsed is not null), .. shot.Details.Where(d => !d.Key.StartsWith("own")).Select(d => (d.Key, d.Value is not null))];
+        (string Id, bool Has)[] answers = [("power", power.Total is not null), ("gpuload", shot.GpuLoad is not null), ("cputemp", shot.CpuTemperature is not null), ("gputemp", shot.GpuTemperature is not null), ("cpuclock", shot.CpuClock is not null), ("cpupower", shot.CpuPower is not null), ("cpufan", shot.CpuFan is not null), ("gpuclock", shot.GpuClock is not null), ("gpusoc", shot.GpuSecondTemperature is not null), ("gpufan", shot.GpuFan is not null), ("vram", shot.VideoUsed is not null), .. shot.Details.Where(d => !d.Key.StartsWith("own")).Select(d => (d.Key, d.Value is not null))];
         foreach ((string id, bool has) in answers) if (has) known.Add(id);
         return shot with { Absent = new HashSet<string>([.. parts.Where(p => !seenAt.ContainsKey(p.Id)).Select(p => p.Id), .. answers.Where(f => !known.Contains(f.Id) && (f.Id == "power" || !relied || everLive)).Select(f => f.Id), .. set ? Array.Empty<string>() : ["ownsvc"]]) };
 
@@ -276,7 +279,7 @@ public sealed class Collector : IDisposable
         string? DiskFor(Drives.Volume v)
         {
             if (settings.DriveSensors.TryGetValue(v.Letter, out string? own)) return own;
-            if (v.Kind == DriveKind.Cloud) return null;
+            if (v.Kind.IsFar()) return null;
             // The last match is kept only while AIDA64 is away, and only for the same disk.
             string identity = v.Model + v.Label + v.Total;
             if (feed == FeedState.Live)

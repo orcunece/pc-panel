@@ -2,6 +2,15 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.12.0 (2026-12-23)
+- Ekran kartı, fanı varsa hızını da gösteriyor. Anahtarı Bölümler, Ekran kartı altında.
+- VPN kopma uyarısı artık sen açana kadar kapalı. Daha önce açık olanlarda açık kalıyor.
+- Daha çok ağ tanınıyor: Windows'un kendi VPN'i, başka VPN programları ve mobil internet. Grafik, internete çıkan bağlantıyı izliyor.
+- Panelde gizlenen bir disk de arızalanınca uyarıyor.
+- Ağ disklerinin ve USB belleklerin kendi ikonu var, dolu bir USB bellek uyarı vermiyor.
+- Windows işlemcinin gücünü ölçmüyorsa değer sensör hizmetinden geliyor. İkisi de yoksa kartta "Ekran kartı gücü" yazıyor.
+- Ayarlar yalnızca bu bilgisayarda olanları listeliyor.
+
 ## 0.11.1 (2026-12-23)
 - Panel, kapanırken Ayrıntılar açık olsa bile her zaman kartlarla başlıyor.
 - "Varsayılana dön" artık dili, °C veya °F seçimini, şehirleri, sensörleri, ağları ve sürücüleri değiştirmiyor.

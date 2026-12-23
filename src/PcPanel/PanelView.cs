@@ -23,7 +23,7 @@ internal sealed class PanelView
     [
         ("hour", "hour", "Last hour"),
         ("busiest", "cpu", "Busiest core"), ("cpumax", "cpu", "Highest temperature"), ("threads", "cpu", "Cores, threads"), ("cpuboard", "cpu", "Board sensor"), ("mult", "cpu", "Multiplier"), ("fsb", "cpu", "FSB"), ("vcore", "cpu", "Core voltage"), ("vid", "cpu", "VID"), ("board", "cpu", "Motherboard"), ("aux", "cpu", "Aux"),
-        ("gpumax", "gpu", "Highest temperature"), ("gpu2", "gpu", "Second temperature"), ("gpuvideo", "gpu", "Video playback"), ("gpufan", "gpu", "Fan"), ("gpumclk", "gpu", "Memory clock"), ("gpuvolt", "gpu", "Voltage"), ("gpudyn", "gpu", "Shared memory"), ("driver", "gpu", "Driver"),
+        ("gpumax", "gpu", "Highest temperature"), ("gpu2", "gpu", "Second temperature"), ("gpuvideo", "gpu", "Video playback"), ("gpumclk", "gpu", "Memory clock"), ("gpuvolt", "gpu", "Voltage"), ("gpudyn", "gpu", "Shared memory"), ("driver", "gpu", "Driver"),
         ("week", "week", "Energy, last 7 days"),
         ("mspd", "mem", "Type"), ("memmods", "mem", "Modules"), ("free", "mem", "Free memory"), ("virt", "mem", "Virtual memory"), ("mclk", "mem", "Speed"), ("ratio", "mem", "DRAM:FSB ratio"), ("tim", "mem", "Timings"),
         ("link", "net", "Link speed"), ("vpnip", "net", "VPN address"), ("extip", "net", "External IP"),
@@ -151,7 +151,7 @@ internal sealed class PanelView
         // Hidden weather is not asked for either.
         WeatherService.State w = settings.Shows("weather") ? weather(settings.Cities[city]) : new(null, false);
         return string.Join('|', revision, data.NewVersion, issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, state.Issues.FirstOrDefault()?.Kind, state.Issues.FirstOrDefault() is { Kind: IssueKind.Health } ill ? ill.Level + ill.Subject : "", issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject + (i.Kind == IssueKind.Health ? i.Level : null))) : "",
-            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null) + state["health:" + d.Letter] + (d.Health != DriveHealth.Unknown) + d.Asked)), data.CpuName, data.GpuName, HasWeek, data.Details.GetValueOrDefault("memmods"),
+            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name + a.Route + a.Best)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null) + state["health:" + d.Letter] + (d.Health != DriveHealth.Unknown) + d.Asked)), data.CpuName, data.GpuName, HasWeek, data.Details.GetValueOrDefault("memmods"),
             string.Join(',', data.Absent.Order()), data.GpuSecondName, data.VideoTotal is null, data.TopCpu.Count, data.TopMemory.Count, city, w.Report?.Fetched.UtcTicks, w.Failed, w.Report is null ? w.Tried : null, Today(settings.Cities[city]), settings.DetailsOpen);
     }
 
@@ -168,9 +168,10 @@ internal sealed class PanelView
             {
                 // A PC without a VPN has no VPN line; a known or chosen one stays visible when it is off.
                 "vpn" => a.Exists || settings.VpnAdapter.Length > 0 || settings.KnownVpn.Length > 0,
-                "wifi" => a.Connected || !all.Any(o => o.Id == "eth" && (o.Connected || o.Exists)),
+                "wifi" => a.Connected || !all.Any(o => o.Id is "eth" or "wwan" && (o.Connected || o.Exists)),
+                "wwan" => a.Connected || (a.Exists && !all.Any(o => o.Id is "eth" or "wifi" && (o.Connected || o.Exists))),
                 // A laptop on Wi-Fi does not need to hear that its cable is missing.
-                "eth" => a.Connected || settings.MainAdapter.Length > 0 || (a.Exists && !all.Any(w => w is { Id: "wifi", Connected: true })),
+                "eth" => a.Connected || settings.MainAdapter.Length > 0 || (a.Exists && !all.Any(w => w is { Id: "wifi" or "wwan", Connected: true })),
                 _ => a.Exists,
             });
 
@@ -682,16 +683,19 @@ internal sealed class PanelView
         double? Share() => Snapshot.Percent(data.VideoUsed, data.VideoTotal);
         bool memory = settings.Shows("vram") && !Absent("vram");
         List<FrameworkElement> facts = [];
-        if (settings.Shows("gpuclock") && !Absent("gpuclock")) facts.Add(Small(() => Fact(data.GpuClock, " GHz", "0.00", 0.001)));
-        else if (facts.Count == 0 && !wide) facts.Add(Small(() => ""));
+        // On a low screen there is one line for two facts: the memory and the fan say more than the clock.
+        bool fan = settings.Shows("gpufan") && !Absent("gpufan"), low = shortened > 0;
+        if (settings.Shows("gpuclock") && !Absent("gpuclock") && !(low && memory && fan)) facts.Add(Small(() => Fact(data.GpuClock, " GHz", "0.00", 0.001)));
+        else if (!fan && !wide) facts.Add(Small(() => ""));
+        if (fan) facts.Add(Named(T("Fan"), () => Fact(data.GpuFan, "")));
         // Without room the video memory becomes one value in the place of the second temperature.
-        if (shortened > 0 && memory)
+        if (low && memory)
         {
             TextBlock value = Small(() => data.VideoTotal is null ? data.VideoUsed is long u ? Format.Gigabytes(u) + " GB" : Format.None : Format.Percent(Share()));
             On(() => value.Foreground = look.For(state["vram"], look.Text));
             facts.Add(Row(4, -1, Small(() => T("Memory"), look.Dim), value));
         }
-        else if (settings.Shows("gpusoc") && !Absent("gpusoc")) facts.Add(Named(T(data.GpuSecondName == "Hot spot" ? "Spot" : data.GpuSecondName), () => Temp(data.GpuSecondTemperature)));
+        else if (settings.Shows("gpusoc") && !Absent("gpusoc") && !(low && fan)) facts.Add(Named(T(data.GpuSecondName == "Hot spot" ? "Spot" : data.GpuSecondName), () => Temp(data.GpuSecondTemperature)));
         if (settings.Shows("gpupw") && !Absent("gpupw") && (!settings.Shows("power") || Absent("power"))) facts.Add(Named(T("Power"), () => Fact(data.GpuPower, " W")));
         FrameworkElement? extra = null;
         if (memory && shortened == 0)
@@ -761,6 +765,9 @@ internal sealed class PanelView
 
     // ---- power
 
+    /// <summary>The processor does not tell its power: the number is not that of the PC, and the card says so.</summary>
+    private bool OnlyGraphics => Absent("pwchip") && !Absent("pwgpu");
+
     /// <summary>Which part of the PC uses how much: the parts add up to the number in the head.</summary>
     private FrameworkElement? PowerPart()
     {
@@ -772,7 +779,7 @@ internal sealed class PanelView
         if (!Absent("pwgpu")) parts.Add(("GPU", () => data.Power.Gpu, data.GpuPowerHistory, look.Plot));
         if (split) parts.Add(("Rest", () => data.Power.Rest, data.RestPowerHistory, look.Track));
 
-        FrameworkElement head = Row(8, 1, Icon("power", look.Icon), Title(T("Power")), Small(() => settings.Shows("pwtoday") ? string.Format(T("Today {0} kWh"), data.EnergyToday.ToString("0.00", CultureInfo.CurrentCulture)) : "", look.Dim), At(Head(() => Format.Number(data.Power.Total), "W"), left: 6));
+        FrameworkElement head = Row(8, 1, Icon("power", look.Icon), Title(T(OnlyGraphics ? "Graphics power" : "Power")), Small(() => settings.Shows("pwtoday") ? string.Format(T("Today {0} kWh"), data.EnergyToday.ToString("0.00", CultureInfo.CurrentCulture)) : "", look.Dim), At(Head(() => Format.Number(data.Power.Total), "W"), left: 6));
         PartsGraph? graph = null;
         if (settings.Shows("powergraph") && parts.Count > 0)
         {
@@ -788,7 +795,7 @@ internal sealed class PanelView
         On(() =>
         {
             var measured = TimeSpan.FromSeconds(data.EnergySeconds);
-            string now = string.Format(T("Processor and graphics, measured for {0} h {1} m. Not the whole PC."), (int)measured.TotalHours, measured.Minutes);
+            string now = string.Format(T(OnlyGraphics ? "Now only the graphics card: the power of the processor is not known. Measured today for {0} h {1} m." : "Processor and graphics, measured for {0} h {1} m. Not the whole PC."), (int)measured.TotalHours, measured.Minutes);
             if (now != tip) card.ToolTip = tip = now;
         });
         return card;
@@ -802,8 +809,8 @@ internal sealed class PanelView
         AdapterInfo[] shown = [.. Shown(data.Adapters)];
         if (shown.Length == 0) return null;
         bool vpnUp = data.Adapters.Any(a => a is { Id: "vpn", Connected: true }) && settings.Shows("nic:vpn");
-        string carrier = data.Adapters.Any(a => a is { Id: "eth", Connected: true }) ? "eth" : "wifi";
-        AdapterInfo? main = shown.FirstOrDefault(a => a.Id is "eth" or "wifi" && a.Connected) ?? shown.FirstOrDefault(a => a.Id is "eth" or "wifi");
+        string? carrier = AdapterPicker.Carrier(data.Adapters)?.Id;
+        AdapterInfo? main = AdapterPicker.Carrier(shown) ?? shown.FirstOrDefault(a => AdapterPicker.IsOwn(a.Id));
         AdapterInfo A(AdapterInfo first) => data.Adapters.FirstOrDefault(a => a.Id == first.Id) ?? first;
         // A fixed width: the numbers beside do not move when one gets a digit more.
         TextBlock Rate(string arrow, Func<double?> value, Brush color, double size, bool bold)
@@ -850,11 +857,13 @@ internal sealed class PanelView
 
     // ---- drives
 
+    public static string KindName(DriveKind kind) => kind switch { DriveKind.Auto => T("Automatic"), DriveKind.Cloud => T("Cloud"), DriveKind.Network => T("Network drive"), DriveKind.Removable => T("Removable"), _ => kind.ToString().ToUpperInvariant() };
+
     private FrameworkElement? DriveList()
     {
         DriveInfoLine[] shown = [.. Shown(data.Drives)];
         if (shown.Length == 0) return null;
-        bool free = settings.Shows("diskfree"), active = settings.Shows("diskactive") && shown.Any(d => d.Activity is not null), warm = settings.Shows("disktemp") && shown.Any(d => d.HasSensor && d.Kind != DriveKind.Cloud);
+        bool free = settings.Shows("diskfree"), active = settings.Shows("diskactive") && shown.Any(d => d.Activity is not null), warm = settings.Shows("disktemp") && shown.Any(d => d.HasSensor && !d.Kind.IsFar());
         double height = look.U(shown.Length > 5 ? 24 : 27);
         var list = new StackPanel();
         foreach (DriveInfoLine first in shown)
@@ -877,7 +886,7 @@ internal sealed class PanelView
             On(() => { percent.Foreground = look.For(Full(), look.Text); bar.Set(D().UsedPercent, look.For(Full(), look.Fill)); });
             // A drive that is not well keeps its color, also after its warning was seen.
             Level ill = state["health:" + letter];
-            if (settings.Icons) Cell(18, Icon(first.Kind switch { DriveKind.Ssd => "ssd", DriveKind.Hdd => "hdd", _ => "cloud" }, look.For(ill, look.Dim), 17));
+            if (settings.Icons) Cell(18, Icon(Icons.Of(first.Kind), look.For(ill, look.Dim), 17));
             Cell(13, Txt(() => letter, look.For(ill, look.Text), bold: true));
             Cell(free ? warm ? 62 : 92 : double.NaN, bar);
             Cell(44, percent, !free && !active && !warm);
@@ -896,13 +905,13 @@ internal sealed class PanelView
             }
             if (warm)
             {
-                bool has = first.HasSensor && first.Kind != DriveKind.Cloud;
+                bool has = first.HasSensor && !first.Kind.IsFar();
                 TextBlock heat = End(Txt(() => has ? Temp(D().Temperature) : "", bold: true));
                 On(() => heat.Foreground = D().Temperature is null ? look.Dim : look.For(Hot(), look.Text));
                 Cell(settings.Fahrenheit ? 34 : 28, heat, true);
             }
             Hit hit = Click(row, "", () => actions.Drive(letter));
-            string kind = first.Kind == DriveKind.Cloud ? T("Cloud") : first.Kind.ToString().ToUpperInvariant(), told = "";
+            string kind = KindName(first.Kind), told = "";
             On(() =>
             {
                 string about = string.Format(T("{0}, open in Explorer"), $"{letter}: {first.Label} ({kind})" + (D().Activity?.Last is double busy ? ", " + string.Format(T("{0} active"), Format.Percent(busy)) : ""));

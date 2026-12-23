@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace PcPanel.Core;
 
 /// <param name="Part">cpu, board or disk.</param>
-/// <param name="Kind">temperature, fan, voltage, life (percent left of an SSD), health (a number of <see cref="DriveHealth"/>) or present (a disk, also while it sleeps).</param>
+/// <param name="Kind">temperature, fan, voltage, power (watts of the whole processor), life (percent left of an SSD), health (a number of <see cref="DriveHealth"/>) or present (a disk, also while it sleeps).</param>
 /// <param name="Disk">Number Windows gives the physical disk.</param>
 public sealed record SensorValue(string Id, string Part, string Kind, string Name, double Value, string Hardware = "", int? Disk = null);
 
@@ -80,6 +80,15 @@ public static class ServicePicker
         return (own.FirstOrDefault(s => s.Name.Contains("vcore", StringComparison.OrdinalIgnoreCase) || s.Name.Equals("CPU Core", StringComparison.OrdinalIgnoreCase))
             ?? own.FirstOrDefault(s => s.Name == "Voltage #1" && s.Hardware.StartsWith("ITE ", StringComparison.OrdinalIgnoreCase)))?.Value;
     }
+
+    /// <summary>Watts of the whole processor, for a PC where Windows does not count them. The names are those of Intel and AMD.</summary>
+    public static double? CpuPower(IReadOnlyList<SensorValue> all)
+    {
+        double[] chips = [.. all.Where(s => s is { Part: "cpu", Kind: "power", Name: PowerIntel or PowerAmd, Value: > 0 and < 2000 }).Select(s => s.Value)];
+        return chips.Length > 0 ? chips.Sum() : null;
+    }
+
+    public const string PowerIntel = "CPU Package", PowerAmd = "Package";
 
     /// <summary>Only a sensor with a clear name: the others could be anything.</summary>
     public static double? Board(IReadOnlyList<SensorValue> all) =>

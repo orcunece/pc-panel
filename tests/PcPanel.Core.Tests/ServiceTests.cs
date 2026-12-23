@@ -83,6 +83,17 @@ public class ServicePickerTests
     }
 
     [Fact]
+    public void Power_of_the_processor_is_the_whole_chip()
+    {
+        SensorValue P(string name, double watts, string part = "cpu") => new("/" + name + watts, part, "power", name, watts);
+        Assert.Equal(65, ServicePicker.CpuPower([P("CPU Cores", 40), P("CPU Package", 65)]));
+        Assert.Equal(88, ServicePicker.CpuPower([P("Package", 88), P("Core #1 (SMU)", 9)]));
+        // Two processors add up; the first reading is always 0.
+        Assert.Equal(150, ServicePicker.CpuPower([P("CPU Package", 70), P("CPU Package", 80)]));
+        Assert.Null(ServicePicker.CpuPower([P("CPU Package", 0), P("Package", 50, "board")]));
+    }
+
+    [Fact]
     public void A_fan_that_stops_stays_the_same_fan()
     {
         SensorValue[] quiet = [F("/f0", "Fan #1", 700), F("/f1", "Fan #2", 0)];

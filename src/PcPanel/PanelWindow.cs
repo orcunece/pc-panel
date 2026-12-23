@@ -183,7 +183,7 @@ internal sealed class PanelWindow : Window
         return colors;
     }
 
-    public string AdapterName(string id) => snapshot.Adapters.FirstOrDefault(a => a.Id == id)?.Name is { Length: > 0 } name ? name : id switch { "eth" => "Ethernet", "vpn" => "VPN", "ts" => "Tailscale", "wsl" => "WSL", _ => "Wi-Fi" };
+    public string AdapterName(string id) => snapshot.Adapters.FirstOrDefault(a => a.Id == id)?.Name is { Length: > 0 } name ? name : id switch { "eth" => "Ethernet", "vpn" => "VPN", "ts" => "Tailscale", "wsl" => "WSL", "wwan" => T("Mobile broadband"), _ => "Wi-Fi" };
 
     public DisplaySize Size() => Settings.SizeFor(display);
 

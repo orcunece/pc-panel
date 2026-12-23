@@ -114,21 +114,25 @@ public sealed class Assessor
         if (settings.Shows("mem") && settings.Shows("ram")) Check("mem", IssueKind.Space, "mem", Snapshot.Percent(s.MemoryUsed, s.MemoryTotal), "mem", 1);
         if (settings.Shows("gpu") && settings.Shows("vram")) Check("vram", IssueKind.Space, "vram", Snapshot.Percent(s.VideoUsed, s.VideoTotal), "mem", 1);
         var warned = new HashSet<string>();
-        if (settings.Shows("disk"))
-            foreach (DriveInfoLine d in s.Drives.Where(d => settings.Shows("drv:" + d.Letter)))
+        foreach (DriveInfoLine d in s.Drives)
+        {
+            if (settings.Shows("disk") && settings.Shows("drv:" + d.Letter))
             {
-                Check("full:" + d.Letter, IssueKind.Space, d.Letter, d.UsedPercent, "full", 1, d.FreeBytes);
+                // A stick with a system to install is full, and that is fine.
+                if (d.Kind != DriveKind.Removable) Check("full:" + d.Letter, IssueKind.Space, d.Letter, d.UsedPercent, "full", 1, d.FreeBytes);
                 Check("temp:" + d.Letter, IssueKind.Temperature, d.Letter, d.Temperature, "disk", 3);
-                string key = HealthKey(d);
-                DriveHealth settled = health.Update(key, d.Health, now, stays);
-                if (settled == DriveHealth.Good) settings.SeenHealth.Remove(key);
-                Level level = settled switch { DriveHealth.Bad => Level.Red, DriveHealth.Caution => Level.Amber, _ => Level.Ok };
-                levels["health:" + d.Letter] = level;
-                if (level == Level.Ok || !settings.WarnHealth || (level == Level.Amber && settings.SeenHealth.Contains(key))) continue;
-                // Two letters on one drive are one warning.
-                if (!warned.Add(key)) continue;
-                issues.Add(new Issue(IssueKind.Health, level, d.Letter));
             }
+            // Someone who hides a drive from the panel still wants to know that it fails.
+            string key = HealthKey(d);
+            DriveHealth settled = health.Update(key, d.Health, now, stays);
+            if (settled == DriveHealth.Good) settings.SeenHealth.Remove(key);
+            Level level = settled switch { DriveHealth.Bad => Level.Red, DriveHealth.Caution => Level.Amber, _ => Level.Ok };
+            levels["health:" + d.Letter] = level;
+            if (level == Level.Ok || !settings.WarnHealth || (level == Level.Amber && settings.SeenHealth.Contains(key))) continue;
+            // Two letters on one drive are one warning.
+            if (!warned.Add(key)) continue;
+            issues.Add(new Issue(IssueKind.Health, level, d.Letter));
+        }
 
         AdapterInfo? vpn = s.Adapters.FirstOrDefault(a => a.Id == "vpn");
         vpnSeen |= vpn is { Exists: true } or { Connected: true };

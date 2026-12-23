@@ -268,9 +268,9 @@ public class SettingsTests
         Theme = "Dusk", Colors = new() { ["up"] = "#ff00ff" }, Background = "#112233", GraphHeight = 60, Opacity = 80, Spacing = 10, Corner = 6, Font = "Verdana",
         GraphStyle = GraphStyle.Solid, Icons = false, TooTall = WhenTooTall.Scroll, PerDisplay = false, Edge = ScreenEdge.Left, Fahrenheit = true, RefreshSeconds = 2,
         Layer = PanelLayer.AlwaysOnTop, Language = "tr", ForecastDays = 3, Cities = [new() { Name = "Paris", Short = "PAR", Latitude = 48.8, Longitude = 2.3, TimeZone = "Europe/Paris" }],
-        StartWithWindows = false, LookForUpdates = false, LockPosition = false, Clicks = false, WarnVpn = false, WarnHealth = false, SeenHealth = ["a1"], WarningStays = 10,
+        StartWithWindows = false, LookForUpdates = false, LockPosition = false, Clicks = false, WarnVpn = true, WarnHealth = false, SeenHealth = ["a1"], WarningStays = 10,
         TopCpu = 5, TopMemory = 1, DetailsOpen = true, Hidden = ["cpu", "nic:wifi", "drv:D"], Order = ["mem", "weather", "cpu", "gpu", "power", "net", "disk", "more"],
-        AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", DriveOrder = ["D", "C"],
+        AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi", "wwan"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", DriveOrder = ["D", "C"],
         DriveKinds = new() { ["D"] = DriveKind.Hdd }, DriveSensors = new() { ["D"] = "Sample disk" }, CpuSensor = "/cpu/0", FanSensor = "/fan/1", GraphicsCard = "Sample card",
         UseAida = false, KnownAida = true, GpuNumber = 2, Limits = new() { ["cpu"] = new(70, 80) }, Displays = new() { ["all"] = new() { FontSize = 18 } },
     };
@@ -410,7 +410,7 @@ public class IssueTests
     [Fact]
     public void Lost_vpn_counts_from_the_moment_it_was_lost()
     {
-        var a = new Assessor(); var set = new Settings();
+        var a = new Assessor(); var set = new Settings { WarnVpn = true };
         a.Assess(Base(), set, S(0));
         a.Assess(Base(vpn: false), set, S(10));
         Assert.Equal(S(20), a.Assess(Base(vpn: false), set, S(30)).Issues[0].Lasting);
@@ -421,7 +421,7 @@ public class IssueTests
     [Fact]
     public void Lost_vpn_is_shown_first_when_sensors_are_missing_too()
     {
-        var a = new Assessor(); var set = new Settings();
+        var a = new Assessor(); var set = new Settings { WarnVpn = true };
         a.Assess(Base(), set, S(0));
         var issues = a.Assess(Base(cpu: null, vpn: false, feed: FeedState.Missing), set, S(1)).Issues;
         Assert.Equal([IssueKind.Vpn, IssueKind.NoSensors], issues.Select(i => i.Kind));
@@ -444,6 +444,25 @@ public class IssueTests
         Assert.Empty(a.Assess(Base() with { MemoryUsed = 99 }, set, S(0)).Issues);
         Assert.Empty(a.Assess(Base() with { MemoryUsed = 99 }, set, S(4)).Issues);
         Assert.Empty(a.Assess(Base(), set, S(6)).Issues);
+    }
+
+    [Theory] [InlineData(DriveKind.Removable, 0)] [InlineData(DriveKind.Hdd, 1)] [InlineData(DriveKind.Network, 1)]
+    public void A_full_stick_is_no_warning(DriveKind kind, int warnings)
+    {
+        var a = new Assessor(); var set = new Settings();
+        Snapshot s = Base() with { Drives = [new("F", "SETUP", kind, 99, 5, null)] };
+        a.Assess(s, set, S(0));
+        Assert.Equal(warnings, a.Assess(s, set, S(10)).Issues.Count);
+    }
+
+    [Fact]
+    public void A_vpn_that_is_off_warns_only_when_the_person_asked_for_it()
+    {
+        Snapshot off = Base() with { Adapters = [Vpn(true, false)] };
+        Assert.Empty(new Assessor().Assess(off, new Settings(), S(0)).Issues);
+        Assert.Single(new Assessor().Assess(off, new Settings { WarnVpn = true }, S(0)).Issues);
+        // A file of an older version has the choice written down: it stays.
+        Assert.True(Settings.FromJson("""{"Look":2,"WarnVpn":true}""").WarnVpn);
     }
 
     [Fact]
@@ -496,6 +515,53 @@ public class AdapterTests
         Assert.DoesNotContain("eth=", Show(Example, main: "Ethernet 7"));
     }
 
+    static NicInfo Dialed(string name) => new(name, name, NicKind.Dialed, true);
+
+    [Theory]
+    [InlineData("Ethernet 3", "Cisco AnyConnect Virtual Miniport Adapter for Windows x64")] [InlineData("CloudflareWARP", "Cloudflare WARP Interface Tunnel")]
+    [InlineData("Ethernet 4", "Check Point Virtual Network Adapter For Endpoint VPN Client")] [InlineData("Ethernet 5", "Juniper Networks Virtual Adapter")]
+    [InlineData("Ethernet 6", "Zscaler Network Adapter 1.0.2.0")] [InlineData("Ethernet 7", "PANGP Virtual Ethernet Adapter Secure")] [InlineData("wg0", "WireGuard Tunnel")]
+    public void Vpn_programs_are_found(string name, string about) => Assert.Equal($"eth=Ethernet, vpn={name}", Show([Wired(name, about), Wired("Ethernet")]));
+
+    [Fact]
+    public void A_vpn_of_Windows_runs_over_another_connection()
+    {
+        Assert.Equal("eth=Ethernet, vpn=Office", Show([Dialed("Office"), Wired("Ethernet") with { Route = true }]));
+        Assert.Equal("vpn=Office, wifi=Wi-Fi", Show([Dialed("Office"), Wifi("Wi-Fi") with { Route = true }]));
+        // Dialing the internet itself: the cable below has no way out of its own.
+        Assert.Equal("eth=Broadband Connection", Show([Dialed("Broadband Connection"), Wired("Ethernet")]));
+        // The cable belongs to a virtual switch, which has the way out.
+        Assert.Equal("eth=Ethernet, vpn=Office", Show([Dialed("Office"), Wired("Ethernet"), Wired("vEthernet (External)", "Hyper-V Virtual Ethernet Adapter") with { Route = true }]));
+        Assert.Equal("eth=Stick", Show([Dialed("Stick"), Wired("Ethernet", up: false)]));
+    }
+
+    [Fact]
+    public void The_cable_to_the_internet_comes_first()
+    {
+        NicInfo nas = Wired("Ethernet"), way = Wired("Ethernet 2") with { Route = true, Speed = 1_000_000_000 };
+        Assert.Equal("eth=Ethernet 2", Show([nas, way]));
+        // Two ways out: the one Windows uses, and while a VPN hides that, the faster one.
+        NicInfo other = Wired("Ethernet 3") with { Route = true, Speed = 2_500_000_000 };
+        Assert.Equal("eth=Ethernet 2", Show([way with { Best = true }, other]));
+        Assert.Equal("eth=Ethernet 3", Show([way, other]));
+        Assert.Equal("eth=Ethernet 2", Show([nas with { Up = false, Route = true, Best = true }, way]));
+    }
+
+    [Fact]
+    public void Mobile_broadband_has_its_own_line() => Assert.Equal("wwan=Cellular", Show([new("Cellular", "Quectel EM05", NicKind.Mobile, true)]));
+
+    [Fact]
+    public void The_graph_belongs_to_the_line_with_a_way_out()
+    {
+        AdapterInfo Line(string id, bool up, bool route) => new(id, id, true, up, null, 0, 0, null, new(), new()) { Route = route };
+        Assert.Equal("wifi", AdapterPicker.Carrier([Line("eth", true, false), Line("vpn", true, true), Line("wifi", true, true)])!.Id);
+        Assert.Equal("eth", AdapterPicker.Carrier([Line("eth", true, false), Line("wifi", false, false)])!.Id);
+        Assert.Equal("wwan", AdapterPicker.Carrier([Line("eth", false, false), Line("wwan", true, true)])!.Id);
+        Assert.Null(AdapterPicker.Carrier([Line("vpn", true, true)]));
+        // Both have a way out: the one Windows uses.
+        Assert.Equal("wifi", AdapterPicker.Carrier([Line("eth", true, true), Line("wifi", true, true) with { Best = true }])!.Id);
+    }
+
     [Fact]
     public void Choices_leave_out_helpers_of_Windows() =>
         Assert.Equal(["Bluetooth Network Connection", "Ethernet", "ProtonVPN", "Tailscale", "vEthernet (WSL (Hyper-V firewall))", "Wi-Fi 2"], AdapterPicker.Choices(Example));
@@ -505,7 +571,7 @@ public class AdapterTests
     {
         var s = new Snapshot { Sensors = FeedState.Live, MemoryUsed = 1, MemoryTotal = 2, Adapters = [new("vpn", "Mullvad", false, false, null, null, null, null, new(), new())] };
         Assert.Empty(new Assessor().Assess(s, new Settings(), TimeSpan.Zero).Issues);
-        Assert.Equal(IssueKind.Vpn, Assert.Single(new Assessor().Assess(s, new Settings { VpnAdapter = "Mullvad" }, TimeSpan.Zero).Issues).Kind);
+        Assert.Equal(IssueKind.Vpn, Assert.Single(new Assessor().Assess(s, new Settings { VpnAdapter = "Mullvad", WarnVpn = true }, TimeSpan.Zero).Issues).Kind);
     }
 }
 
@@ -858,14 +924,21 @@ public class HealthTests
         Assert.Empty(Run(a, s, DriveHealth.Bad, 103, 110));
     }
 
+    [Theory] [InlineData("disk")] [InlineData("drv:E")]
+    public void A_hidden_drive_still_warns_when_it_fails(string hidden)
+    {
+        var a = new Assessor(); var s = new Settings();
+        s.Hidden.Add(hidden);
+        DriveInfoLine full = Drive(DriveHealth.Bad) with { UsedPercent = 99, Temperature = 90 };
+        a.Assess(With(full), s, S(0));
+        Assert.Equal(IssueKind.Health, Assert.Single(a.Assess(With(full), s, S(20)).Issues).Kind);
+    }
+
     [Fact]
     public void Two_letters_on_one_drive_warn_once()
     {
         var a = new Assessor(); var s = new Settings();
-        s.Hidden.Add("drv:D");
         DriveInfoLine[] all = [Drive(DriveHealth.Bad, "D"), Drive(DriveHealth.Bad, "E"), Drive(DriveHealth.Caution, "F", "u3")];
-        Assert.Equal(["E", "F"], a.Assess(With(all), s, S(0)).Issues.Select(i => i.Subject));
-        s.Hidden.Remove("drv:D");
         Assessment now = a.Assess(With(all), s, S(1));
         Assert.Equal(["D", "F"], now.Issues.Select(i => i.Subject));
         Assert.Equal(Level.Red, now["health:E"]);

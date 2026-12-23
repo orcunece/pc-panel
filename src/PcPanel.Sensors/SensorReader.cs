@@ -168,7 +168,7 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
     {
         foreach (ISensor s in h.Sensors)
         {
-            string? kind = s.SensorType switch { SensorType.Temperature => "temperature", SensorType.Fan => "fan", SensorType.Voltage when part == "board" => "voltage", SensorType.Level when part == "disk" && s.Name == "Life" => "life", _ => null };
+            string? kind = s.SensorType switch { SensorType.Temperature => "temperature", SensorType.Fan => "fan", SensorType.Voltage when part == "board" => "voltage", SensorType.Power when part == "cpu" && s.Name is ServicePicker.PowerIntel or ServicePicker.PowerAmd => "power", SensorType.Level when part == "disk" && s.Name == "Life" => "life", _ => null };
             if (kind is not null && s.Value is float v && float.IsFinite(v)) yield return new SensorValue(s.Identifier.ToString(), part, kind, s.Name, Math.Round(v, 3), SensorMessage.Clean(h.Name), disk);
         }
         foreach (IHardware sub in h.SubHardware) foreach (SensorValue v in Values(sub, part, disk)) yield return v;

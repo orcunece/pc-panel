@@ -162,6 +162,8 @@ internal sealed class SettingsWindow : Window
         if (!IsVisible || WindowState == WindowState.Minimized) return;
         // Another sensor or network was found, or the service came or went: the choices are built again, but not under an open list.
         if (page == "Hardware" && !choosing && hardware != Sources()) { Build(); return; }
+        // A stick was plugged in, or a VPN came: its switch comes too, but not under a drag.
+        if (page == "Sections" && Mouse.LeftButton == MouseButtonState.Released && listed != Listed()) { Build(); return; }
         foreach (Action a in live) a();
     }
 
@@ -465,17 +467,39 @@ internal sealed class SettingsWindow : Window
         ["head"] = [("clock", "Clock"), ("seconds", "Seconds"), ("date", "Date"), ("uptime", "Uptime"), ("mascot", "Mascot")],
         ["weather"] = [("wxfeels", "Feels like, sunset"), ("wxair", "Humidity and wind")],
         ["cpu"] = [("cpugraph", "Graph"), ("cpuclock", "Speed"), ("cpupower", "Chip power"), ("cpufan", "Fan")],
-        ["gpu"] = [("gpugraph", "Graph"), ("gpuclock", "Speed"), ("gpusoc", "Second temperature"), ("gpupw", "Power"), ("vram", "Video memory")],
+        ["gpu"] = [("gpugraph", "Graph"), ("gpuclock", "Speed"), ("gpufan", "Fan"), ("gpusoc", "Second temperature"), ("gpupw", "Power"), ("vram", "Video memory")],
         ["power"] = [("powergraph", "Graph"), ("pwtoday", "Energy today")],
         ["mem"] = [("ram", "Memory")],
         ["net"] = [("netgraph", "Graph"), ("netip", "Address")],
         ["disk"] = [("diskfree", "Free space"), ("disktemp", "Temperatures"), ("diskactive", "Activity")],
     };
 
+    /// <summary>Left out while this PC does not have them.</summary>
+    private static readonly HashSet<string> OfPc = ["cpuclock", "cpupower", "cpufan", "gpuclock", "gpufan", "gpusoc", "gpupw", "vram"];
+
+    /// <summary>The rows of Details this PC can fill.</summary>
+    private IEnumerable<(string Id, string Group, string Label)> DetailRows() => PanelView.DetailRows.Where(r => S is { UseAida: true, KnownAida: true } || !SensorPicker.OnlyAida.Contains(r.Id));
+
+    /// <summary>This PC has the network, or had it, or the person chose it.</summary>
+    private bool Here(string id) => Now.Adapters.Any(a => a.Id == id && a.Exists) || id switch
+    {
+        "vpn" => S.VpnAdapter.Length > 0 || S.KnownVpn.Length > 0,
+        "eth" => S.MainAdapter.Length > 0,
+        // Without any network the panel says that Wi-Fi is not connected.
+        "wifi" => !Now.Adapters.Any(a => a.Id is "eth" or "wwan" && a.Exists),
+        _ => false,
+    };
+
     private void Set(string id, bool visible) { if (visible) S.Hidden.Remove(id); else S.Hidden.Add(id); Changed(true); }
+
+    private string listed = "";
+
+    /// <summary>What the page Sections offers depends on what the PC has now.</summary>
+    private string Listed() => string.Join('|', [.. S.AdapterOrder.Where(Here), .. panel.Collector.Volumes.Select(v => v.Letter + v.Label), .. OfPc.Where(Now.Absent.Contains), S.KnownAida.ToString()]);
 
     private StackPanel Sections()
     {
+        listed = Listed();
         StackPanel all = Page(T("Sections"), T("Drag to change the order, or press Alt with an arrow key on the dots. Click a section for its own options."));
         // Details has its fixed place at the bottom of the panel.
         foreach (string id in S.Order.Where(o => o != "more").Prepend("head").Append("more")) all.Children.Add(Section(id));
@@ -489,9 +513,9 @@ internal sealed class SettingsWindow : Window
         "weather" => S.Shows("wxdays") ? T(S.ForecastDays == 5 ? "5 days" : "3 days") : T("No forecast"),
         "mem" => Programs(S.Shows("memapps") ? S.TopMemory : 0),
         "cpu" => Programs(S.Shows("cpuapps") ? S.TopCpu : 0),
-        "net" => string.Join(", ", S.AdapterOrder.Where(a => a is "eth" or "vpn" && S.Shows("nic:" + a)).Select(panel.AdapterName)),
+        "net" => string.Join(", ", S.AdapterOrder.Where(a => a is not ("ts" or "wsl") && S.Shows("nic:" + a) && Here(a)).Select(panel.AdapterName)),
         "disk" => string.Format(T("{0} drives"), DriveLetters().Count(l => S.Shows("drv:" + l) && panel.Collector.Volumes.Any(v => v.Letter == l))),
-        "more" => string.Format(T("{0} rows"), PanelView.DetailRows.Count(r => S.Shows(r.Id))),
+        "more" => string.Format(T("{0} rows"), DetailRows().Count(r => S.Shows(r.Id))),
         _ => "",
     };
 
@@ -527,7 +551,7 @@ internal sealed class SettingsWindow : Window
             control.HorizontalAlignment = HorizontalAlignment.Right;
             return Line(Row(Widths(handle is null ? 0 : 22, -1, 0), handle, Label(name), control), 38, 52);
         }
-        foreach ((string row, string label) in id == "more" ? [.. PanelView.DetailRows.Select(r => (r.Id, r.Label))] : Rows[id])
+        foreach ((string row, string label) in id == "more" ? [.. DetailRows().Select(r => (r.Id, r.Label))] : Rows[id].Where(r => !(OfPc.Contains(r.Id) && Now.Absent.Contains(r.Id))))
         {
             string name = DetailName(id, row, label);
             yield return Option(name, Switch(title + ": " + name, S.Shows(row), v => Set(row, v), on));
@@ -547,11 +571,12 @@ internal sealed class SettingsWindow : Window
         }
         List<string> items = id switch { "net" => S.AdapterOrder, "disk" => DriveLetters(), _ => [] };
         string prefix = id == "net" ? "nic:" : "drv:";
-        foreach (string item in items.ToList())
+        bool Has(string item) => id == "net" ? Here(item) : panel.Collector.Volumes.Any(v => v.Letter == item);
+        foreach (string item in items.Where(Has).ToList())
         {
             string name = id == "net" ? panel.AdapterName(item) : $"{item}: {panel.Collector.Volumes.FirstOrDefault(v => v.Letter == item)?.Label}";
             int at = items.IndexOf(item);
-            yield return Target(Option(item == "wifi" ? string.Format(T("{0} (only while connected)"), name) : name, Switch(title + ": " + name, S.Shows(prefix + item), v => Set(prefix + item, v), on), Handle(items, at, name)), items, at);
+            yield return Target(Option(item is "wifi" or "wwan" ? string.Format(T("{0} (only while connected)"), name) : name, Switch(title + ": " + name, S.Shows(prefix + item), v => Set(prefix + item, v), on), Handle(items, at, name, Has)), items, at);
         }
     }
 
@@ -577,7 +602,8 @@ internal sealed class SettingsWindow : Window
 
     private sealed record Dragged(object List, int At);
 
-    private Button Handle<T>(List<T> list, int at, string name)
+    /// <param name="listed">Entries that are not on the page are passed over by the keys.</param>
+    private Button Handle<T>(List<T> list, int at, string name, Func<T, bool>? listed = null)
     {
         var dots = new Glyph(12, 16, 12, 16, 3).Add("M3 3 h0.01 M9 3 h0.01 M3 8 h0.01 M9 8 h0.01 M3 13 h0.01 M9 13 h0.01", null, () => Dim);
         Button b = Push("", () => { }, "Quiet");
@@ -599,7 +625,9 @@ internal sealed class SettingsWindow : Window
             Key key = e.Key == Key.System ? e.SystemKey : e.Key;
             if (Keyboard.Modifiers != ModifierKeys.Alt || key is not (Key.Up or Key.Down)) return;
             e.Handled = true;
-            if (!Settings.Move(list, at, at + (key == Key.Up ? -1 : 1))) return;
+            int step = key == Key.Up ? -1 : 1, to = at + step;
+            while (listed is not null && to >= 0 && to < list.Count && !listed(list[to])) to += step;
+            if (!Settings.Move(list, at, to)) return;
             Changed(true);
                     };
         b.Margin = new Thickness(-7, 0, 0, 0);
@@ -798,13 +826,13 @@ internal sealed class SettingsWindow : Window
     private FrameworkElement Drive(Drives.Volume v)
     {
         string letter = v.Letter;
-        (DriveKind Kind, string Text)[] kinds = [(DriveKind.Auto, T("Automatic")), (DriveKind.Ssd, "SSD"), (DriveKind.Hdd, "HDD"), (DriveKind.Cloud, T("Cloud"))];
+        (DriveKind Kind, string Text)[] kinds = [.. new[] { DriveKind.Auto, DriveKind.Ssd, DriveKind.Hdd, DriveKind.Removable, DriveKind.Network, DriveKind.Cloud }.Select(k => (k, PanelView.KindName(k)))];
         var icon = new Grid();
         void Draw()
         {
             DriveKind kind = S.DriveKinds.GetValueOrDefault(letter) is var k && k != DriveKind.Auto ? k : v.Kind;
             icon.Children.Clear();
-            icon.Children.Add(Mark(kind switch { DriveKind.Ssd => "ssd", DriveKind.Hdd => "hdd", _ => "cloud" }));
+            icon.Children.Add(Mark(Icons.Of(kind)));
         }
         Draw();
         TextBlock name = Side(Label($"{letter}: {v.Label}"));

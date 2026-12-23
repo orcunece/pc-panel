@@ -96,9 +96,10 @@ public sealed class Drives
 
     private static (DriveKind, string) Describe(string letter, DriveInfo drive)
     {
-        if (drive.VolumeLabel.Contains("Google Drive", StringComparison.OrdinalIgnoreCase) || drive.DriveType == DriveType.Network) return (DriveKind.Cloud, "");
+        if (drive.VolumeLabel.Contains("Google Drive", StringComparison.OrdinalIgnoreCase) ) return (DriveKind.Cloud, "");
+        if (drive.DriveType == DriveType.Network) return (DriveKind.Network, "");
         using SafeFileHandle h = CreateFileW($@"\\.\{letter}:", 0, 3, 0, 3, 0, 0);
-        if (h.IsInvalid) return (DriveKind.Cloud, "");
+        if (h.IsInvalid) return (drive.DriveType == DriveType.Removable ? DriveKind.Removable : DriveKind.Cloud, "");
         const uint QueryProperty = 0x2D1400;
         const int DeviceProperty = 0, SeekPenalty = 7, BusNvme = 17;
         var output = new byte[1024];
@@ -112,6 +113,8 @@ public sealed class Drives
             int offset = BitConverter.ToInt32(output, 16), end = offset > 0 && offset < n ? Array.IndexOf(output, (byte)0, offset, n - offset) : -1;
             if (end > offset) model = System.Text.Encoding.ASCII.GetString(output, offset, end - offset).Trim();
         }
+        // Sticks and memory cards: what they are made of says little about them.
+        if (drive.DriveType == DriveType.Removable) return (DriveKind.Removable, model);
         // The kind does not depend on the name: some disks answer only one of the two questions.
         if (DeviceIoControl(h, QueryProperty, Query(SeekPenalty), 12, output, output.Length, out n, 0) && n >= 9) return (output[8] != 0 ? DriveKind.Hdd : DriveKind.Ssd, model);
         return (!described ? DriveKind.Cloud : bus == BusNvme ? DriveKind.Ssd : DriveKind.Hdd, model);

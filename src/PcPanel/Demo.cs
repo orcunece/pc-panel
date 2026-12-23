@@ -71,6 +71,14 @@ internal static class Demo
         Draw("hard-values-english", s => { Many(s); s.Language = "en"; }, Worst, lasting: 4330);
         Draw("hard-list-open", Many, Worst, lasting: 4330, openList: true);
         Draw("laptop", One, Laptop);
+        // Other PCs: a card with its own fan, also on a low screen; no power of the processor; every kind of drive; internet without cable and Wi-Fi.
+        Draw("graphics-fan", One, Card);
+        Draw("graphics-fan-off-english", s => { One(s); s.Language = "en"; s.Hidden.Add("gpufan"); }, Card);
+        Draw("graphics-fan-low-screen", One, Card, tallest: 1008);
+        Draw("graphics-only-power", One, s => Card(s) with { Power = PowerParts.From(null, null, 142, GpuKind.Separate), EnergyToday = 0.64, Absent = new HashSet<string> { "pwchip", "pwcores", "pwrest", "cpupower" } });
+        Draw("laptop-mobile-broadband", One, s => Laptop(s) with { Adapters = [s.Adapters[0] with { Connected = false }, s.Adapters[0] with { Id = "wwan", Name = "Cellular", Address = "10.41.7.19" }] });
+        Draw("laptop-cable-without-internet", One, s => s with { Adapters = [s.Adapters[0] with { Route = false, Name = "Ethernet 2", Address = "192.168.50.2", Down = 0, Up = 0 }, s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Address = "192.168.0.23" }] });
+        Draw("hard-kinds-of-drives", One, s => s with { Drives = [s.Drives[0], s.Drives[2], new("F", "STICK", DriveKind.Removable, 97, 1L << 30, null, false), new("N", "NAS", DriveKind.Network, 61, 3120L << 30, null, false), s.Drives[3]] });
         Draw("no-graphics-no-internet", One, s => Laptop(s) with { GpuLoad = null, Absent = new HashSet<string>(Laptop(s).Absent) { "gpuload", "vram" }, Adapters = [s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Connected = false }] }, weather: new(null, true, new DateTimeOffset(2027, 1, 5, 9, 30, 0, DateTimeOffset.Now.Offset)));
         Draw("no-graphics-with-heat", _ => { }, s => s with { GpuLoad = null, Absent = new HashSet<string> { "gpuload", "gputemp", "vram", "gpusoc", "gpuclock" } });
         Draw("weather-loading", _ => { }, s => s, weather: new(null, false));
@@ -140,13 +148,13 @@ internal static class Demo
         Texts.Language = language;
         Settings settings = Settings.FromJson(null);
         settings.Language = language;
-        settings.VpnAdapter = "ProtonVPN";
+        settings.VpnAdapter = "VPN";
         settings.Cities.Add(new City { Name = "New York", Short = "NYC" });
         foreach ((string letter, string disk) in ((string, string)[])[("C", "Example NVMe 2TB"), ("D", "Example SSD 1TB"), ("G", "")]) settings.DriveSensors[letter] = disk;
         change?.Invoke(settings);
         Styles.Use(Themes.Get(settings.Theme).On(settings.Background));
         var panel = new PanelWindow(settings) { Latest = (values ?? (s => s))(Sample()) };
-        panel.Collector.UseSample([new("C", "SYSTEM", DriveKind.Ssd, 100, 72), new("D", "DATA", DriveKind.Ssd, 100, 34), new("E", "BACKUP", DriveKind.Hdd, 100, 64), new("G", "Google Drive", DriveKind.Cloud, 100, 83)], ["Example NVMe 2TB", "Example SSD 1TB", "Example HDD 8TB"], ["Bluetooth Network Connection", "Ethernet", "ProtonVPN", "Tailscale", "Wi-Fi 2"]);
+        panel.Collector.UseSample([new("C", "SYSTEM", DriveKind.Ssd, 100, 72), new("D", "DATA", DriveKind.Ssd, 100, 34), new("E", "BACKUP", DriveKind.Hdd, 100, 64), new("G", "Google Drive", DriveKind.Cloud, 100, 83)], ["Example NVMe 2TB", "Example SSD 1TB", "Example HDD 8TB"], ["Bluetooth Network Connection", "Ethernet", "VPN", "Tailscale", "Wi-Fi 2"]);
         if (service is not null) panel.Collector.SampleService = service.Value;
         (panel.Updates.State, panel.Updates.Asked, panel.Updates.Found) = (update, DateTime.Today.AddHours(9.5), update == UpdateState.Newer ? "9.0.0" : null);
         var window = new SettingsWindow(panel);
@@ -210,10 +218,16 @@ internal static class Demo
         };
     }
 
+    private static Snapshot Card(Snapshot s) => s with
+    {
+        GpuTemperature = 66, GpuLoad = 71, GpuClock = 2610, GpuSecondName = "Hot spot", GpuSecondTemperature = 79, GpuFan = 1640, GpuPower = 142, Power = PowerParts.From(58, 41, 142, GpuKind.Separate), GpuPowerHistory = Wave(142, 9, 1),
+        CpuPower = 58, CoresPowerHistory = Wave(41, 5, 0), RestPowerHistory = Wave(17, 1, 2), Adapters = [s.Adapters[0]],
+    };
+
     private static Snapshot Laptop(Snapshot s) => s with
     {
-        Machine = "LAPTOP-3F8K", CpuTemperature = null, CpuFan = null, CpuClock = 2400, GpuTemperature = null, GpuClock = null, GpuSecondTemperature = null, VideoTotal = null, VideoUsed = 1229L << 20,
-        Absent = new HashSet<string> { "cputemp", "cpufan", "cpupower", "gputemp", "gpuclock", "gpusoc", "gpupw", "power" }, Adapters = [s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Address = "192.168.0.23" }],
+        Machine = "LAPTOP-3F8K", CpuTemperature = null, CpuFan = null, CpuClock = 2400, GpuTemperature = null, GpuClock = null, GpuSecondTemperature = null, GpuFan = null, VideoTotal = null, VideoUsed = 1229L << 20,
+        Absent = new HashSet<string> { "cputemp", "cpufan", "cpupower", "gputemp", "gpuclock", "gpusoc", "gpufan", "gpupw", "power" }, Adapters = [s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Address = "192.168.0.23" }],
         Drives = [s.Drives[0] with { UsedPercent = 63, FreeBytes = 176L << 30, Temperature = null, HasSensor = false }],
     };
 
@@ -262,7 +276,7 @@ internal static class Demo
     private static Snapshot Lost(Snapshot s) => s with { Sensors = FeedState.Missing, CpuTemperature = null, CpuClock = null, CpuPower = null, CpuFan = null, GpuLoad = null, GpuTemperature = null, GpuClock = null, GpuSecondTemperature = null, VideoUsed = null, Drives = [.. s.Drives.Select(d => d with { Temperature = null })] };
     private static Snapshot NoVpn(Snapshot s) => s with { Adapters = [.. s.Adapters.Select(a => a.Id == "vpn" ? a with { Exists = true, Connected = false, Down = null, Up = null, Address = null } : a)] };
 
-    private static void Draw(string name, Action<Settings> change, Func<Snapshot, Snapshot> values, double fontSize = 15, bool openList = false, double lasting = 6, WeatherService.State? weather = null, Func<Snapshot, Snapshot>? before = null)
+    private static void Draw(string name, Action<Settings> change, Func<Snapshot, Snapshot> values, double fontSize = 15, bool openList = false, double lasting = 6, WeatherService.State? weather = null, Func<Snapshot, Snapshot>? before = null, double tallest = 1368)
     {
         if (!Wanted(name)) return;
         Settings settings = Settings.FromJson(null);
@@ -282,11 +296,11 @@ internal static class Demo
         PanelView? view = null;
         void Again() => view!.Show(data, state);
         view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, () => { }, _ => { }, Again), _ => report);
-        view.Apply(settings, fontSize, 384, 1368);
+        view.Apply(settings, fontSize, 384, tallest);
         view.Show(data, state);
         if (openList) { typeof(PanelView).GetField("issuesOpen", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, true); view.Show(data, state); }
-        sizes.Add($"{name}: {view.Width} x {view.WantedHeight}, left out {view.Shortened}{(view.WantedHeight > 1368 ? ", SCROLLS" : "")}");
-        var page = new Border2(view.Root, view.Width, Math.Min(1368, view.WantedHeight));
+        sizes.Add($"{name}: {view.Width} x {view.WantedHeight}, left out {view.Shortened}{(view.WantedHeight > tallest ? ", SCROLLS" : "")}");
+        var page = new Border2(view.Root, view.Width, Math.Min(tallest, view.WantedHeight));
         Save(page, view.Width + 40, page.Height + 40, Path.Combine(folder, name + ".png"));
     }
 
@@ -379,18 +393,18 @@ internal static class Demo
     private static Snapshot Sample()
     {
         const double MB = 1 << 20;
-        AdapterInfo Nic(string id, string address, double down, double up) => new(id, id switch { "eth" => "Ethernet", "vpn" => "ProtonVPN", "ts" => "Tailscale", _ => "WSL" }, true, true, address, down * MB, up * MB, 2_500_000_000, Wave(down * MB, down * 0.35 * MB, 1), Wave(up * MB, up * 0.35 * MB, 2));
+        AdapterInfo Nic(string id, string address, double down, double up) => new(id, id switch { "eth" => "Ethernet", "vpn" => "VPN", "ts" => "Tailscale", _ => "WSL" }, true, true, address, down * MB, up * MB, 2_500_000_000, Wave(down * MB, down * 0.35 * MB, 1), Wave(up * MB, up * 0.35 * MB, 2));
         return new Snapshot
         {
             Now = new DateTime(2027, 1, 5, 9, 41, 16), Machine = Texts.Language == "tr" ? "BİLGİSAYARIM" : "MY-PC", Uptime = new TimeSpan(1, 6, 20, 0), Sensors = FeedState.Live,
             CpuHour = Past(62, 74, 48, 80, 120), GpuHour = Past(54, 63, 30, 80, 120),
             SecondSensorDisk = "Example SSD 1TB", CpuName = "Ryzen 7 9700X", GpuName = "Example Graphics",
-            CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 34, Power = PowerParts.From(34, 19, 4, GpuKind.Integrated), GpuPower = 4, EnergyToday = 0.31, EnergySeconds = 31_000, EnergyWeek = Week(0.42, 0.35, 0.51, 0.78, 0.66, 0.39, 0.31), ChipPowerHistory = Wave(34, 4, 0), CoresPowerHistory = Wave(18, 3, 0), GpuPowerHistory = Wave(4, 1.2, 1), RestPowerHistory = Wave(11, 0.8, 2), CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
+            CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 34, Power = PowerParts.From(34, 19, 4, GpuKind.Integrated), GpuPower = 4, EnergyToday = 0.31, EnergySeconds = 31_000, EnergyWeek = Week(0.42, 0.35, 0.51, 0.78, 0.66, 0.39, 0.31), ChipPowerHistory = Wave(34, 4, 0), CoresPowerHistory = Wave(18, 3, 0), GpuPowerHistory = Wave(4, 1.2, 1), RestPowerHistory = Wave(11, 0.8, 2), CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67, GpuFan = 1180,
             MemoryUsed = 18200L << 20, MemoryTotal = 32100L << 20, VideoUsed = 4700L << 20, VideoTotal = 8192L << 20, CpuHistory = Wave(22, 8, 0), GpuHistory = Wave(28, 7, 1),
             TopCpu = [new("chrome", 5.8), new("Code", 4.1), new("explorer", 1.2)], TopMemory = [new("chrome", 4.4 * (1L << 30)), new("Code", 2.6 * (1L << 30)), new("explorer", 0.4 * (1L << 30))],
             Adapters = [Nic("eth", "192.168.0.20", 1.12, 2.31), Nic("vpn", "10.8.0.2", 1.08, 2.24), Nic("ts", "100.64.0.1", 0, 0), Nic("wsl", "172.16.0.1", 0, 0)],
             Drives = [new("C", "SYSTEM", DriveKind.Ssd, 41, 1100L << 30, 38, true, Busy(6, 9, 2)) { Health = DriveHealth.Good, Life = 98, Unit = "c" }, new("D", "DATA", DriveKind.Ssd, 58, 391L << 30, 35, true, Busy(18, 4, 1)) { Health = DriveHealth.Good, Life = 99, Unit = "d" }, new("E", "BACKUP", DriveKind.Hdd, 72, 2080L << 30, 33, true, Busy(2, 17, 5)) { Health = DriveHealth.Good, Unit = "e" }, new("G", "Google Drive", DriveKind.Cloud, 24, 76L << 30, null)],
-            Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id switch { "extip" => null, "vcore" => "1.208 V", "gpu2" => "67°", "gpudyn" => "1.2 GB", "free" => "13.5 GB", "virt" => Format.Percent(66), "mclk" => "2800 MHz", "mspd" => "DDR5, 5600 MT/s", "memmods" => "2 × 16 GB", "threads" => "8 / 16", "busiest" => Format.Percent(63) + " · " + 4.92.ToString("0.00") + " GHz", "cpumax" => "81° · 08:52", "gpumax" => "69° · 08:55", "gpuvideo" => Format.Percent(12), "gpufan" => "1180", "gpumclk" => "2400 MHz", "gpuvolt" => "0.950 V", "driver" => new DateOnly(2026, 12, 1).ToString("d"), "tim" => "46-45-45-90", "ratio" => "84:3", "link" => "2500 Mbps", "vpnip" => "10.8.0.2", "mult" => "46.5x", "fsb" => "100 MHz", "vid" => "1.250 V", "own" => Format.Percent2(0.12) + " · 45 MB", "ownsvc" => Format.Percent2(0.01) + " · 8 MB", _ => "42°" })),
+            Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id switch { "extip" => null, "vcore" => "1.208 V", "gpu2" => "67°", "gpudyn" => "1.2 GB", "free" => "13.5 GB", "virt" => Format.Percent(66), "mclk" => "2800 MHz", "mspd" => "DDR5, 5600 MT/s", "memmods" => "2 × 16 GB", "threads" => "8 / 16", "busiest" => Format.Percent(63) + " · " + 4.92.ToString("0.00") + " GHz", "cpumax" => "81° · 08:52", "gpumax" => "69° · 08:55", "gpuvideo" => Format.Percent(12), "gpumclk" => "2400 MHz", "gpuvolt" => "0.950 V", "driver" => new DateOnly(2026, 12, 1).ToString("d"), "tim" => "46-45-45-90", "ratio" => "84:3", "link" => "2500 Mbps", "vpnip" => "10.8.0.2", "mult" => "46.5x", "fsb" => "100 MHz", "vid" => "1.250 V", "own" => Format.Percent2(0.12) + " · 45 MB", "ownsvc" => Format.Percent2(0.01) + " · 8 MB", _ => "42°" })),
         };
     }
 

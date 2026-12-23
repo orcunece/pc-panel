@@ -18,10 +18,11 @@ public sealed class MachineReader : IDisposable
         /// <summary>Only for Details.</summary>
         public Extra? More { get; init; }
         public string WindowsName { get; init; } = "";
+        public double? Fan { get; init; }
     }
 
     /// <param name="Video">Load of the part that plays videos, in percent.</param>
-    public sealed record Extra(double? Video, double? MemoryClock, double? Fan, double? Voltage);
+    public sealed record Extra(double? Video, double? MemoryClock, double? Voltage);
 
     /// <param name="Inside">Watts of the graphics inside the processor, when Windows counts them.</param>
     public sealed record Processor(TimeSpan At, double? Chip, double? Cores, double? Inside, double? Clock)
@@ -150,6 +151,7 @@ public sealed class MachineReader : IDisposable
             GpuKind.Separate => Real(Get(SensorType.Power, "GPU Total", "GPU Package", "GPU PPT")),
             _ => null,
         };
+        double? turns = c.Hardware.Sensors.Where(s => s.SensorType == SensorType.Fan).Select(s => (double?)s.Value).Max();
         // Intel graphics inside the processor has no memory of its own worth a bar.
         bool own = !(c.Hardware.HardwareType == HardwareType.GpuIntel && c.Card.Kind != GpuKind.Separate);
         return new Graphics(now, c.Card.Name, c.Card.Kind, load, Real(Get(SensorType.Temperature, "GPU Core")) ?? temperature, hot ?? soc, hot is null ? "SoC" : "Hot spot",
@@ -157,8 +159,10 @@ public sealed class MachineReader : IDisposable
             own ? Bytes("GPU Memory Used", "D3D Dedicated Memory Used") : null, own ? Bytes("GPU Memory Total", "D3D Dedicated Memory Total") : null, Bytes("D3D Shared Memory Used"))
         {
             WindowsName = c.WindowsName.Length > 0 ? c.WindowsName : c.Hardware.Name,
+            // The fans of a card may stand still; graphics inside the processor has none, but can say 0.
+            Fan = c.Card.Kind == GpuKind.Separate ? turns : Real(turns),
             More = !more ? null : new Extra(c.Hardware.Sensors.Where(s => s.SensorType == SensorType.Load && s.Name.StartsWith("D3D Video Decode", StringComparison.Ordinal)).Select(s => (double?)s.Value).Max(),
-                Real(Get(SensorType.Clock, "GPU Memory")), c.Hardware.Sensors.Where(s => s.SensorType == SensorType.Fan).Select(s => (double?)s.Value).Max(), Real(Get(SensorType.Voltage, "GPU Core"))),
+                Real(Get(SensorType.Clock, "GPU Memory")), Real(Get(SensorType.Voltage, "GPU Core"))),
         };
     }
 

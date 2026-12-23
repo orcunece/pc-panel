@@ -48,7 +48,7 @@ internal static class DiagnosticsText
             return new Finding($"{v.Letter} {v.Kind.ToString().ToUpperInvariant()}", $"{(v.Model.Length > 0 ? v.Model : "no model")}, {Number(line?.Temperature, " C")}, {health}", c.SourceOf("disk " + v.Letter));
         })];
         // The names of networks can say where a person is or which VPN they use: only the kind is told.
-        List<Finding> networks = [.. now.Adapters.Where(a => a.Exists).Select(a => new Finding(a.Id switch { "eth" => "Main network", "vpn" => "VPN", "ts" => "Tailscale", "wsl" => "WSL", _ => "Wi-Fi" }, a.Connected ? "connected" : "not connected", a.LinkSpeed is > 0 and long bits ? bits / 1_000_000 + " Mbps" : ""))];
+        List<Finding> networks = [.. now.Adapters.Where(a => a.Exists).Select(a => new Finding(a.Id switch { "eth" => "Main network", "vpn" => "VPN", "ts" => "Tailscale", "wsl" => "WSL", "wwan" => "Mobile broadband", _ => "Wi-Fi" }, a.Connected ? "connected" : "not connected", a.LinkSpeed is > 0 and long bits ? bits / 1_000_000 + " Mbps" : ""))];
         List<Finding> sensors = [.. c.AllMeasured.Select(v => new Finding(v.Kind == "health" ? v.Id[..v.Id.LastIndexOf('/')] : v.Id, v.Value.ToString("0.###", CultureInfo.InvariantCulture), v.Kind + ", " + v.Name))];
         // Running programs are never written, so their names are not looked for: "Code" is a word too.
         string?[] secrets =
@@ -57,7 +57,7 @@ internal static class DiagnosticsText
             s.MainAdapter, s.VpnAdapter, s.KnownVpn, .. c.Volumes.Select(v => v.Label),
         ];
         // Words of the text itself must stay, also when a network or a drive has such a name.
-        string[] own = ["Wi-Fi", "VPN", "WSL", "Tailscale", "Ethernet", "PcPanel", "System", "Windows", "Data"];
+        string[] own = ["Wi-Fi", "Mobile broadband", "VPN", "WSL", "Tailscale", "Ethernet", "PcPanel", "System", "Windows", "Data"];
         return Diagnostics.Write($"PC Panel {Program.Version}", [("Program", program), ("Processor", processor), ("Graphics", graphics), ("Memory", memory), ("Drives", drives), ("Networks", networks), ("All values of the sensor service", sensors)],
             Store.LastLines(25), secrets.Where(x => !own.Contains(x?.Trim(), StringComparer.OrdinalIgnoreCase)));
     }

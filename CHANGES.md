@@ -2,6 +2,15 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.12.0 (2026-12-23)
+- The graphics card shows the speed of its fan, when it has one. The switch is in Sections, Graphics.
+- The warning about a lost VPN is off until you turn it on. Who had it before keeps it.
+- More networks are found: the VPN of Windows, more VPN programs and mobile broadband. The graph follows the connection to the internet.
+- A drive that fails gives a warning also when it is hidden on the panel.
+- Network drives and USB sticks have their own icon, and a full stick is no warning.
+- The power of the processor comes from the sensor service where Windows does not count it. Without both the card says "Graphics power".
+- The settings list only what this PC has.
+
 ## 0.11.1 (2026-12-23)
 - The panel always starts with the cards, also when Details was open at the end.
 - "Reset to defaults" keeps the language, °C or °F, the cities, sensors, networks and drives.
