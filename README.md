@@ -1,5 +1,7 @@
 # PC Panel
 
+**English** | [Türkçe](README.tr.md)
+
 A panel for the Windows desktop: clock, weather, processor, graphics, power, memory, networks and drives, with
 a small mascot that shows how the PC feels. It stays at the edge of the screen behind your windows.
 
@@ -25,15 +27,24 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 
 You need Windows 11, or Windows 10 version 1809 or later (not tested), 64-bit, on an Intel or AMD processor.
 
-1. Download `PcPanel-Setup-….exe` from the [newest release](https://github.com/orcunece/pc-panel/releases/latest). While this
-   repository is private, you must be signed in to GitHub and have access; otherwise the page says "404".
-2. Start the file. It is not signed yet, so Windows may show "Windows protected your PC": press **More info**, then
-   **Run anyway**. Windows then asks for administrator rights. With **Smart App Control** turned on, Windows blocks programs
-   without a signature; then PC Panel cannot be installed yet.
-3. Choose whether PC Panel may read the sensors of the PC (see below) and press **Install**.
-4. At the first start choose the language and your city, or no weather.
+1. Download `PcPanel-Setup-….exe` from the [newest release](https://github.com/orcunece/pc-panel/releases/latest).
+2. Check that it is the right file, see "Is it the right file?" below. It has no signature yet, so Windows cannot do this for you.
+3. Start the file. Windows may show "Windows protected your PC": press **More info**, then **Run anyway**. Windows then asks for
+   administrator rights.
+4. Choose whether PC Panel may read the sensors of the PC (see below) and press **Install**.
+5. At the first start choose the language and your city, or no weather.
 
 The panel then starts with Windows. You can turn that off in its settings.
+
+**Is it the right file?** Get it only from the page above. Each release there names the SHA-256 of its file. This command in PowerShell shows the one of
+your download. When the two differ, do not start the file:
+
+```powershell
+Get-FileHash "$HOME\Downloads\PcPanel-Setup-*.exe"
+```
+
+**Smart App Control.** When this part of Windows 11 is on, it can block programs without a signature, and there is no "Run anyway". PC Panel then cannot
+be installed yet. We do not advise turning it off for one program. It stands in Windows Security, **App & browser control**.
 
 ## The sensor part
 
@@ -71,8 +82,7 @@ Values your PC does not have, such as a missing fan sensor, are left out on thei
 
 ## Update
 
-The panel says at its bottom when a new version exists; while this repository is private it cannot see that, so look at the
-[newest release](https://github.com/orcunece/pc-panel/releases/latest) yourself. Download the new setup file and start it: it replaces the old version, and
+The panel says at its bottom when a new version exists. Download the new setup file and start it: it replaces the old version, and
 your settings stay. After an update from 0.6.0 or before, the settings of the old look are kept as `settings.json.before-0.7`. It also replaces a version that was installed with `install.ps1`.
 
 ## Remove
@@ -109,12 +119,23 @@ Hardware.
 Everything stays on your PC, with these exceptions:
 
 - The weather: the panel asks [Open-Meteo](https://open-meteo.com) with the coordinates of your cities, and with the text you
-  type into the city search. Without weather nothing is sent.
+  type into the city search. Without weather nothing is sent. A click on the weather
+  opens the forecast for the same coordinates on [yr.no](https://www.yr.no) in your browser; you can change that in Sections.
 - New versions: once a day the panel opens the page of the newest release on GitHub. It sends nothing about your PC. You can
   turn this off in the settings, About.
 - PawnIO is downloaded from GitHub once, when you install the sensor part and it is missing.
 
+Like every page you open, these services see your IP address. Open-Meteo [writes](https://open-meteo.com/en/terms) that its logs can contain
+coordinates and are deleted after 90 days. When a program crashes, Windows itself may send a report to Microsoft; you choose that in the settings of Windows.
+
 Settings and log are in `%LOCALAPPDATA%\PcPanel`.
+
+## Help and license
+
+- Something does not work, or you have an idea: open an [issue](https://github.com/orcunece/pc-panel/issues). Everyone can read it.
+- A security problem: please report it [privately](SECURITY.md).
+- PC Panel is free and has the [MIT license](LICENSE). It comes without a warranty. Parts of others and their licenses: [THIRD-PARTY.md](THIRD-PARTY.md).
+- Weather data: [Open-Meteo.com](https://open-meteo.com), CC BY 4.0; city search with data of [GeoNames](https://www.geonames.org), CC BY 4.0.
 
 ## For developers
 
@@ -125,9 +146,11 @@ Settings and log are in `%LOCALAPPDATA%\PcPanel`.
 - `src/PcPanel`: the panel, the settings window and the tray icon
 - `CHANGES.md` and `CHANGES.tr.md`: what changed in each version, shown in the settings. A new version needs its entry in both
 - `setup/PcPanel.iss`: the setup program
+- `README.md` and `README.tr.md`: a change goes into both, only this part is in English alone. A test compares them
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), and [Inno Setup 7](https://jrsoftware.org/isdl.php) for the
-setup program. The version is in `Directory.Build.props`.
+setup program. The version is in `Directory.Build.props`. Who installs without windows (`/SILENT` or `/VERYSILENT`) accepts the same
+license terms that the setup program shows otherwise.
 
 ```powershell
 dotnet test tests/PcPanel.Core.Tests
@@ -141,5 +164,3 @@ out\app\PcPanel.exe --pictures out\pictures theme warning
 Both parts go into one folder and share .NET; the panel must be published last. The last commands draw the panel and its
 windows in many states with sample values, all of them or only those whose names start with the given words. `DesktopLayer.cs` keeps the panel above the desktop and below all windows, also
 after Win+D.
-
-Parts of others and their licenses: [THIRD-PARTY.md](THIRD-PARTY.md). Weather data: [Open-Meteo.com](https://open-meteo.com), CC BY 4.0.

@@ -1154,7 +1154,8 @@ internal sealed class SettingsWindow : Window
             Check(T("Tell me about new versions"), S.LookForUpdates, v => { S.LookForUpdates = v; Changed(); }),
             Field(T("Settings and log"), Push(T("Open the folder"), Opener.OwnFolder)),
             Copying(),
-            Head(T("Made with")), Gap(Quiet("LibreHardwareMonitor (MPL 2.0), PawnIO, Open-Meteo (CC BY 4.0), Sofia Sans (OFL)"), 4), Head(T("What changed")));
+            Head(T("Made with")), Gap(Quiet(T(".NET (Microsoft), LibreHardwareMonitor (MPL 2.0), PawnIO (GPL 2.0), Open-Meteo and GeoNames (CC BY 4.0), Sofia Sans (OFL)")), 4),
+            Gap(Quiet(T("PC Panel: © 2026 orcunece, MIT license. All license texts are in the folder of the program.")), 4), Head(T("What changed")));
         foreach (Release r in Changelog.Read(Changes()))
         {
             var points = new StackPanel();

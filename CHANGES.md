@@ -2,6 +2,11 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.14.1 (2026-12-23)
+- PC Panel is open source now, with the MIT license. The setup program shows the license terms, also those of the parts from Microsoft.
+- The page About names all parts of others, and where their licenses are.
+- The guide on GitHub is in Turkish too.
+
 ## 0.14.0 (2026-12-23)
 - Choose the display of the panel, in General. When it is off, the panel goes to the main one and comes back later.
 - Choose what a click on each card opens: a tool of Windows, your own program, folder or web page, or nothing.

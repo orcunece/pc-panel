@@ -16,6 +16,7 @@ Remote: `git@github.com:orcunece/pc-panel.git` (private). Read `README.md` befor
 - Sizes in the panel are those of the design at font size 15 and go through `Look.U`. Numbers are never cut, only names (`Name`).
 - Settings, menus and tool tips take their colors from `Skin` through the resources in `Styles.cs`; no fixed colors there.
 - A new version needs an entry in `CHANGES.md` and `CHANGES.tr.md`: a test compares them with `Directory.Build.props`.
+- `README.md` and `README.tr.md` change together, a test compares them. A new part of others needs its line in `THIRD-PARTY.md`, its text in `setup/licenses` and its name on the page About.
 - Color is for warnings, download and upload. Themes: `Themes.cs`, with a contrast test.
 - A graph draws only when its picture differs (`Plot.State`). Nothing is drawn while `DesktopLayer.LookSeen` is false, but every
   value with a graph is read each second.

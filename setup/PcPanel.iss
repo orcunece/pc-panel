@@ -16,6 +16,7 @@ AppVersion={#Version}
 AppVerName=PC Panel {#Version}
 AppPublisher=PC Panel
 AppPublisherURL=https://github.com/orcunece/pc-panel
+AppCopyright=Copyright (c) 2026 orcunece, MIT license
 VersionInfoVersion={#Version}
 ; Always Program Files: the sensor service has the rights of the system, so no normal user may change its files.
 DefaultDirName={autopf}\PC Panel
@@ -68,6 +69,12 @@ tr.ClickFinish=
 [CustomMessages]
 en.Sensors=Processor temperature, fan and temperature of all disks
 tr.Sensors=İşlemci sıcaklığı, fan ve bütün disklerin sıcaklığı
+en.Terms=By installing you accept the <a>license terms</a>.
+tr.Terms=Kurarak <a>lisans koşullarını</a> kabul edersiniz.
+en.TermsTitle=License terms
+tr.TermsTitle=Lisans koşulları
+en.TermsText=PC Panel is free and open source (MIT license). It comes without a warranty.%n%nThe setup program also contains parts of others. After the installation their list and all licenses are in the folder of the program: THIRD-PARTY.md and "licenses".%n%nFive files of .NET are not open source, they come under terms of Microsoft: coreclr.dll, PresentationNative_cor3.dll, vcruntime140_cor3.dll and wpfgfx_cor3.dll under the .NET Library License, D3DCompiler_47_cor3.dll under the Windows SDK License. You may use them only as a part of PC Panel. These terms apply to you too.%n%nThe texts follow.
+tr.TermsText=PC Panel ücretsiz ve açık kaynaklıdır (MIT lisansı). Garantisi yoktur.%n%nKurulum başkalarına ait parçalar da içerir. Kurulumdan sonra listesi ve bütün lisanslar programın klasöründedir: THIRD-PARTY.md ve "licenses".%n%n.NET'in beş dosyası açık kaynaklı değildir, Microsoft'un koşullarına bağlıdır: coreclr.dll, PresentationNative_cor3.dll, vcruntime140_cor3.dll ve wpfgfx_cor3.dll için .NET Library License, D3DCompiler_47_cor3.dll için Windows SDK License. Bu dosyaları yalnız PC Panel'in parçası olarak kullanabilirsiniz. Bu koşullar sizin için de geçerlidir.%n%nMetinler aşağıdadır (İngilizce).
 en.Start=Start PC Panel
 tr.Start=PC Panel'i başlat
 en.StartLater=Open PC Panel from the Start menu. To change it, right-click the panel or its icon next to the clock.
@@ -94,8 +101,13 @@ Name: "sensors"; Description: "{cm:Sensors}"; Check: SensorsWanted
 Name: "sensors"; Description: "{cm:Sensors}"; Flags: unchecked; Check: not SensorsWanted
 
 [Files]
+; First, so that the window with the license terms opens without unpacking everything before it.
+Source: "..\LICENSE"; Flags: dontcopy
+Source: "licenses\dotnet-library-LICENSE.txt"; Flags: dontcopy
+Source: "licenses\windows-sdk-LICENSE.txt"; Flags: dontcopy
 Source: "{#Files}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\THIRD-PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
@@ -179,6 +191,66 @@ function Sensors(const What: String): Integer;
 begin
   if not Exec(ExpandConstant('{app}\PcPanel.Sensors.exe'), What, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Result) then Result := 1;
   Log('Sensor service, ' + What + ': ' + IntToStr(Result));
+end;
+
+function TextOf(const Name: String): String;
+var
+  Bytes: AnsiString;
+begin
+  ExtractTemporaryFile(Name);
+  if LoadStringFromFile(ExpandConstant('{tmp}\') + Name, Bytes) then Result := UTF8Decode(Bytes) else Result := Name;
+  StringChangeEx(Result, #13#10, #10, True);
+  StringChangeEx(Result, #10, #13#10, True);
+end;
+
+procedure ShowTerms(Sender: TObject; const Link: String; LinkType: TSysLinkType);
+var
+  Form: TSetupForm;
+  Memo: TNewMemo;
+  Close: TNewButton;
+  Line: String;
+begin
+  Line := #13#10#13#10 + StringOfChar('_', 40) + #13#10#13#10;
+  Form := CreateCustomForm(ScaleX(560), ScaleY(400), False, True);
+  try
+    Form.Caption := CustomMessage('TermsTitle');
+    Close := TNewButton.Create(Form);
+    Close.Parent := Form;
+    Close.Caption := SetupMessage(msgButtonOK);
+    Close.Width := WizardForm.NextButton.Width;
+    Close.Height := WizardForm.NextButton.Height;
+    Close.Left := Form.ClientWidth - Close.Width - ScaleX(12);
+    Close.Top := Form.ClientHeight - Close.Height - ScaleY(12);
+    Close.ModalResult := mrOk;
+    Close.Default := True;
+    Close.Cancel := True;
+    Memo := TNewMemo.Create(Form);
+    Memo.Parent := Form;
+    Memo.SetBounds(ScaleX(12), ScaleY(12), Form.ClientWidth - ScaleX(24), Close.Top - ScaleY(24));
+    Memo.ScrollBars := ssVertical;
+    Memo.ReadOnly := True;
+    Memo.WantReturns := False;
+    Memo.Text := CustomMessage('TermsText') + Line + TextOf('LICENSE') + Line + TextOf('dotnet-library-LICENSE.txt') + Line + TextOf('windows-sdk-LICENSE.txt');
+    Form.ActiveControl := Close;
+    Form.ShowModal;
+  finally
+    Form.Free;
+  end;
+end;
+
+procedure InitializeWizard;
+var
+  Terms: TNewLinkLabel;
+begin
+  Terms := TNewLinkLabel.Create(WizardForm);
+  Terms.Parent := WizardForm.SelectTasksPage;
+  Terms.Caption := CustomMessage('Terms');
+  Terms.UseVisualStyle := True;
+  Terms.OnLinkClick := @ShowTerms;
+  Terms.Left := WizardForm.TasksList.Left;
+  Terms.Top := WizardForm.SelectTasksPage.ClientHeight - Terms.Height;
+  Terms.Anchors := [akLeft, akBottom];
+  WizardForm.TasksList.Height := Terms.Top - ScaleY(8) - WizardForm.TasksList.Top;
 end;
 
 // This is the only page before the installation.

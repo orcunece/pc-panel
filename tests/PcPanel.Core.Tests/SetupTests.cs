@@ -68,6 +68,42 @@ public class ChangelogTests
     }
 }
 
+public class ReadmeTests
+{
+    static string Root([System.Runtime.CompilerServices.CallerFilePath] string here = "") => Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+
+    /// <summary>The parts between the headings, without the last one: it is for developers and in English only.</summary>
+    static List<string> Parts(string file) => File.ReadAllText(Path.Combine(Root(), file)).Replace("\r", "").Split("\n## ").SkipLast(1).ToList();
+
+    static IEnumerable<string> Found(string part, string what) => System.Text.RegularExpressions.Regex.Matches(part, what, System.Text.RegularExpressions.RegexOptions.Multiline).Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal);
+
+    /// <summary>Whether a translation is good is seen only by reading it. This finds what was added or left out in one language.</summary>
+    [Fact]
+    public void Both_languages_say_the_same()
+    {
+        List<string> english = Parts("README.md"), turkish = Parts("README.tr.md");
+        Assert.Equal(english.Count, turkish.Count);
+        foreach ((string e, string t) in english.Zip(turkish))
+        {
+            Assert.Equal(Found(e, @"^(\||- |\d\. )"), Found(t, @"^(\||- |\d\. )"));
+            // Paragraphs, code and the targets of links, except those from one language to the other.
+            Assert.Equal(e.Split("\n\n").Length, t.Split("\n\n").Length);
+            Assert.Equal(Found(e, @"(`[^`\n]+`)"), Found(t, @"(`[^`\n]+`)"));
+            Assert.Equal(Found(e, @"\]\(((?!README)[^)]+)\)"), Found(t, @"\]\(((?!README)[^)]+)\)"));
+        }
+        Assert.Contains("(README.tr.md)", english[0]);
+        Assert.Contains("(README.md)", turkish[0]);
+    }
+
+    [Fact]
+    public void Links_to_files_work()
+    {
+        foreach (string file in (string[])["README.md", "README.tr.md", "THIRD-PARTY.md", "SECURITY.md"])
+            foreach (string to in Found(File.ReadAllText(Path.Combine(Root(), file)), @"\]\((?!https?:)([^)#]+)"))
+                Assert.True(File.Exists(Path.Combine(Root(), to)), file + ": " + to);
+    }
+}
+
 public class SensorSetupTests
 {
     [Fact]

@@ -104,6 +104,8 @@ internal static class Texts
         ["Click"] = "Tıklama", ["Clicking a value"] = "Değere tıklayınca", ["Opens its program"] = "İlgili uygulamayı aç", ["Does nothing"] = "Bir şey yapma",
         ["Shows on the desktop how your PC is doing."] = "Bilgisayarının durumunu masaüstünde gösterir.", ["Update"] = "Güncelleme", ["Check now"] = "Şimdi bak", ["Looking ..."] = "Bakılıyor ...", ["today {0}"] = "bugün {0}", ["Version {0} is available"] = "{0} sürümü çıktı", ["Up to date ({0})"] = "Sürüm güncel ({0})",
         ["No published version seen ({0})"] = "Yayınlanmış bir sürüm görünmüyor ({0})", ["No answer. Check the connection ({0})"] = "Yanıt yok. Bağlantıyı kontrol et ({0})", ["Not checked yet"] = "Henüz bakılmadı", ["Tell me about new versions"] = "Yeni sürümü haber ver",
-        ["Settings and log"] = "Ayarlar ve kayıt", ["Open the folder"] = "Klasörü aç", ["Made with"] = "Kullanılanlar", ["What changed"] = "Neler değişti",
+        ["Settings and log"] = "Ayarlar ve kayıt", ["Open the folder"] = "Klasörü aç", ["Made with"] = "Kullanılanlar",
+        [".NET (Microsoft), LibreHardwareMonitor (MPL 2.0), PawnIO (GPL 2.0), Open-Meteo and GeoNames (CC BY 4.0), Sofia Sans (OFL)"] = ".NET (Microsoft), LibreHardwareMonitor (MPL 2.0), PawnIO (GPL 2.0), Open-Meteo ve GeoNames (CC BY 4.0), Sofia Sans (OFL)",
+        ["PC Panel: © 2026 orcunece, MIT license. All license texts are in the folder of the program."] = "PC Panel: © 2026 orcunece, MIT lisansı. Bütün lisans metinleri programın klasöründedir.", ["What changed"] = "Neler değişti",
     };
 }
