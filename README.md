@@ -12,6 +12,7 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 - Four themes: Graphite, Dusk, Anthracite and Daylight. Color means something: yellow and red for a passed limit, blue and
   green for download and upload.
 - A warning says what is wrong, for how long, and which program uses most. The graph has its color from the moment it began.
+- A warning when a drive says that it wears out or fails. This needs the sensor part (see below).
 - **Details** opens in the place of the cards, so the panel keeps its size. It also shows how much PC Panel itself uses.
 - Light on the PC: while windows cover the panel, the PC is locked or the display is off, it draws nothing. Values are still
   read, so the graphs have no gap.
@@ -87,6 +88,7 @@ Windows Settings, **Apps**, **PC Panel**, **Uninstall**. This removes the panel 
 | Wrong processor temperature | Hardware |
 | No temperature on a drive | Hardware, Drives. Virtual and cloud drives have none |
 | Your network is missing | Hardware, Networks |
+| Something else, and you want help | Settings, About, **Copy** beside "Diagnostics", and paste it into your message. It lists sensors, their sources and errors, without the name of the PC, addresses, cities and programs |
 | The panel does not start | Read `%LOCALAPPDATA%\PcPanel\panel.log` |
 | The panel is too tall | It leaves out program lists and the forecast by itself. Or make the font smaller |
 

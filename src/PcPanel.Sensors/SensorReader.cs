@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using DiskInfoToolkit.Enums.Interop;
 using LibreHardwareMonitor.Hardware;
 using LibreHardwareMonitor.Hardware.Storage;
 using LibreHardwareMonitor.PawnIo;
@@ -20,7 +21,7 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
     private static readonly string Version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
 
     private readonly Dictionary<string, (int Failures, long Next)> parts = [];
-    private sealed class DiskState { public List<SensorValue> Values = []; public long Next, Good; public int Misses; public bool Ever; }
+    private sealed class DiskState { public List<SensorValue> Values = []; public long Next, Good; public int Misses; public bool Ever; public readonly HealthReadings Health = new(); public string? Unit; }
     private readonly Dictionary<string, DiskState> disks = [];
     private Computer? computer;
 
@@ -40,6 +41,8 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
                 if (now >= next && now >= state.Next) ReadDisk(disk, id, state, failures, now);
                 values.Add(new SensorValue(id, "disk", "present", "Disk", 1, SensorMessage.Clean(h.Name), disk.Storage.DriveNumber));
                 values.AddRange(state.Values);
+                if (state.Health.Settled != DriveHealth.Unknown)
+                    values.Add(new SensorValue(id + ServicePicker.HealthPart + (state.Unit ??= HealthReadings.Unit(disk.Storage.SerialNumber, disk.Storage.Model ?? h.Name)), "disk", "health", "Health", (int)state.Health.Settled, SensorMessage.Clean(h.Name), disk.Storage.DriveNumber));
             }
             else if (now >= next && Update(h, id, failures, now)) values.AddRange(Values(h, h.HardwareType == HardwareType.Cpu ? "cpu" : "board", null));
         }
@@ -51,8 +54,14 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
     {
         int number = disk.Storage.DriveNumber;
         // Asking a sleeping hard disk for its temperature would wake it. An SSD has nothing to spin up.
-        if (!disk.Storage.IsSSD && !disk.Storage.IsNVMe && !Awake(number)) { (state.Values, state.Next) = ([], now + DiskInterval); return; }
-        List<SensorValue> read = Update(disk, id, failures, now) ? [.. Values(disk, "disk", number)] : [];
+        if (!disk.Storage.IsSSD && !disk.Storage.IsNVMe && !Awake(number)) 
+        {
+            (state.Values, state.Next) = ([.. state.Values.Where(v => v.Kind == "life")], now + DiskInterval);
+            return;
+        }
+        bool answered = Update(disk, id, failures, now);
+        List<SensorValue> read = answered ? [.. Values(disk, "disk", number)] : [];
+        if (answered) state.Health.Add(Health(disk));
         if (read.Any(v => v is { Kind: "temperature", Value: > 0, Name: "Composite Temperature" or "Temperature" }))
         {
             if (state is { Misses: > 0, Ever: true }) log($"{SensorMessage.Clean(disk.Name)}: temperature is back after {state.Misses} tries");
@@ -64,6 +73,12 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
         state.Next = now + (state.Ever && state.Misses < 24 ? DiskRetry : DiskInterval);
         if (!state.Ever || now - state.Good > DiskMemory) state.Values = read;
     }
+
+    /// <summary>The library reads the record of the disk together with its temperature and judges it.</summary>
+    private static DriveHealth Health(StorageDevice disk) => disk.Storage.Smart?.DiskStatus switch
+    {
+        DiskStatus.Good => DriveHealth.Good, DiskStatus.Caution => DriveHealth.Caution, DiskStatus.Bad => DriveHealth.Bad, _ => DriveHealth.Unknown,
+    };
 
     private Computer Open()
     {

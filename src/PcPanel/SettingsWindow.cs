@@ -712,7 +712,8 @@ internal sealed class SettingsWindow : Window
             Limits("full", "ssd", T("Drive full"), false, () => Highest(Now.Drives.Select(d => (double?)d.UsedPercent), Format.Percent)),
             Limits("mem", "mem", T("Memory and video memory"), false, () => Highest([Snapshot.Percent(Now.MemoryUsed, Now.MemoryTotal), Snapshot.Percent(Now.VideoUsed, Now.VideoTotal)], Format.Percent)),
             Gap(Line(Row(Widths(-1, 0), Label(T("Warning stays after the value is fine again")), Stays())), 12),
-            Line(Row(Widths(-1, 38), Label(T("Warn if the VPN is lost")), Switch(T("Warn if the VPN is lost"), S.WarnVpn, v => { S.WarnVpn = v; Changed(); }))));
+            Line(Row(Widths(-1, 38), Label(T("Warn if the VPN is lost")), Switch(T("Warn if the VPN is lost"), S.WarnVpn, v => { S.WarnVpn = v; Changed(); }))),
+            Line(Row(Widths(-1, 38), Label(T("Warn when a drive wears out or fails")), Switch(T("Warn when a drive wears out or fails"), S.WarnHealth, v => { S.WarnHealth = v; Changed(); }))));
     }
 
     private WrapPanel Stays()
@@ -924,6 +925,7 @@ internal sealed class SettingsWindow : Window
             Field(T("Update"), Row(Widths(-1, 0, 0), Side(Label(state)), get, look)),
             Check(T("Tell me about new versions"), S.LookForUpdates, v => { S.LookForUpdates = v; Changed(); }),
             Field(T("Settings and log"), Push(T("Open the folder"), Opener.OwnFolder)),
+            Copying(),
             Head(T("Made with")), Gap(Quiet("LibreHardwareMonitor (MPL 2.0), PawnIO, Open-Meteo (CC BY 4.0), Sofia Sans (OFL)"), 4), Head(T("What changed")));
         foreach (Release r in Changelog.Read(Changes()))
         {
@@ -942,6 +944,17 @@ internal sealed class SettingsWindow : Window
         }
         return all;
     }
+
+    /// <summary>For a person who helps with a problem: what was found, where it comes from and what went wrong.</summary>
+    private FrameworkElement Copying()
+    {
+        TextBlock said = Quiet(T("Without the name of the PC, addresses, cities and programs."));
+        Button copy = Push(T("Copy"), () => said.Text = T(DiagnosticsText.Copy(panel) ? "Copied. Paste it into a message." : "Another program holds the clipboard. Try again."));
+        AutomationProperties.SetName(copy, T("Copy diagnostics"));
+        return Field(T("Diagnostics"), Row(Widths(-1, 0), Side2(Stack(0, Label(T("Sensors, their sources and errors.")), said)), copy));
+    }
+
+    private static StackPanel Side2(StackPanel text) { text.Margin = new Thickness(0, 2, 16, 2); return text; }
 
     /// <summary>CHANGES.md in the language of the panel; it is inside the program.</summary>
     private string Changes()

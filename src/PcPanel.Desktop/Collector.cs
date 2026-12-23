@@ -18,6 +18,9 @@ public sealed class Collector : IDisposable
     private readonly SourceChooser sources = new();
     private readonly EnergyDay energy;
     private readonly ProgramRanking ranking = new(Environment.ProcessorCount);
+    private readonly PcFacts facts = new();
+    private readonly Peak cpuPeak = new(), gpuPeak = new();
+    private (string Card, string? Date) driver = ("", null);
     private readonly OwnUse ownUse = new(Environment.ProcessorCount, Environment.ProcessId);
     private readonly History cpu = new(), gpu = new(), chipPower = new(), coresPower = new(), gpuPower = new(), restPower = new();
     // Kept while AIDA64 is closed, so the panel does not change its shape then.
@@ -44,6 +47,10 @@ public sealed class Collector : IDisposable
     }
 
     public EnergyDay Energy => energy;
+    public PcFacts Facts => facts;
+    /// <summary>Where a value comes from now, for the diagnostics.</summary>
+    public string SourceOf(string value) => sources.SourceOf(value) switch { "Service" => "sensor service", "PC" or "Windows" => "Windows and drivers", null => "", string other => other };
+    public IReadOnlyList<SensorValue> AllMeasured => Measured;
     public TimeSpan Elapsed => clock.Elapsed;
     /// <summary>Names of the disks with a temperature, for the settings.</summary>
     public IReadOnlyCollection<string> DiskNames => sample?.Disks ?? [.. ServicePicker.DiskNames(Measured).Union(SensorPicker.Disks(aida.Values).Keys, StringComparer.OrdinalIgnoreCase)];
@@ -95,7 +102,8 @@ public sealed class Collector : IDisposable
         double? Pick(string value, TimeSpan at, params (string Source, double? Value)[] all) =>
             sources.Pick(value, at, [.. all.Where(c => c.Source switch { "AIDA64" => feed != FeedState.Missing, "Service" => message is not null, _ => true })]);
         IReadOnlyDictionary<string, Sensor> all = aida.Values;
-        machine.Refresh(now, settings.GraphicsCard);
+        bool detailed = seen && settings.DetailsOpen && settings.Shows("more");
+        machine.Refresh(now, settings.GraphicsCard, detailed);
         MachineReader.Processor? own = machine.LatestProcessor(now);
         MachineReader.Graphics? card = machine.LatestGraphics(now);
         shownCard = card?.Name ?? shownCard;
@@ -129,7 +137,7 @@ public sealed class Collector : IDisposable
 
         bool wantPrograms = (settings.Shows("cpu") && settings.Shows("cpuapps")) || (settings.Shows("mem") && settings.Shows("memapps"));
         // What the panel itself uses is measured only while its card in Details can be seen, from the same list.
-        bool wantOwn = seen && settings.DetailsOpen && settings.Shows("more") && (settings.Shows("own") || settings.Shows("ownsvc"));
+        bool wantOwn = detailed && (settings.Shows("own") || settings.Shows("ownsvc"));
         if (!wantOwn) ownUse.Clear();
         if (seen && (wantPrograms || wantOwn) && (programsAt == TimeSpan.MinValue || now - programsAt >= TimeSpan.FromSeconds(3) || (wantOwn && ownUse.Empty)))
         {
@@ -168,6 +176,16 @@ public sealed class Collector : IDisposable
 
         IReadOnlyDictionary<string, string> disks = SensorPicker.Disks(all);
         IReadOnlyDictionary<string, History> busy = counters.Read(settings.Shows("disk") && settings.Shows("diskactive") ? drives.Volumes.Where(v => v.Kind != DriveKind.Cloud).Select(v => v.Letter) : [], seconds);
+        double? gpuHeat = Choose("gpu temperature", card?.Temperature, SensorPicker.GpuTemperature(all, gpuNumber));
+        // Two sensors do not share a highest value.
+        string? heatFrom = settings.CpuSensor.Length > 0 ? settings.CpuSensor : sources.SourceOf("cpu temperature") is "Service" ? ServicePicker.Cpu(measured, "")?.Id : "AIDA64";
+        cpuPeak.Add(heat, DateTime.Now, heatFrom ?? "");
+        gpuPeak.Add(gpuHeat, DateTime.Now, shown + "|" + sources.SourceOf("gpu temperature"));
+        (int Index, double Load)? busiest = detailed && settings.Shows("busiest") ? system.BusiestCore() : null;
+        if (!detailed) system.ForgetCores();
+        if (card is not null && driver.Card != card.WindowsName) driver = (card.WindowsName, PcFacts.Driver(card.WindowsName) is { } made ? made.Date?.ToString("d", CultureInfo.CurrentCulture) ?? made.Version : null);
+        MachineReader.Extra? extraCard = card?.More;
+        string? Peaked(Peak p) => p.Value is double top ? Format.ShortTemperature(top, settings.Fahrenheit) + " · " + p.At.ToString(p.At.Date == DateTime.Today ? "t" : "g", CultureInfo.CurrentCulture) : null;
         var shot = new Snapshot
         {
             Now = DateTime.Now,
@@ -180,7 +198,9 @@ public sealed class Collector : IDisposable
             CpuPower = chip,
             CpuFan = settings.FanSensor.Length > 0 ? fan?.Value : Pick("cpu fan", now, ("Service", fan?.Value), ("AIDA64", aida.Number(SensorPicker.CpuFan(all)))),
             GpuLoad = gpuLoad,
-            GpuTemperature = Choose("gpu temperature", card?.Temperature, SensorPicker.GpuTemperature(all, gpuNumber)),
+            GpuTemperature = gpuHeat,
+            CpuName = HardwareName.Short(facts.Processor),
+            GpuName = HardwareName.Short(card?.Name ?? shownCard),
             GpuClock = Choose("gpu clock", card?.Clock, SensorPicker.GpuClock(all, gpuNumber)),
             GpuSecondTemperature = second,
             GpuPower = graphicsPower,
@@ -202,14 +222,18 @@ public sealed class Collector : IDisposable
             TopCpu = programs.Cpu,
             TopMemory = programs.Memory,
             Adapters = nics,
-            Drives = [.. drives.Volumes.Select(v => new DriveInfoLine(v.Letter, v.Label, settings.DriveKinds.GetValueOrDefault(v.Letter) is var k && k != DriveKind.Auto ? k : v.Kind,
-                100.0 * (v.Total - v.Free) / v.Total, v.Free, DiskHeat(v), sources.SourceOf("disk " + v.Letter) is "Windows" or "Service" || DiskFor(v) is { Length: > 0 }, busy.GetValueOrDefault(v.Letter)))],
+            Drives = [.. drives.Volumes.Select(v => Well(v, new DriveInfoLine(v.Letter, v.Label, settings.DriveKinds.GetValueOrDefault(v.Letter) is var k && k != DriveKind.Auto ? k : v.Kind,
+                100.0 * (v.Total - v.Free) / v.Total, v.Free, DiskHeat(v), sources.SourceOf("disk " + v.Letter) is "Windows" or "Service" || DiskFor(v) is { Length: > 0 }, busy.GetValueOrDefault(v.Letter))))],
             Details = !seen ? details : details = new Dictionary<string, string?>
             {
                 ["gpu2"] = second is double also ? Format.ShortTemperature(also, settings.Fahrenheit) : null, ["vpnip"] = nics.FirstOrDefault(n => n is { Id: "vpn", Connected: true })?.Address,
                 ["cpuboard"] = Temp("TCPU"), ["mult"] = Unit("SCPUMUL", "x", "0.0"), ["fsb"] = Unit("SCPUFSB", " MHz"), ["vcore"] = volts?.ToString("0.000", CultureInfo.CurrentCulture) is string v ? v + " V" : null, ["vid"] = Unit("VCPUVID", " V", "0.000"),
                 ["gpudyn"] = (card?.Shared ?? Video(SensorPicker.VideoShared(all, gpuNumber))) is long d ? Format.Gigabytes(d) + " GB" : null,
-                ["free"] = Format.Gigabytes(total - used) + " GB", ["virt"] = Format.Percent(commit), ["mclk"] = Unit("SMEMCLK", " MHz"), ["mspd"] = aida["SMEMSPEED"], ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
+                ["free"] = Format.Gigabytes(total - used) + " GB", ["virt"] = Format.Percent(commit), ["mclk"] = Unit("SMEMCLK", " MHz"), ["mspd"] = facts.Memory is { } m && (m.Type ?? m.Speed?.ToString()) is not null ? string.Join(", ", new[] { m.Type, m.Speed is int speed ? $"{speed} MT/s" : null }.OfType<string>()) : aida["SMEMSPEED"], ["memmods"] = facts.Memory?.Sizes,
+                ["threads"] = facts.Cores is int cores ? $"{cores} / {Environment.ProcessorCount}" : null, ["cpumax"] = Peaked(cpuPeak), ["gpumax"] = Peaked(gpuPeak),
+                ["busiest"] = busiest is (int index, double use) ? Format.Percent(use) + (own?.Clocks.TryGetValue(index, out double mhz) == true ? " · " + (mhz / 1000).ToString("0.00", CultureInfo.CurrentCulture) + " GHz" : "") : null,
+                ["gpuvideo"] = extraCard?.Video is double video ? Format.Percent(video) : null, ["gpumclk"] = extraCard?.MemoryClock is double memory ? Format.Number(memory) + " MHz" : null,
+                ["gpufan"] = extraCard?.Fan is double turns ? Format.Number(turns) : null, ["gpuvolt"] = extraCard?.Voltage is double volt ? volt.ToString("0.000", CultureInfo.CurrentCulture) + " V" : null, ["driver"] = driver.Date, ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
                 ["link"] = nics.FirstOrDefault(n => n.Id == "eth")?.LinkSpeed is long s && s > 0 ? (s / 1_000_000) + " Mbps" : null, ["extip"] = aida["SEXTIPADDR"],
                 ["d2"] = extraHeat is double e ? Format.ShortTemperature(e, settings.Fahrenheit) : null, ["board"] = board is double b ? Format.ShortTemperature(b, settings.Fahrenheit) : null, ["aux"] = Temp("TAUX"),
                 ["own"] = Own(ownUse.Panel), ["ownsvc"] = Own(ownUse.Service),
@@ -219,9 +243,15 @@ public sealed class Collector : IDisposable
         // is only closed, its values keep their place.
         (string Id, bool Has)[] parts = [("pwchip", power.Chip is not null), ("pwcores", power.Cores is not null), ("pwgpu", power.Gpu is not null), ("pwrest", power.Rest is not null), ("gpupw", graphicsPower is not null)];
         foreach ((string id, bool has) in parts) if (has) seenAt[id] = now; else if (seenAt.TryGetValue(id, out TimeSpan at) && now - at > SourceChooser.Hold) seenAt.Remove(id);
-        (string Id, bool Has)[] facts = [("power", power.Total is not null), ("gpuload", shot.GpuLoad is not null), ("cputemp", shot.CpuTemperature is not null), ("gputemp", shot.GpuTemperature is not null), ("cpuclock", shot.CpuClock is not null), ("cpupower", shot.CpuPower is not null), ("cpufan", shot.CpuFan is not null), ("gpuclock", shot.GpuClock is not null), ("gpusoc", shot.GpuSecondTemperature is not null), ("vram", shot.VideoUsed is not null), .. shot.Details.Where(d => !d.Key.StartsWith("own")).Select(d => (d.Key, d.Value is not null))];
-        foreach ((string id, bool has) in facts) if (has) known.Add(id);
-        return shot with { Absent = new HashSet<string>([.. parts.Where(p => !seenAt.ContainsKey(p.Id)).Select(p => p.Id), .. facts.Where(f => !known.Contains(f.Id) && (f.Id == "power" || !relied || everLive)).Select(f => f.Id), .. set ? Array.Empty<string>() : ["ownsvc"]]) };
+        (string Id, bool Has)[] answers = [("power", power.Total is not null), ("gpuload", shot.GpuLoad is not null), ("cputemp", shot.CpuTemperature is not null), ("gputemp", shot.GpuTemperature is not null), ("cpuclock", shot.CpuClock is not null), ("cpupower", shot.CpuPower is not null), ("cpufan", shot.CpuFan is not null), ("gpuclock", shot.GpuClock is not null), ("gpusoc", shot.GpuSecondTemperature is not null), ("vram", shot.VideoUsed is not null), .. shot.Details.Where(d => !d.Key.StartsWith("own")).Select(d => (d.Key, d.Value is not null))];
+        foreach ((string id, bool has) in answers) if (has) known.Add(id);
+        return shot with { Absent = new HashSet<string>([.. parts.Where(p => !seenAt.ContainsKey(p.Id)).Select(p => p.Id), .. answers.Where(f => !known.Contains(f.Id) && (f.Id == "power" || !relied || everLive)).Select(f => f.Id), .. set ? Array.Empty<string>() : ["ownsvc"]]) };
+
+        DriveInfoLine Well(Drives.Volume v, DriveInfoLine line)
+        {
+            (DriveHealth health, double? life, string unit) = ServicePicker.Health(measured, v.Disk);
+            return line with { Health = health, Life = v.Kind == DriveKind.Ssd ? life : null, Unit = unit, Model = v.Model };
+        }
 
         static string? Own(OwnUse.Part? p) => p is OwnUse.Part use ? (use.Cpu is double share ? Format.Percent2(share) : Format.None) + " · " + (use.Bytes is long bytes ? Format.Number(bytes / 1048576.0) + " MB" : Format.None) : null;
 

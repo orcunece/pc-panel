@@ -2,6 +2,12 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.9.0 (2026-12-23)
+- A warning when a drive wears out or fails. Details shows the health of each drive and how much of its life an SSD has left.
+- Details knows more about the processor and the graphics: busiest core, highest temperature, video playback, fan and driver.
+- Type, speed and modules of the memory without AIDA64.
+- "Copy diagnostics" on the page About helps to find a problem. It has no name of the PC, no addresses, cities or programs.
+
 ## 0.8.2 (2026-12-23)
 - A warning stays until its value was fine for a while, so the panel does not jump up and down. The page Warnings sets how long.
 

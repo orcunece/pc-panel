@@ -39,6 +39,13 @@ internal static class Demo
         Draw("details", s => s.DetailsOpen = true, s => s);
         Draw("details-anthracite-english", s => { s.DetailsOpen = true; s.Theme = "Anthracite"; s.Language = "en"; }, s => s);
         Draw("details-warning", s => s.DetailsOpen = true, s => Worst(s), lasting: 4330);
+        Draw("health-caution", _ => { }, s => Ill(s, DriveHealth.Caution), lasting: 60);
+        Draw("health-caution-english", s => (s.Language, s.Theme) = ("en", "Daylight"), s => Ill(s, DriveHealth.Caution), lasting: 60);
+        Draw("health-bad", s => s.Theme = "Anthracite", s => Ill(s, DriveHealth.Bad), lasting: 60);
+        Draw("health-seen", s => s.SeenHealth.Add("e"), s => Ill(s, DriveHealth.Caution), lasting: 60);
+        Draw("health-several", _ => { }, s => Ill(Hot(s), DriveHealth.Caution), lasting: 60, openList: true);
+        Draw("health-large", _ => { }, s => Ill(s, DriveHealth.Caution), fontSize: 20, lasting: 60);
+        Draw("details-health", s => s.DetailsOpen = true, s => Ill(s, DriveHealth.Caution), lasting: 60);
         Draw("details-just-opened", s => s.DetailsOpen = true, s => s with { Absent = new HashSet<string> { "ownsvc" }, Details = new Dictionary<string, string?>(s.Details) { ["own"] = Format.None + " · 45 MB" } });
         Draw("details-large", s => s.DetailsOpen = true, s => s, fontSize: 20);
         Draw("hard-values", Many, Worst, lasting: 4330);
@@ -166,6 +173,7 @@ internal static class Demo
         s.Hidden.Add("cold");
     }
 
+    private static Snapshot Ill(Snapshot s, DriveHealth how) => s with { Drives = [s.Drives[0], s.Drives[1] with { Life = 41 }, s.Drives[2] with { Health = how }, s.Drives[3]] };
     private static Snapshot Hot(Snapshot s) => s with { CpuTemperature = 98, CpuLoad = 94, CpuClock = 4100, CpuFan = 2310, CpuHistory = Rise(22, 94), TopCpu = [new("blender", 81), new("chrome", 5.8), new("Code", 4.1)] };
     private static Snapshot Warm(Snapshot s) => s with { CpuTemperature = 92, CpuLoad = 78, CpuClock = 4100, CpuFan = 2310, CpuHistory = Rise(22, 78), TopCpu = [new("blender", 64), new("chrome", 5.8), new("Code", 4.1)], Drives = [s.Drives[0], s.Drives[1], s.Drives[2] with { UsedPercent = 88, FreeBytes = 870L << 30 }, s.Drives[3]] };
 
@@ -254,7 +262,7 @@ internal static class Demo
         WeatherService.State report = weather ?? new WeatherService.State(Weather(settings.Shows("cold")), false);
         PanelView? view = null;
         void Again() => view!.Show(data, state);
-        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, () => { }, Again), _ => report);
+        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, () => { }, _ => { }, Again), _ => report);
         view.Apply(settings, fontSize, 384, 1368);
         view.Show(data, state);
         if (openList) { typeof(PanelView).GetField("issuesOpen", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, true); view.Show(data, state); }
@@ -335,13 +343,13 @@ internal static class Demo
         return new Snapshot
         {
             Now = new DateTime(2027, 1, 5, 9, 41, 16), Machine = Texts.Language == "tr" ? "BİLGİSAYARIM" : "MY-PC", Uptime = new TimeSpan(1, 6, 20, 0), Sensors = FeedState.Live,
-            SecondSensorDisk = "Example SSD 1TB",
+            SecondSensorDisk = "Example SSD 1TB", CpuName = "Ryzen 7 9700X", GpuName = "Example Graphics",
             CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 34, Power = PowerParts.From(34, 19, 4, GpuKind.Integrated), GpuPower = 4, EnergyToday = 0.31, EnergySeconds = 31_000, ChipPowerHistory = Wave(34, 4, 0), CoresPowerHistory = Wave(18, 3, 0), GpuPowerHistory = Wave(4, 1.2, 1), RestPowerHistory = Wave(11, 0.8, 2), CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
             MemoryUsed = 18200L << 20, MemoryTotal = 32100L << 20, VideoUsed = 4700L << 20, VideoTotal = 8192L << 20, CpuHistory = Wave(22, 8, 0), GpuHistory = Wave(28, 7, 1),
             TopCpu = [new("chrome", 5.8), new("Code", 4.1), new("explorer", 1.2)], TopMemory = [new("chrome", 4.4 * (1L << 30)), new("Code", 2.6 * (1L << 30)), new("explorer", 0.4 * (1L << 30))],
             Adapters = [Nic("eth", "192.168.0.20", 1.12, 2.31), Nic("vpn", "10.8.0.2", 1.08, 2.24), Nic("ts", "100.64.0.1", 0, 0), Nic("wsl", "172.16.0.1", 0, 0)],
-            Drives = [new("C", "SYSTEM", DriveKind.Ssd, 41, 1100L << 30, 38, true, Busy(6, 9, 2)), new("D", "DATA", DriveKind.Ssd, 58, 391L << 30, 35, true, Busy(18, 4, 1)), new("E", "BACKUP", DriveKind.Hdd, 72, 2080L << 30, 33, true, Busy(2, 17, 5)), new("G", "Google Drive", DriveKind.Cloud, 24, 76L << 30, null)],
-            Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id switch { "extip" => null, "vcore" => "1.208 V", "gpu2" => "67°", "gpudyn" => "1.2 GB", "free" => "13.5 GB", "virt" => Format.Percent(66), "mclk" => "2800 MHz", "mspd" => "DDR5-5600", "tim" => "46-45-45-90", "ratio" => "84:3", "link" => "2500 Mbps", "vpnip" => "10.8.0.2", "mult" => "46.5x", "fsb" => "100 MHz", "vid" => "1.250 V", "own" => Format.Percent2(0.12) + " · 45 MB", "ownsvc" => Format.Percent2(0.01) + " · 8 MB", _ => "42°" })),
+            Drives = [new("C", "SYSTEM", DriveKind.Ssd, 41, 1100L << 30, 38, true, Busy(6, 9, 2)) { Health = DriveHealth.Good, Life = 98, Unit = "c" }, new("D", "DATA", DriveKind.Ssd, 58, 391L << 30, 35, true, Busy(18, 4, 1)) { Health = DriveHealth.Good, Life = 99, Unit = "d" }, new("E", "BACKUP", DriveKind.Hdd, 72, 2080L << 30, 33, true, Busy(2, 17, 5)) { Health = DriveHealth.Good, Unit = "e" }, new("G", "Google Drive", DriveKind.Cloud, 24, 76L << 30, null)],
+            Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id switch { "extip" => null, "vcore" => "1.208 V", "gpu2" => "67°", "gpudyn" => "1.2 GB", "free" => "13.5 GB", "virt" => Format.Percent(66), "mclk" => "2800 MHz", "mspd" => "DDR5, 5600 MT/s", "memmods" => "2 × 16 GB", "threads" => "8 / 16", "busiest" => Format.Percent(63) + " · " + 4.92.ToString("0.00") + " GHz", "cpumax" => "81° · 08:52", "gpumax" => "69° · 08:55", "gpuvideo" => Format.Percent(12), "gpufan" => "1180", "gpumclk" => "2400 MHz", "gpuvolt" => "0.950 V", "driver" => new DateOnly(2026, 12, 1).ToString("d"), "tim" => "46-45-45-90", "ratio" => "84:3", "link" => "2500 Mbps", "vpnip" => "10.8.0.2", "mult" => "46.5x", "fsb" => "100 MHz", "vid" => "1.250 V", "own" => Format.Percent2(0.12) + " · 45 MB", "ownsvc" => Format.Percent2(0.01) + " · 8 MB", _ => "42°" })),
         };
     }
 

@@ -10,7 +10,7 @@ using static PcPanel.Texts;
 namespace PcPanel;
 
 /// <summary>What a click opens. Null when clicks are turned off.</summary>
-internal sealed record PanelActions(Action Tasks, Action Gpu, Action Aida, Action Service, Action Network, Action<string> Drive, Action<City> Forecast, Action NewVersion, Action Changed);
+internal sealed record PanelActions(Action Tasks, Action Gpu, Action Aida, Action Service, Action Network, Action<string> Drive, Action<City> Forecast, Action NewVersion, Action<DriveInfoLine> Seen, Action Changed);
 
 /// <summary>
 /// Builds the panel from the settings and fills it with values. The parts are built again only when
@@ -21,11 +21,11 @@ internal sealed class PanelView
 {
     public static readonly (string Id, string Group, string Label)[] DetailRows =
     [
-        ("cpuboard", "cpu", "Board sensor"), ("mult", "cpu", "Multiplier"), ("fsb", "cpu", "FSB"), ("vcore", "cpu", "Core voltage"), ("vid", "cpu", "VID"),
-        ("gpu2", "gpu", "Second temperature"), ("gpudyn", "gpu", "Shared memory"),
-        ("free", "mem", "Free memory"), ("virt", "mem", "Virtual memory"), ("mclk", "mem", "Speed"), ("mspd", "mem", "Type"), ("ratio", "mem", "DRAM:FSB ratio"), ("tim", "mem", "Timings"),
+        ("busiest", "cpu", "Busiest core"), ("cpumax", "cpu", "Highest temperature"), ("threads", "cpu", "Cores, threads"), ("cpuboard", "cpu", "Board sensor"), ("mult", "cpu", "Multiplier"), ("fsb", "cpu", "FSB"), ("vcore", "cpu", "Core voltage"), ("vid", "cpu", "VID"),
+        ("gpumax", "gpu", "Highest temperature"), ("gpu2", "gpu", "Second temperature"), ("gpuvideo", "gpu", "Video playback"), ("gpufan", "gpu", "Fan"), ("gpumclk", "gpu", "Memory clock"), ("gpuvolt", "gpu", "Voltage"), ("gpudyn", "gpu", "Shared memory"), ("driver", "gpu", "Driver"),
+        ("mspd", "mem", "Type"), ("memmods", "mem", "Modules"), ("free", "mem", "Free memory"), ("virt", "mem", "Virtual memory"), ("mclk", "mem", "Speed"), ("ratio", "mem", "DRAM:FSB ratio"), ("tim", "mem", "Timings"),
         ("link", "net", "Link speed"), ("vpnip", "net", "VPN address"), ("extip", "net", "External IP"),
-        ("d2", "disk", "Second drive sensor"),
+        ("health", "disk", "Health"), ("d2", "disk", "Second drive sensor"),
         ("board", "board", "Motherboard"), ("aux", "board", "Aux"),
         ("own", "own", "Panel"), ("ownsvc", "own", "Sensor service"),
     ];
@@ -149,8 +149,8 @@ internal sealed class PanelView
     {
         // Hidden weather is not asked for either.
         WeatherService.State w = settings.Shows("weather") ? weather(settings.Cities[city]) : new(null, false);
-        return string.Join('|', revision, data.NewVersion, issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, state.Issues.FirstOrDefault()?.Kind, issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject)) : "",
-            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null))),
+        return string.Join('|', revision, data.NewVersion, issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, state.Issues.FirstOrDefault()?.Kind, state.Issues.FirstOrDefault() is { Kind: IssueKind.Health } ill ? ill.Level + ill.Subject : "", issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject + (i.Kind == IssueKind.Health ? i.Level : null))) : "",
+            string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null) + state["health:" + d.Letter] + (d.Health != DriveHealth.Unknown))), data.CpuName, data.GpuName,
             string.Join(',', data.Absent.Order()), data.GpuSecondName, data.VideoTotal is null, data.TopCpu.Count, data.TopMemory.Count, city, w.Report?.Fetched.UtcTicks, w.Failed, w.Report is null ? w.Tried : null, Today(settings.Cities[city]), settings.DetailsOpen);
     }
 
@@ -380,6 +380,7 @@ internal sealed class PanelView
         {
             case IssueKind.Vpn: return string.Format(T("{0} is disconnected"), data.Adapters.FirstOrDefault(a => a.Id == "vpn")?.Name ?? "VPN");
             case IssueKind.NoSensors: return T(i.Subject == "service" ? "No sensor data. The sensor service does not run" : "No sensor data. Open AIDA64");
+            case IssueKind.Health: return string.Format(T(i.Level == Level.Red ? "Drive {0} reports a failure" : "Drive {0} is wearing out"), i.Subject);
             case IssueKind.Temperature:
                 double over = Format.Degrees(i.Value, settings.Fahrenheit) - Format.Degrees(i.Limit, settings.Fahrenheit);
                 // A warning stays for a few degrees under the limit, so that it does not flicker.
@@ -391,6 +392,7 @@ internal sealed class PanelView
 
     private static string Lasting(Issue i)
     {
+        if (i.Kind == IssueKind.Health) return T(i.Level == Level.Red ? "Back up your files now and replace it." : "It reports problems. Back up what matters.");
         if (i.Calm) return T("Below the limit again.");
         (int h, int m, int s) = Layout.Lasting(i.Lasting);
         return h > 0 && m > 0 ? string.Format(T("For {0} h {1} min."), h, m) : h > 0 ? string.Format(T("For {0} h."), h) : m > 0 ? string.Format(T("For {0} min."), m) : string.Format(T("For {0} seconds."), s);
@@ -409,6 +411,16 @@ internal sealed class PanelView
         IssueKind.Vpn => actions.Network, IssueKind.NoSensors => i.Subject == "service" ? actions.Service : actions.Aida, _ when i.Subject == "gpu" => actions.Gpu, _ when i.Subject.Length == 1 => () => actions.Drive(i.Subject), _ => actions.Tasks,
     };
 
+    /// <summary>The button that hides the first warning of a drive until it gets worse. A failure has none.</summary>
+    private Hit? Seen(Issue? i)
+    {
+        if (i is not { Kind: IssueKind.Health, Level: Level.Amber } || data.Drives.FirstOrDefault(d => d.Letter == i.Subject) is not DriveInfoLine drive) return null;
+        bool banner = ReferenceEquals(i, state.Issues[0]);
+        Brush ink = banner ? look.YellowInk : look.Text;
+        var frame = new Border { BorderBrush = ink, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(look.U(6)), Padding = new Thickness(look.U(9), 0, look.U(9), look.U(1)), Child = Small(() => T("Seen"), ink, true) };
+        return new Hit(look, frame, T("Hide this warning until the drive gets worse"), () => { actions.Seen(drive); actions.Changed(); }) { VerticalAlignment = VerticalAlignment.Center, Over = Look.Fade(ink, 0.15) };
+    }
+
     /// <summary>The worst warning in full. Missing sensors alone are no warning: then the box is quiet.</summary>
     private FrameworkElement Warning()
     {
@@ -420,7 +432,7 @@ internal sealed class PanelView
         TextBlock first = vpn ? Name(() => data.Adapters.FirstOrDefault(a => a.Id == "vpn")?.Name ?? "VPN", null, 15, true) : Txt(() => Say(Top()), bold: true, wrap: true), rest = Txt(() => words[^1], bold: true), more = Txt(() => state.Issues.Count > 1 ? string.Format(T("+{0} more"), state.Issues.Count - 1) : "", bold: true);
         List<TextBlock> texts = [first, rest, more];
         if (several) more.TextDecorations = TextDecorations.Underline;
-        FrameworkElement line = quiet ? Row(10, 1, new Glyph(look.U(18), look.U(18), 20, 20).Add(Icons.Unplugged, null, () => look.Dim), first) : Row(8, 0, vpn ? GiveWay(Row(0, 0, first, rest)) : first, more);
+        FrameworkElement line = quiet ? Row(10, 1, new Glyph(look.U(18), look.U(18), 20, 20).Add(Icons.Unplugged, null, () => look.Dim), first) : Row(8, 0, [vpn ? GiveWay(Row(0, 0, first, rest)) : first, .. Seen(Top()) is Hit seen ? several ? new UIElement[] { seen, more } : [seen] : [more]]);
         FrameworkElement? second = null;
         if (!quiet)
         {
@@ -457,7 +469,7 @@ internal sealed class PanelView
             Issue? Item() => at < state.Issues.Count ? state.Issues[at] : null;
             var dot = new Border { Width = look.U(9), Height = look.U(9), CornerRadius = new CornerRadius(look.U(5)), VerticalAlignment = VerticalAlignment.Center };
             On(() => dot.Background = look.For(Item()?.Level ?? Level.Ok, look.Dim));
-            list.Children.Add(At(Click(Row(9, 1, dot, Txt(() => Item() is Issue i ? Say(i) : "", wrap: true)), "", () => { if (Item() is Issue i) ActionFor(i)(); }), top: at > 1 ? 5 : 0));
+            list.Children.Add(At(Click(Row(9, 1, [dot, Txt(() => Item() is Issue i ? Say(i) : "", wrap: true), .. Seen(Item()) is Hit button ? new UIElement[] { button } : []]), "", () => { if (Item() is Issue i) ActionFor(i)(); }), top: at > 1 ? 5 : 0));
         }
         issueList = At(Card(list, topAndBottom: 10), top: settings.Spacing);
         return Column(box, issueList);
@@ -862,8 +874,10 @@ internal sealed class PanelView
             var bar = new Bar(look, look.U(6));
             TextBlock percent = End(Txt(() => Format.Percent(D().UsedPercent), bold: true));
             On(() => { percent.Foreground = look.For(Full(), look.Text); bar.Set(D().UsedPercent, look.For(Full(), look.Fill)); });
-            if (settings.Icons) Cell(18, Icon(first.Kind switch { DriveKind.Ssd => "ssd", DriveKind.Hdd => "hdd", _ => "cloud" }, look.Dim, 17));
-            Cell(13, Txt(() => letter, bold: true));
+            // A drive that is not well keeps its color, also after its warning was seen.
+            Level ill = state["health:" + letter];
+            if (settings.Icons) Cell(18, Icon(first.Kind switch { DriveKind.Ssd => "ssd", DriveKind.Hdd => "hdd", _ => "cloud" }, look.For(ill, look.Dim), 17));
+            Cell(13, Txt(() => letter, look.For(ill, look.Text), bold: true));
             Cell(free ? warm ? 62 : 92 : double.NaN, bar);
             Cell(44, percent, !free && !active && !warm);
             if (free)
@@ -910,20 +924,44 @@ internal sealed class PanelView
         var list = new StackPanel();
         foreach (var group in DetailRows.Where(r => settings.Shows(r.Id) && !Absent(r.Id)).GroupBy(r => r.Group))
         {
-            StackPanel rows = Column(At(Row(8, 1, Icon(DetailIcon(group.Key), look.Icon), Title(SectionName(group.Key))), bottom: 3));
-            foreach ((string id, string _, string label) in group)
+            TextBlock model = Name(() => group.Key switch { "cpu" => data.CpuName, "gpu" => data.GpuName, _ => "" }, look.Dim);
+            model.HorizontalAlignment = HorizontalAlignment.Right;
+            StackPanel rows = Column(At(Row(8, 2, Icon(DetailIcon(group.Key), look.Icon), Title(SectionName(group.Key)), model), bottom: 3));
+            void Line(FrameworkElement name, TextBlock value)
             {
-                string Label() => id switch { "d2" when data.SecondSensorDisk is string disk => string.Format(T("{0}, sensor 2"), disk), "gpu2" => T(data.GpuSecondName), _ => T(label) };
-                Grid row = Row(12, 1, Small(Label, look.Dim), Name(() => data.Details.GetValueOrDefault(id) ?? Format.None));
-                ((FrameworkElement)row.Children[1]).HorizontalAlignment = HorizontalAlignment.Right;
+                value.HorizontalAlignment = HorizontalAlignment.Right;
+                Grid row = Row(12, 1, name, value);
                 row.Height = look.U(24);
                 rows.Children.Add(row);
             }
+            foreach ((string id, string _, string label) in group)
+            {
+                if (id == "health")
+                {
+                    foreach (DriveInfoLine d in Shown(data.Drives).Where(d => d.Health != DriveHealth.Unknown || state["health:" + d.Letter] != Level.Ok))
+                    {
+                        string letter = d.Letter;
+                        Level level = state["health:" + letter];
+                        Line(Small(() => string.Format(T("Health of {0}"), letter), look.Dim), Name(() => Condition(letter), look.For(level, look.Text), bold: level != Level.Ok));
+                    }
+                    continue;
+                }
+                string Label() => id switch { "d2" when data.SecondSensorDisk is string disk => string.Format(T("{0}, sensor 2"), disk), "gpu2" => T(data.GpuSecondName), _ => T(label) };
+                Line(Small(Label, look.Dim), Name(() => data.Details.GetValueOrDefault(id) ?? Format.None));
+            }
+            // Only the head: no drive says how it is.
+            if (rows.Children.Count == 1) continue;
             Hit card = Card(rows);
             card.Padding = new Thickness(look.U(14), look.U(10), look.U(14), look.U(7));
             list.Children.Add(At(card, top: list.Children.Count > 0 ? settings.Spacing : 0));
         }
         return list;
+    }
+
+    private string Condition(string letter)
+    {
+        string word = T(state["health:" + letter] switch { Level.Red => "fails", Level.Amber => "wears out", _ => "good" });
+        return data.Drives.FirstOrDefault(d => d.Letter == letter)?.Life is double life ? string.Format(T("{0}, {1} of its life left"), word, Format.Percent(life)) : word;
     }
 
     private FrameworkElement Bottom(bool details)

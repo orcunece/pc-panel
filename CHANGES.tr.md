@@ -2,6 +2,12 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.9.0 (2026-12-23)
+- Bir disk yıpranınca veya arızalanınca panel uyarıyor. Ayrıntılar her diskin sağlığını ve SSD'nin kalan ömrünü gösteriyor.
+- Ayrıntılar'da işlemci ve ekran kartı için daha çok bilgi var: en yoğun çekirdek, en yüksek sıcaklık, video oynatma, fan ve sürücü.
+- Belleğin türü, hızı ve modülleri AIDA64 olmadan görünüyor.
+- Hakkında sayfasındaki "Tanı bilgisi" sorun aramaya yardım ediyor. İçinde bilgisayar adı, adres, şehir ve program adı yok.
+
 ## 0.8.2 (2026-12-23)
 - Uyarı, değer bir süre düzgün kalınca kayboluyor, böylece panel yukarı aşağı zıplamıyor. Süre Uyarılar sayfasında seçiliyor.
 

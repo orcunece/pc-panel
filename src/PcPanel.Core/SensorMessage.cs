@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace PcPanel.Core;
 
 /// <param name="Part">cpu, board or disk.</param>
-/// <param name="Kind">temperature, fan, voltage, life (percent left of an SSD) or present (a disk, also while it sleeps).</param>
+/// <param name="Kind">temperature, fan, voltage, life (percent left of an SSD), health (a number of <see cref="DriveHealth"/>) or present (a disk, also while it sleeps).</param>
 /// <param name="Disk">Number Windows gives the physical disk.</param>
 public sealed record SensorValue(string Id, string Part, string Kind, string Name, double Value, string Hardware = "", int? Disk = null);
 
@@ -96,6 +96,18 @@ public static class ServicePicker
     {
         int?[] same = [.. all.Where(s => s.Part == "disk" && s.Hardware.Trim().Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)).Select(s => s.Disk).Distinct()];
         return same.Length == 1 ? Disk(all, same[0]) : null;
+    }
+
+    /// <summary>In the id of a health value the drive itself follows after this.</summary>
+    public const string HealthPart = "/health/";
+
+    /// <summary>What the disk says about itself, and the percent of its life that is left when it is an SSD.</summary>
+    public static (DriveHealth Health, double? Life, string Unit) Health(IReadOnlyList<SensorValue> all, int? disk)
+    {
+        SensorValue? Of(string kind) => disk is null ? null : all.FirstOrDefault(s => s.Part == "disk" && s.Disk == disk && s.Kind == kind);
+        SensorValue? health = Of("health");
+        string unit = health?.Id.LastIndexOf(HealthPart, StringComparison.Ordinal) is >= 0 and int at ? health.Id[(at + HealthPart.Length)..] : "";
+        return (health?.Value is 1 or 2 or 3 ? (DriveHealth)(int)health.Value : DriveHealth.Unknown, Of("life")?.Value is >= 0 and <= 100 and double life ? life : null, unit);
     }
 
     public static IReadOnlyList<string> DiskNames(IReadOnlyList<SensorValue> all) => [.. all.Where(s => s.Part == "disk").Select(s => s.Hardware.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)];

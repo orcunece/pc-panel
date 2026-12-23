@@ -11,7 +11,7 @@ internal static class Opener
     private static void Start(string file, string arguments = "")
     {
         try { Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = true })?.Dispose(); }
-        catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException) { Store.Log($"could not open {Path.GetFileName(file)}: {e.Message}"); }
+        catch (Exception e) when (e is Win32Exception or FileNotFoundException or InvalidOperationException) { Store.Log($"could not open {(Uri.TryCreate(file, UriKind.Absolute, out Uri? page) && !page.IsFile ? page.Scheme + ":" + page.Host : Path.GetFileName(file))}: {e.GetType().Name} {(e as Win32Exception)?.NativeErrorCode}"); }
     }
 
     public static void NewVersion() => Start(Updates.PageUrl);

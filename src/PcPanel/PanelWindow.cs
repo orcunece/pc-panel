@@ -52,7 +52,7 @@ internal sealed class PanelWindow : Window
         ShowActivated = false;
         Background = Brushes.Transparent;
 
-        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, () => OpenSettings(SettingsWindow.About), () => { Redraw(); SaveSoon(); }), weather.Get);
+        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, () => OpenSettings(SettingsWindow.About), d => Settings.SeenHealth.Add(assessor.HealthKey(d)), () => { Redraw(); SaveSoon(); }), weather.Get);
         Content = view.Root;
 
         layer = new DesktopLayer(this) { MeasureHeight = Fit };
@@ -153,7 +153,10 @@ internal sealed class PanelWindow : Window
     private void Redraw()
     {
         // Warnings count the time also while nobody looks.
+        int seenDrives = Settings.SeenHealth.Count;
         Assessment state = assessor.Assess(snapshot, Settings, collector.Elapsed);
+        // A drive that is fine again is taken off the list of those the person has seen.
+        if (Settings.SeenHealth.Count != seenDrives) SaveSoon();
         NoteWarnings(state);
         if (seen && view.Show(snapshot, state)) layer.Place();
     }

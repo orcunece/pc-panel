@@ -25,7 +25,15 @@ public sealed record ProgramUse(string Name, double Value);
 
 public sealed record AdapterInfo(string Id, string Name, bool Exists, bool Connected, string? Address, double? Down, double? Up, long? LinkSpeed, History DownHistory, History UpHistory);
 
-public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, double UsedPercent, long FreeBytes, double? Temperature, bool HasSensor = true, History? Activity = null);
+public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, double UsedPercent, long FreeBytes, double? Temperature, bool HasSensor = true, History? Activity = null)
+{
+    public DriveHealth Health { get; init; }
+    /// <summary>Percent of its life an SSD has left.</summary>
+    public double? Life { get; init; }
+    /// <summary>Which drive it is, from <see cref="HealthReadings.Unit"/>: two letters can be on one.</summary>
+    public string Unit { get; init; } = "";
+    public string Model { get; init; } = "";
+}
 
 public sealed record DetailLine(string Id, string Group, string? Value);
 
@@ -59,6 +67,8 @@ public sealed record Snapshot
     public History CoresPowerHistory { get; init; } = new();
     public History GpuPowerHistory { get; init; } = new();
     public History RestPowerHistory { get; init; } = new();
+    public string CpuName { get; init; } = "";
+    public string GpuName { get; init; } = "";
     public string GpuSecondName { get; init; } = "SoC";
     /// <summary>Name of the disk with a second sensor.</summary>
     public string? SecondSensorDisk { get; init; }
@@ -77,4 +87,21 @@ public sealed record Snapshot
     public IReadOnlyDictionary<string, string?> Details { get; init; } = new Dictionary<string, string?>();
 
     public static double? Percent(long? used, long? total) => used is long u && total is long t && t > 0 ? 100.0 * u / t : null;
+}
+
+/// <summary>The highest value since the panel started, and when it was.</summary>
+public sealed class Peak
+{
+    private string of = "";
+    public double? Value { get; private set; }
+    public DateTime At { get; private set; }
+
+    /// <param name="source">Another sensor or card starts from nothing.</param>
+    public void Add(double? value, DateTime at, string source)
+    {
+        // A moment without a value says nothing about the sensor.
+        if (value is null) return;
+        if (source != of) (of, Value) = (source, null);
+        if (value is double v && (Value is not double top || v > top)) (Value, At) = (v, at);
+    }
 }

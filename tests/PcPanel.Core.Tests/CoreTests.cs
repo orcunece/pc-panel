@@ -755,3 +755,184 @@ public class OwnUseTests
         Assert.True(u.Empty); Assert.Null(u.Panel);
     }
 }
+
+public class HealthTests
+{
+    static TimeSpan S(double s) => TimeSpan.FromSeconds(s);
+    static Snapshot With(params DriveInfoLine[] d) => new() { Sensors = FeedState.Live, Drives = d };
+    static DriveInfoLine Drive(DriveHealth h, string letter = "E", string unit = "u1") => new(letter, "", DriveKind.Hdd, 10, 1, 30) { Health = h, Unit = unit, Model = "Example" };
+
+    static List<Issue> Run(Assessor a, Settings s, DriveHealth h, double from, double to, string unit = "u1")
+    {
+        List<Issue> last = [];
+        for (double t = from; t <= to; t++) last = [.. a.Assess(With(Drive(h, unit: unit)), s, S(t)).Issues];
+        return last;
+    }
+
+    [Fact]
+    public void One_reading_is_not_enough()
+    {
+        var r = new HealthReadings();
+        void Read(DriveHealth now, DriveHealth settled) { r.Add(now); Assert.Equal(settled, r.Settled); }
+        Read(DriveHealth.Caution, DriveHealth.Unknown); Read(DriveHealth.Unknown, DriveHealth.Unknown); Read(DriveHealth.Good, DriveHealth.Good);
+        Read(DriveHealth.Bad, DriveHealth.Good); Read(DriveHealth.Good, DriveHealth.Good); Read(DriveHealth.Bad, DriveHealth.Good);
+        // No answer in between, for example while the disk sleeps, confirms nothing.
+        for (int i = 0; i < 5; i++) Read(DriveHealth.Unknown, DriveHealth.Good);
+        Read(DriveHealth.Bad, DriveHealth.Bad);
+        Read(DriveHealth.Good, DriveHealth.Bad); Read(DriveHealth.Good, DriveHealth.Good);
+    }
+
+    [Fact]
+    public void Warns_at_once_and_goes_after_the_time_of_the_settings()
+    {
+        var a = new Assessor(); var s = new Settings { WarningStays = 300 };
+        Assert.Empty(Run(a, s, DriveHealth.Good, 0, 5));
+        Issue i = Assert.Single(Run(a, s, DriveHealth.Caution, 6, 6));
+        Assert.Equal((IssueKind.Health, Level.Amber, "E"), (i.Kind, i.Level, i.Subject));
+        Assert.Equal(Level.Red, Assert.Single(Run(a, s, DriveHealth.Bad, 7, 50)).Level);
+        Assert.Single(Run(a, s, DriveHealth.Good, 51, 350));
+        Assert.Empty(Run(a, s, DriveHealth.Good, 351, 352));
+    }
+
+    [Fact]
+    public void Without_an_answer_the_last_state_stays()
+    {
+        var a = new Assessor(); var s = new Settings();
+        Assert.Empty(Run(a, s, DriveHealth.Unknown, 0, 200));
+        Assert.Single(Run(a, s, DriveHealth.Caution, 201, 250));
+        // The service is silent: neither a state nor the drive itself is known.
+        Assert.Single(Run(a, s, DriveHealth.Unknown, 251, 900, ""));
+    }
+
+    [Fact]
+    public void Seen_hides_the_first_warning_until_it_gets_worse()
+    {
+        var a = new Assessor(); var s = new Settings();
+        Run(a, s, DriveHealth.Caution, 0, 5);
+        s.SeenHealth.Add(a.HealthKey(Drive(DriveHealth.Caution)));
+        s = Settings.FromJson(s.ToJson());
+        Assert.Empty(Run(a, s, DriveHealth.Caution, 6, 10));
+        Assert.Equal(Level.Amber, a.Assess(With(Drive(DriveHealth.Caution)), s, S(11))["health:E"]);
+        // Another drive of the same model under the same letter was not seen.
+        Assert.Single(Run(a, s, DriveHealth.Caution, 12, 13, "u2"));
+        Assert.Equal(Level.Red, Assert.Single(Run(a, s, DriveHealth.Bad, 14, 20)).Level);
+        // Fine again and then worse once more: the person has not seen that.
+        Run(a, s, DriveHealth.Good, 21, 100);
+        Assert.Empty(s.SeenHealth);
+        Assert.Single(Run(a, s, DriveHealth.Caution, 101, 102));
+        s.WarnHealth = false;
+        Assert.Empty(Run(a, s, DriveHealth.Bad, 103, 110));
+    }
+
+    [Fact]
+    public void Two_letters_on_one_drive_warn_once()
+    {
+        var a = new Assessor(); var s = new Settings();
+        s.Hidden.Add("drv:D");
+        DriveInfoLine[] all = [Drive(DriveHealth.Bad, "D"), Drive(DriveHealth.Bad, "E"), Drive(DriveHealth.Caution, "F", "u3")];
+        Assert.Equal(["E", "F"], a.Assess(With(all), s, S(0)).Issues.Select(i => i.Subject));
+        s.Hidden.Remove("drv:D");
+        Assessment now = a.Assess(With(all), s, S(1));
+        Assert.Equal(["D", "F"], now.Issues.Select(i => i.Subject));
+        Assert.Equal(Level.Red, now["health:E"]);
+    }
+
+    [Theory] [InlineData(1, DriveHealth.Good)] [InlineData(3, DriveHealth.Bad)] [InlineData(0, DriveHealth.Unknown)] [InlineData(7, DriveHealth.Unknown)] [InlineData(2.5, DriveHealth.Unknown)]
+    public void Comes_from_the_service(double sent, DriveHealth read)
+    {
+        SensorMessage m = SensorMessage.FromJson(new SensorMessage("1", null, [new("/x/0/health/ab12", "disk", "health", "Health", sent, "Example", 2), new("/x/0/l", "disk", "life", "Life", 98, "Example", 2)]).ToJson())!;
+        Assert.Equal((read, (double?)98.0, "ab12"), ServicePicker.Health(m.Sensors, 2));
+        Assert.Equal((DriveHealth.Unknown, (double?)null, ""), ServicePicker.Health(m.Sensors, 1));
+        Assert.Equal((DriveHealth.Unknown, (double?)null, ""), ServicePicker.Health(m.Sensors, null));
+    }
+
+    [Fact]
+    public void The_serial_number_is_not_told()
+    {
+        string unit = HealthReadings.Unit("S6B0NL0T9", "Example SSD");
+        Assert.Equal((16, unit), (unit.Length, HealthReadings.Unit(" S6B0NL0T9 ", "Example SSD ")));
+        Assert.NotEqual(unit, HealthReadings.Unit("S6B0NL0T8", "Example SSD"));
+        Assert.DoesNotContain("S6B0", unit, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Highest_value_belongs_to_one_sensor()
+    {
+        var p = new Peak(); var at = new DateTime(2027, 1, 5);
+        p.Add(70, at, "a"); p.Add(60, at.AddHours(1), "a"); p.Add(null, at.AddHours(2), "b");
+        Assert.Equal((70.0, at), (p.Value!.Value, p.At));
+        p.Add(50, at.AddHours(3), "b");
+        Assert.Equal((50.0, at.AddHours(3)), (p.Value!.Value, p.At));
+    }
+}
+
+public class HardwareTests
+{
+    [Theory]
+    [InlineData("AMD Ryzen 7 8845HS w/ Radeon 780M Graphics", "Ryzen 7 8845HS")]
+    [InlineData("AMD Ryzen 7 7800X3D 8-Core Processor            ", "Ryzen 7 7800X3D")]
+    [InlineData("Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz", "Core i7-9700K")]
+    [InlineData("13th Gen Intel(R) Core(TM) i7-13700K", "Core i7-13700K")]
+    [InlineData("Intel(R) Core(TM) Ultra 7 155H", "Core Ultra 7 155H")]
+    [InlineData("AMD Radeon(TM) 780M Graphics", "Radeon 780M")]
+    [InlineData("NVIDIA GeForce RTX 4070 Ti SUPER", "GeForce RTX 4070 Ti SUPER")]
+    [InlineData("Intel(R) UHD Graphics 770", "UHD Graphics 770")]
+    [InlineData("AMD Radeon(TM) Graphics", "Radeon")]
+    [InlineData("Intel(R) Graphics", "Intel")]
+    [InlineData("", "")] [InlineData(null, "")]
+    public void Short_names(string? whole, string expected) => Assert.Equal(expected, HardwareName.Short(whole));
+
+    static byte[] Module(ushort size, byte type, ushort speed, ushort now, uint large = 0)
+    {
+        var s = new byte[0x5C];
+        (s[0], s[1], s[0x12]) = (17, (byte)s.Length, type);
+        BitConverter.TryWriteBytes(s.AsSpan(0x0C), size); BitConverter.TryWriteBytes(s.AsSpan(0x15), speed); BitConverter.TryWriteBytes(s.AsSpan(0x20), now); BitConverter.TryWriteBytes(s.AsSpan(0x1C), large);
+        return [.. s, .. "DIMM 0\0BANK 0\0\0"u8];
+    }
+    static byte[] Table(params byte[][] parts) => [.. new byte[8], 0, 4, 0, 0, 0, 0, .. parts.SelectMany(p => p), 127, 4, 0, 0, 0, 0];
+
+    [Fact]
+    public void Memory_of_the_board()
+    {
+        MemoryModules m = MemoryModules.Read(Table(Module(16384, 0x22, 5600, 5200), Module(0, 2, 0, 0), Module(16384, 0x22, 5600, 5200)))!;
+        Assert.Equal(("DDR5", 5200, "2 × 16 GB"), (m.Type, m.Speed, m.Sizes));
+        m = MemoryModules.Read(Table(Module(0x7FFF, 0x1A, 3200, 0, 65536), Module(8192, 0x1A, 2666, 0)))!;
+        Assert.Equal(("DDR4", 2666, "1 × 64, 1 × 8 GB"), (m.Type, m.Speed, m.Sizes));
+        m = MemoryModules.Read(Table(Module(4096, 2, 0, 0)))!;
+        Assert.Equal((null, null, "1 × 4 GB"), (m.Type, m.Speed, m.Sizes));
+    }
+
+    [Fact]
+    public void Damaged_memory_table_gives_nothing()
+    {
+        Assert.Null(MemoryModules.Read([]));
+        Assert.Null(MemoryModules.Read(Table()));
+        byte[] good = Table(Module(16384, 0x22, 5600, 5600));
+        for (int cut = 0; cut < good.Length; cut++) MemoryModules.Read(good.AsSpan(0, cut));
+        Assert.Null(MemoryModules.Read([.. new byte[8], 17, 0, 0, 0]));
+        Assert.Null(MemoryModules.Read([.. new byte[8], 17, 200, 0, 0]));
+    }
+}
+
+public class DiagnosticsTests
+{
+    [Fact]
+    public void Lines_stand_in_columns_and_nothing_private_is_left()
+    {
+        string text = Diagnostics.Write("PC Panel 1.0.0", [("Processor", [new("temperature", "64°", "service"), new("fan", "1450")]), ("Empty", [])],
+            ["12:00:00 window HwndWrapper[SecretApp;;3ac0] was under the panel: sent back", "12:00:01 ERROR System.IO.IOException: 'C:\\Users\\Some Body\\AppData\\Local\\PcPanel\\settings.json' on MY-PC", "12:00:02 no answer from 192.168.7.20, fe80::1c2b:3d4e:5f60, 10-7B-44-AA-BB-CC, a.b@example.org", "12:00:03 \\\\server\\share and new york, Ankara-Office VPN", "12:00:04 could not open https://weather.example/en/48.8534/2.3488?day=1"],
+            ["MY-PC", "Some Body", "York", "New York", "Ankara-Office VPN", null, "", " ", "x"]);
+        Assert.Contains("  temperature  64°   service\n", text.Replace("\r", ""));
+        Assert.DoesNotContain("Empty", text);
+        foreach (string gone in new[] { "Some Body", "MY-PC", "192.168", "fe80", "10-7B", "example.org", "server", "share", "york", "Ankara", "SecretApp", "48.85" }) Assert.DoesNotContain(gone, text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("C:\\Users\\...\\AppData\\Local\\PcPanel\\settings.json", text);
+        Assert.Contains("12:00:01 ERROR System.IO.IOException", text);
+    }
+
+    [Fact]
+    public void Versions_times_and_words_with_a_name_inside_stay()
+    {
+        const string Line = "driver 32.0.32031.5009, 09:12:44, Datalogger, /amdcpu/0/temperature/2, Core (Tctl/Tdie)";
+        Assert.Equal(Line, Diagnostics.Clean(Line, ["DATA", "logger", "core2"]));
+    }
+}

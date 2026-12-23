@@ -75,6 +75,9 @@ public sealed class Settings
     public bool LockPosition { get; set; } = true;
     public bool Clicks { get; set; } = true;
     public bool WarnVpn { get; set; } = true;
+    public bool WarnHealth { get; set; } = true;
+    /// <summary>Drives whose first warning the person has seen: it comes back only when the drive gets worse.</summary>
+    public HashSet<string> SeenHealth { get; set; } = [];
     /// <summary>Seconds a value must be below its limit without a break before its warning goes.</summary>
     public int WarningStays { get; set; } = 60;
     public int TopCpu { get; set; } = 3;
@@ -232,6 +235,7 @@ public sealed class Settings
         Cities = [.. (Cities ?? []).Where(c => c is not null && !string.IsNullOrWhiteSpace(c.Name)).Take(MaxCities)];
         if (Cities.Count == 0) Cities = new Settings().Cities;
         Hidden ??= [];
+        SeenHealth ??= [];
         Order = Complete(Order, SectionIds);
         AdapterOrder = Complete(AdapterOrder, AdapterIds);
         (FanSensor, MainAdapter, VpnAdapter, KnownVpn, CpuSensor, GraphicsCard) = (FanSensor ?? "", MainAdapter ?? "", VpnAdapter ?? "", KnownVpn ?? "", CpuSensor ?? "", GraphicsCard ?? "");

@@ -50,7 +50,7 @@ public sealed class LevelWatch
     public bool Calm(string id) => entries.TryGetValue(id, out Entry? e) && e.CalmSince is not null;
 }
 
-public enum IssueKind { Temperature, Space, Vpn, NoSensors }
+public enum IssueKind { Temperature, Space, Vpn, NoSensors, Health }
 
 /// <param name="Subject">cpu, gpu, mem, vram, vpn, sensors, service or a drive letter.</param>
 /// <param name="Limit">The first limit.</param>
@@ -64,6 +64,8 @@ public sealed record Issue(IssueKind Kind, Level Level, string Subject, double V
         _ when Calm => 5,
         IssueKind.NoSensors => 0,
         IssueKind.Vpn => 15,
+        // A drive that fails comes before everything, one that wears out before a full or warm one.
+        IssueKind.Health => Level == Level.Red ? 25 : 12,
         IssueKind.Temperature => (int)Level * 10,
         _ => (int)Level * 10 - 1,
     };
@@ -79,8 +81,18 @@ public sealed record Assessment(IReadOnlyList<Issue> Issues, IReadOnlyDictionary
 public sealed class Assessor
 {
     private readonly LevelWatch watch = new();
+    private readonly HealthWatch health = new();
     private bool vpnSeen;
     private TimeSpan? vpnLost;
+
+    private readonly Dictionary<string, (string Model, string Unit)> units = [];
+
+    /// <summary>The drive itself, not its letter. While the service is silent the last one stays, as long as the model is the same.</summary>
+    public string HealthKey(DriveInfoLine d)
+    {
+        if (d.Unit.Length > 0) units[d.Letter] = (d.Model, d.Unit);
+        return units.TryGetValue(d.Letter, out var last) && last.Model == d.Model ? last.Unit : $"{d.Letter}|{d.Model}";
+    }
 
     public Assessment Assess(Snapshot s, Settings settings, TimeSpan now)
     {
@@ -101,11 +113,21 @@ public sealed class Assessor
         if (settings.Shows("gpu")) Check("gpu", IssueKind.Temperature, "gpu", s.GpuTemperature, "gpu", 3);
         if (settings.Shows("mem") && settings.Shows("ram")) Check("mem", IssueKind.Space, "mem", Snapshot.Percent(s.MemoryUsed, s.MemoryTotal), "mem", 1);
         if (settings.Shows("gpu") && settings.Shows("vram")) Check("vram", IssueKind.Space, "vram", Snapshot.Percent(s.VideoUsed, s.VideoTotal), "mem", 1);
+        var warned = new HashSet<string>();
         if (settings.Shows("disk"))
             foreach (DriveInfoLine d in s.Drives.Where(d => settings.Shows("drv:" + d.Letter)))
             {
                 Check("full:" + d.Letter, IssueKind.Space, d.Letter, d.UsedPercent, "full", 1, d.FreeBytes);
                 Check("temp:" + d.Letter, IssueKind.Temperature, d.Letter, d.Temperature, "disk", 3);
+                string key = HealthKey(d);
+                DriveHealth settled = health.Update(key, d.Health, now, stays);
+                if (settled == DriveHealth.Good) settings.SeenHealth.Remove(key);
+                Level level = settled switch { DriveHealth.Bad => Level.Red, DriveHealth.Caution => Level.Amber, _ => Level.Ok };
+                levels["health:" + d.Letter] = level;
+                if (level == Level.Ok || !settings.WarnHealth || (level == Level.Amber && settings.SeenHealth.Contains(key))) continue;
+                // Two letters on one drive are one warning.
+                if (!warned.Add(key)) continue;
+                issues.Add(new Issue(IssueKind.Health, level, d.Letter));
             }
 
         AdapterInfo? vpn = s.Adapters.FirstOrDefault(a => a.Id == "vpn");

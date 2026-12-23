@@ -75,6 +75,19 @@ internal static class Store
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log($"{Path.GetFileName(file)} not saved: {e.Message}"); return false; }
     }
 
+    /// <summary>The last lines since the start, for the diagnostics. Of an error only its first line.</summary>
+    public static IReadOnlyList<string> LastLines(int most)
+    {
+        try
+        {
+            if (!File.Exists(LogFile)) return [];
+            string[] lines = [.. File.ReadAllLines(LogFile).Where(l => l.Length > 19 && char.IsDigit(l[0]) && l[4] == '-' && l[13] == ':')];
+            int start = Array.FindLastIndex(lines, l => l.Contains(" start ", StringComparison.Ordinal) && l.Contains("Windows", StringComparison.Ordinal));
+            return [.. lines.Skip(Math.Max(0, start)).TakeLast(most)];
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
     public static void Log(string text)
     {
         try

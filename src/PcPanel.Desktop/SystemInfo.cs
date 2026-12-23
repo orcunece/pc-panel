@@ -34,6 +34,37 @@ public sealed class SystemInfo
         return first || dTotal <= 0 ? null : Math.Clamp(100.0 * (dTotal - dIdle) / dTotal, 0, 100);
     }
 
+    private long[] coresBefore = [];
+
+    /// <summary>The logical processor with the highest load since the last call. Null at the first call and after <see cref="ForgetCores"/>.</summary>
+    public (int Index, double Load)? BusiestCore()
+    {
+        const int ProcessorPerformance = 8, Entry = 48;
+        int size = Entry * Math.Min(Environment.ProcessorCount, 64);
+        nint buffer = Marshal.AllocHGlobal(size);
+        try
+        {
+            if (NtQuerySystemInformation(ProcessorPerformance, buffer, size, out int got) != 0) return null;
+            int count = Math.Min(got, size) / Entry;
+            var now = new long[count * 2];
+            (int, double)? best = null;
+            for (int i = 0; i < count; i++)
+            {
+                // Idle, kernel (with idle) and user time.
+                long idle = Marshal.ReadInt64(buffer, i * Entry), total = Marshal.ReadInt64(buffer, i * Entry + 8) + Marshal.ReadInt64(buffer, i * Entry + 16);
+                (now[i * 2], now[i * 2 + 1]) = (idle, total);
+                if (coresBefore.Length != now.Length || total <= coresBefore[i * 2 + 1]) continue;
+                double load = Math.Clamp(100.0 * (1 - (idle - coresBefore[i * 2]) / (double)(total - coresBefore[i * 2 + 1])), 0, 100);
+                if (best is not (_, double most) || load > most) best = (i, load);
+            }
+            coresBefore = now;
+            return best;
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    public void ForgetCores() => coresBefore = [];
+
     public static (long Used, long Total, double CommitPercent) Memory()
     {
         var m = new MEMORYSTATUSEX { length = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
