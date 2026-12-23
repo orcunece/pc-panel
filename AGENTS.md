@@ -20,4 +20,8 @@ Remote: `git@github.com:orcunece/pc-panel.git` (private). Read `README.md` befor
 - A graph draws only when its picture differs (`Plot.State`). Nothing is drawn while `DesktopLayer.LookSeen` is false, but every
   value with a graph is read each second.
 - A new kind of value in an enum of `Settings` must not break older files: see `GraphStyleReader` and `CarryOver`.
+- A new setting needs a decision in `Settings.Reset`: what belongs to the person or the PC stays. A test fails until it is made.
+- Details has no free room: a usual PC needs 1301 units, 1368 with a warning is the most. A new row takes the place of another one.
+- Disks with SATA inside are judged by `DriveRecord`, not by the status of the sensor library, which is wrong for hard disks.
+- Everything the panel copies or logs for someone else goes through `Diagnostics.Clean`.
 - Check: `dotnet test tests/PcPanel.Core.Tests`; pictures of all states: `PcPanel.exe --pictures FOLDER [NAME ...]`.

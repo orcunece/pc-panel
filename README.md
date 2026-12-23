@@ -15,7 +15,7 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 - A warning when a drive says that it wears out or fails. This needs the sensor part (see below).
 - **Details** opens in the place of the cards, so the panel keeps its size. It begins with the last hour of the processor and the
   graphics, so you see how warm the PC became while nobody looked. Below are the
-  energy of the last seven days and what PC Panel itself uses.
+  energy of the last seven days and what PC Panel itself uses. After a restart the panel begins with the cards again.
 - Light on the PC: while windows cover the panel, the PC is locked or the display is off, it draws nothing. Values are still
   read, so the graphs have no gap.
 - The panel runs without administrator rights. Only installing asks for them.
@@ -64,6 +64,8 @@ Right-click the panel, or its icon next to the Windows clock, and choose **Setti
 | Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options |
 | General | Language, start with Windows, place of the panel |
 | About | Look for a new version, and see what changed in each version |
+
+"Reset to defaults" brings back the looks, sections, warnings and general choices. Your language, °C or °F, cities, sensors, networks and drives stay.
 
 Values your PC does not have, such as a missing fan sensor, are left out on their own.
 

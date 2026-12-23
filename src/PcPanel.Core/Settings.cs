@@ -214,6 +214,25 @@ public sealed class Settings
 
     public Settings Clone() => FromJson(ToJson());
 
+    /// <summary>
+    /// Settings for "Reset to defaults". The language, the unit, the cities and what belongs to this PC (sensors, networks and
+    /// drives, with their order and the hidden ones) stay, and Details stays open when it can be seen; all other settings go back.
+    /// </summary>
+    public Settings Reset()
+    {
+        Settings mine = Clone();
+        var s = new Settings
+        {
+            Language = mine.Language, Fahrenheit = mine.Fahrenheit, Cities = mine.Cities, DetailsOpen = mine.DetailsOpen && mine.Shows("more"), SeenHealth = mine.SeenHealth,
+            CpuSensor = mine.CpuSensor, FanSensor = mine.FanSensor, GraphicsCard = mine.GraphicsCard, GpuNumber = mine.GpuNumber, UseAida = mine.UseAida, KnownAida = mine.KnownAida,
+            MainAdapter = mine.MainAdapter, VpnAdapter = mine.VpnAdapter, KnownVpn = mine.KnownVpn, AdapterOrder = mine.AdapterOrder,
+            DriveOrder = mine.DriveOrder, DriveKinds = mine.DriveKinds, DriveSensors = mine.DriveSensors,
+        };
+        static bool OfThisPc(string id) => id.StartsWith("nic:", StringComparison.Ordinal) || id.StartsWith("drv:", StringComparison.Ordinal);
+        s.Hidden = [.. s.Hidden.Where(id => !OfThisPc(id)), .. mine.Hidden.Where(OfThisPc)];
+        return s;
+    }
+
     private void Repair()
     {
         Look = CurrentLook;
@@ -234,7 +253,7 @@ public sealed class Settings
         if (Language is not ("en" or "tr")) Language = "en";
         Cities = [.. (Cities ?? []).Where(c => c is not null && !string.IsNullOrWhiteSpace(c.Name)).Take(MaxCities)];
         if (Cities.Count == 0) Cities = new Settings().Cities;
-        Hidden ??= [];
+        Hidden = [.. (Hidden ?? []).Where(id => id is not null)];
         SeenHealth ??= [];
         Order = Complete(Order, SectionIds);
         AdapterOrder = Complete(AdapterOrder, AdapterIds);

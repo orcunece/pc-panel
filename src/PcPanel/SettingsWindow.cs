@@ -168,7 +168,7 @@ internal sealed class SettingsWindow : Window
     private void Reset()
     {
         string before = S.ToJson();
-        panel.Replace(Settings.FromJson(null));
+        panel.Replace(S.Reset());
         undo = ("Undo reset", before);
         Build();
     }

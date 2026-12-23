@@ -30,6 +30,12 @@ internal static class Program
         };
         bool first = Store.IsNew;
         Settings settings = Store.Load();
+        // The panel always starts with the cards. Only here: reading settings while it runs must not close Details.
+        if (settings.DetailsOpen)
+        {
+            settings.DetailsOpen = false;
+            Store.Save(settings);
+        }
         Texts.Language = settings.Language;
         Store.Log($"start {typeof(Program).Assembly.GetName().Version}, Windows {Environment.OSVersion.Version}");
         if (first)

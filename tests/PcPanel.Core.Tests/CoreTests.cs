@@ -1,3 +1,4 @@
+using System.Text.Json;
 using PcPanel.Core;
 using Xunit;
 using static PcPanel.Core.WindowKind;
@@ -259,6 +260,39 @@ public class SettingsTests
     {
         Settings s = Settings.FromJson($$"""{"GraphStyle":{{style}},"Language":"tr"}""");
         Assert.Equal((now, "tr"), (s.GraphStyle, s.Language));
+    }
+
+    // Every setting has another value than the default one, so a new setting fails here until someone decides whether a reset keeps it.
+    static Settings Changed() => new()
+    {
+        Theme = "Dusk", Colors = new() { ["up"] = "#ff00ff" }, Background = "#112233", GraphHeight = 60, Opacity = 80, Spacing = 10, Corner = 6, Font = "Verdana",
+        GraphStyle = GraphStyle.Solid, Icons = false, TooTall = WhenTooTall.Scroll, PerDisplay = false, Edge = ScreenEdge.Left, Fahrenheit = true, RefreshSeconds = 2,
+        Layer = PanelLayer.AlwaysOnTop, Language = "tr", ForecastDays = 3, Cities = [new() { Name = "Paris", Short = "PAR", Latitude = 48.8, Longitude = 2.3, TimeZone = "Europe/Paris" }],
+        StartWithWindows = false, LookForUpdates = false, LockPosition = false, Clicks = false, WarnVpn = false, WarnHealth = false, SeenHealth = ["a1"], WarningStays = 10,
+        TopCpu = 5, TopMemory = 1, DetailsOpen = true, Hidden = ["cpu", "nic:wifi", "drv:D"], Order = ["mem", "weather", "cpu", "gpu", "power", "net", "disk", "more"],
+        AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", DriveOrder = ["D", "C"],
+        DriveKinds = new() { ["D"] = DriveKind.Hdd }, DriveSensors = new() { ["D"] = "Sample disk" }, CpuSensor = "/cpu/0", FanSensor = "/fan/1", GraphicsCard = "Sample card",
+        UseAida = false, KnownAida = true, GpuNumber = 2, Limits = new() { ["cpu"] = new(70, 80) }, Displays = new() { ["all"] = new() { FontSize = 18 } },
+    };
+
+    static Dictionary<string, string> Values(Settings s) => JsonDocument.Parse(s.Clone().ToJson()).RootElement.EnumerateObject().Where(p => p.Name != "Look").ToDictionary(p => p.Name, p => p.Value.GetRawText());
+
+    [Fact]
+    public void Reset_keeps_what_belongs_to_the_person_and_the_PC()
+    {
+        Dictionary<string, string> before = Values(Changed()), usual = Values(new Settings()), after = Values(Changed().Reset());
+        Assert.DoesNotContain(before.Keys, k => before[k] == usual[k]);
+        string[] kept = ["Language", "Fahrenheit", "Cities", "DetailsOpen", "SeenHealth", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
+        foreach (string k in before.Keys.Where(k => k != "Hidden")) Assert.Equal((k, kept.Contains(k) ? before[k] : usual[k]), (k, after[k]));
+        // Hidden networks and drives stay hidden, hidden sections and rows come back.
+        Assert.Equal(["drv:D", "extip", "nic:wifi", "seconds"], Changed().Reset().Hidden.Order(StringComparer.Ordinal));
+    }
+
+    [Theory] [InlineData("[]", true)] [InlineData("[\"more\"]", false)] [InlineData("[null]", true)]
+    public void Reset_does_not_open_a_hidden_Details(string hidden, bool open)
+    {
+        Settings s = Settings.FromJson($$"""{"Look":2,"DetailsOpen":true,"Hidden":{{hidden}}}""").Reset();
+        Assert.Equal((open, true), (s.DetailsOpen, s.Shows("more")));
     }
 
     [Theory] [InlineData(null)] [InlineData("")] [InlineData("[]")] [InlineData("{broken")]

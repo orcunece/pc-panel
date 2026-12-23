@@ -2,6 +2,10 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.11.1 (2026-12-23)
+- Panel, kapanırken Ayrıntılar açık olsa bile her zaman kartlarla başlıyor.
+- "Varsayılana dön" artık dili, °C veya °F seçimini, şehirleri, sensörleri, ağları ve sürücüleri değiştirmiyor.
+
 ## 0.11.0 (2026-12-23)
 - Ayrıntılar son yedi günün enerjisini gösteriyor. Eski sürümler yalnızca bugünü sakladığı için hafta bundan sonra doluyor.
 - Anakart sıcaklığı işlemcinin yanına, belleğin türü ve modülleri başlığın yanına taşındı.

@@ -2,6 +2,10 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.11.1 (2026-12-23)
+- The panel always starts with the cards, also when Details was open at the end.
+- "Reset to defaults" keeps the language, °C or °F, the cities, sensors, networks and drives.
+
 ## 0.11.0 (2026-12-23)
 - Details shows the energy of the last seven days. The week fills from now on, because older versions kept only today.
 - The temperature of the board stands with the processor, type and modules of the memory beside their title.
