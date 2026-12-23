@@ -32,6 +32,7 @@ internal static class Demo
         Draw("warning-goes-soon", _ => { }, s => s with { VideoUsed = s.VideoTotal * 82 / 100 }, lasting: 40, before: s => s with { VideoUsed = s.VideoTotal * 88 / 100 });
         Draw("english", s => s.Language = "en", s => s);
         Draw("english-warning", s => { s.Language = "en"; s.Theme = "Anthracite"; }, Hot, lasting: 40);
+        Draw("english-anthracite-warning", s => (s.Language, s.Theme) = ("en", "Anthracite"), Hot, lasting: 40);
         Draw("own-opacity", s => s.Opacity = Settings.LeastOpacity, s => s);
         Draw("own-opacity-daylight", s => (s.Theme, s.Opacity) = ("Daylight", Settings.LeastOpacity), Warm, lasting: 40);
         Draw("solid", s => s.GraphStyle = GraphStyle.Solid, s => s);
