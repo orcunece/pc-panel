@@ -8,29 +8,75 @@ using PcPanel.Desktop;
 
 namespace PcPanel;
 
-/// <summary>Draws the panel with sample values into picture files: PcPanel.exe --pictures FOLDER.</summary>
+/// <summary>Draws the panel with sample values into picture files: PcPanel.exe --pictures FOLDER [NAME ...]. With names only those that start so.</summary>
 internal static class Demo
 {
     private static string folder = ".";
 
-    public static void Run(string target)
+    private static string[] only = [];
+    private static readonly List<string> sizes = [];
+
+    private static bool Wanted(string name) => only.Length == 0 || only.Any(o => name.StartsWith(o, StringComparison.OrdinalIgnoreCase));
+
+    public static void Run(string target, string[] names)
     {
-        folder = target;
+        (folder, only) = (target, names);
         Directory.CreateDirectory(folder);
-        CultureInfo.CurrentCulture = new CultureInfo("en-US");
         _ = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown, Resources = Styles.Load() };
-        Draw("1-normal", _ => { }, s => s);
-        Draw("2-hot", _ => { }, s => s with { CpuTemperature = 98, GpuTemperature = 84 });
-        Draw("3-all-off", _ => { }, s => Lost(NoVpn(s)));
-        Draw("4-list-open", _ => { }, s => Lost(NoVpn(s)), openList: true);
-        Draw("5-light-full-5days", s => { Theme(s, "Daylight"); s.ForecastDays = 5; }, s => s with { Drives = [s.Drives[0], s.Drives[1] with { UsedPercent = 91, FreeBytes = 147L << 30 }, s.Drives[2] with { UsedPercent = 97, FreeBytes = 218L << 30 }, s.Drives[3]] });
-        Draw("6-details-turkish", s => { s.DetailsOpen = true; s.Language = "tr"; }, s => s);
-        Draw("15-graphics-load", _ => { }, s => s with { GpuLoad = 97, GpuPower = 28, Power = PowerParts.From(64, 16, 28, GpuKind.Integrated), CoresPowerHistory = Step(16, 16, 1), GpuPowerHistory = Step(1, 28, 2), RestPowerHistory = Step(10, 20, 3) });
-        Draw("16-without-aida-turkish", s => s.Language = "tr", s => s with { CpuTemperature = null, CpuFan = null, Absent = new HashSet<string> { "cputemp", "cpufan" }, Drives = [s.Drives[0], s.Drives[1] with { Temperature = null, HasSensor = false }, s.Drives[2] with { Temperature = null, HasSensor = false }, s.Drives[3]] });
-        Draw("17-own-card", s => Theme(s, "Daylight"), s => s with { GpuPower = 210, Power = PowerParts.From(62, 45, 210, GpuKind.Separate), CoresPowerHistory = Step(20, 45, 1), GpuPowerHistory = Step(25, 210, 2), RestPowerHistory = Step(12, 17, 3) });
-        Draw("18-chip-only", _ => { }, s => s with { Power = PowerParts.From(34, null, null, GpuKind.Integrated), GpuPower = null, Absent = new HashSet<string> { "pwcores", "pwgpu", "pwrest", "gpupw" } });
-        Draw("19-new-version", _ => { }, s => s with { NewVersion = "9.0.0" });
-        Draw("7-large-font", s => s.GraphStyle = GraphStyle.Bars, s => s, fontSize: 20);
+        foreach (string theme in Themes.Names)
+        {
+            Draw("theme-" + theme.ToLowerInvariant(), s => s.Theme = theme, s => s);
+            Draw("warning-1-" + theme.ToLowerInvariant(), s => s.Theme = theme, Warm, lasting: 40);
+            Draw("warning-2-" + theme.ToLowerInvariant(), s => s.Theme = theme, Hot, lasting: 40);
+        }
+        Draw("english", s => s.Language = "en", s => s);
+        Draw("english-warning", s => { s.Language = "en"; s.Theme = "Anthracite"; }, Hot, lasting: 40);
+        Draw("solid", s => s.GraphStyle = GraphStyle.Solid, s => s);
+        Draw("solid-warning", s => s.GraphStyle = GraphStyle.Solid, Hot, lasting: 40);
+        Draw("details", s => s.DetailsOpen = true, s => s);
+        Draw("details-anthracite-english", s => { s.DetailsOpen = true; s.Theme = "Anthracite"; s.Language = "en"; }, s => s);
+        Draw("details-warning", s => s.DetailsOpen = true, s => Worst(s), lasting: 4330);
+        Draw("details-large", s => s.DetailsOpen = true, s => s, fontSize: 20);
+        Draw("hard-values", Many, Worst, lasting: 4330);
+        Draw("hard-values-english", s => { Many(s); s.Language = "en"; }, Worst, lasting: 4330);
+        Draw("hard-list-open", Many, Worst, lasting: 4330, openList: true);
+        Draw("laptop", One, Laptop);
+        Draw("no-graphics-no-internet", One, s => Laptop(s) with { GpuLoad = null, Absent = new HashSet<string>(Laptop(s).Absent) { "gpuload", "vram" }, Adapters = [s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Connected = false }] }, weather: new(null, true, new DateTimeOffset(2027, 1, 5, 9, 30, 0, DateTimeOffset.Now.Offset)));
+        Draw("no-graphics-with-heat", _ => { }, s => s with { GpuLoad = null, Absent = new HashSet<string> { "gpuload", "gputemp", "vram", "gpusoc", "gpuclock" } });
+        Draw("weather-loading", _ => { }, s => s, weather: new(null, false));
+        Draw("eight-drives-warning", _ => { }, s => Hot(s) with { Drives = Eight(s) }, lasting: 40);
+        Draw("font-17", _ => { }, s => s, fontSize: 17);
+        Draw("font-18", _ => { }, s => s, fontSize: 18);
+        Draw("font-20", _ => { }, s => s, fontSize: 20);
+        Draw("font-21", _ => { }, s => s, fontSize: 21);
+        Draw("font-24", _ => { }, s => s, fontSize: 24);
+        Draw("new-version", _ => { }, s => s with { NewVersion = "9.0.0" });
+        Draw("new-version-warning", _ => { }, s => Hot(s) with { NewVersion = "9.0.0" }, lasting: 40);
+        Draw("lost-sensors-and-vpn", s => s.Language = "en", s => Lost(NoVpn(s)), openList: true);
+        Draw("lost-sensors", _ => { }, Lost);
+        Draw("vpn-off", s => s.Theme = "Daylight", NoVpn);
+        Draw("graphics-load", s => s.Language = "en", s => s with { GpuLoad = 97, GpuPower = 28, Power = PowerParts.From(64, 16, 28, GpuKind.Integrated), CoresPowerHistory = Step(16, 16, 1), GpuPowerHistory = Step(1, 28, 2), RestPowerHistory = Step(10, 20, 3) });
+        Draw("own-card", _ => { }, s => s with { GpuSecondName = "Hot spot", GpuPower = 210, Power = PowerParts.From(62, 45, 210, GpuKind.Separate), CoresPowerHistory = Step(20, 45, 1), GpuPowerHistory = Step(25, 210, 2), RestPowerHistory = Step(12, 17, 3) });
+        Draw("chip-only", _ => { }, s => s with { Power = PowerParts.From(34, null, null, GpuKind.Integrated), GpuPower = null, Absent = new HashSet<string> { "pwcores", "pwgpu", "pwrest", "gpupw" } });
+        Draw("without-power", s => s.Hidden.Add("power"), s => s);
+        Draw("size-unknown", _ => { }, s => s with { VideoTotal = null });
+        Draw("gaps", _ => { }, s => s with { CpuHistory = Gaps(30), GpuHistory = Gaps(60), CoresPowerHistory = Gaps(18), Adapters = [.. s.Adapters.Select(a => a with { UpHistory = Gaps(2_000_000), DownHistory = Gaps(900_000) })] });
+        Draw("download-peaks", _ => { }, s => s with { Adapters = [.. s.Adapters.Select(a => a.Id is "eth" or "vpn" ? a with { Down = 94_000, Up = 1_130_000, DownHistory = Bursts(8.4), UpHistory = Wave(1_100_000, 250_000, 3) } : a)] });
+        Draw("few-parts", s => { s.Hidden.UnionWith(["mascot", "uptime", "wxair", "wxdays", "diskfree", "diskactive", "cpuapps", "memapps", "netgraph", "vram"]); s.Icons = false; }, s => s);
+        Draw("seconds-segoe", s => { s.Hidden.Remove("seconds"); s.Font = "Segoe UI"; s.Language = "en"; }, s => s);
+        Draw("own-ground-see-through", s => { s.Background = "#0d3b2e"; s.Colors["line"] = "#7fd39a"; s.Opacity = 75; }, s => s);
+        Draw("fahrenheit", s => { s.Fahrenheit = true; s.Language = "en"; }, Hot, lasting: 40);
+        Letters();
+        if (Wanted("s-")) Pages();
+        if (Wanted("welcome")) { Welcome("welcome", "en", null); Welcome("welcome-turkish", "tr", new City { Name = "London" }); }
+        if (Wanted("menu")) Menu();
+        File.WriteAllLines(Path.Combine(folder, "sizes.txt"), sizes);
+    }
+
+    private static void Pages()
+    {
+        CultureInfo.CurrentCulture = new CultureInfo("en-US");
+        Texts.Language = "en";
         foreach ((string page, string[] open) in ((string, string[])[])[("Appearance", []), ("Show and hide", ["cpu", "net"]), ("Weather", []), ("Warnings", []), ("General", [])])
         {
             var window = new PanelWindow(Settings.FromJson(null));
@@ -47,16 +93,6 @@ internal static class Demo
         Sensors("not-installed-turkish", "tr", (false, false, null));
         Sensors("no-values", "en", (true, false, null));
         Sensors("no-driver-turkish", "tr", (true, true, null));
-        Welcome("welcome", "en", null);
-        Welcome("welcome-turkish", "tr", new City { Name = "London" });
-        Menu();
-        Draw("10-download-peaks", _ => { }, s => s with { Adapters = [.. s.Adapters.Select(a => a.Id is "eth" or "vpn" ? a with { Down = 94_000, Up = 1_130_000, DownHistory = Bursts(8.4), UpHistory = Wave(1_100_000, 250_000, 3) } : a)] });
-        Draw("11-laptop", _ => { }, s => s with { Adapters = [s.Adapters[0] with { Connected = false }, s.Adapters[1] with { Name = "VPN", Exists = false, Connected = false }, s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Address = "192.168.0.23" }] });
-        Draw("12-size-unknown", _ => { }, s => s with { VideoTotal = null });
-        Draw("13-five-drives-turkish", s => s.Language = "tr", s => s with { Drives = [.. s.Drives, new("H", "PHOTOS", DriveKind.Hdd, 12, 900L << 30, 30, true, Busy(3, 8, 7)), new("I", "GAMES", DriveKind.Ssd, 60, 300L << 30, 41, true, Always(100))] });
-        Draw("14-four-drives", _ => { }, s => s with { Drives = [.. s.Drives, new("H", "PHOTOS", DriveKind.Hdd, 12, 900L << 30, 30, true, Always(100))] });
-        Draw("9-large-details", s => s.DetailsOpen = true, s => s, fontSize: 20);
-        Draw("8-graphite-low-opacity", s => { Theme(s, "Graphite"); s.Opacity = 75; s.GraphStyle = GraphStyle.Line; s.Icons = false; }, s => s);
     }
 
     /// <summary>The settings page with one state of the sensor service, and a newer version in the bar below.</summary>
@@ -102,25 +138,108 @@ internal static class Demo
         Save(drop, 236, 156, Path.Combine(folder, "list-open.png"));
     }
 
-    private static void Theme(Settings s, string name) => (s.Theme, s.Background, s.Colors) = (name, Themes.Get(name).Panel, new(Themes.Get(name).Colors));
+    // ---- states
+
+    private static void One(Settings s) => s.Cities.RemoveRange(1, s.Cities.Count - 1);
+
+    private static void Many(Settings s)
+    {
+        s.Cities = [new() { Name = "Thiruvananthapuram", Short = "TRV", TimeZone = "Asia/Kolkata" }, new() { Name = "San Francisco", Short = "SFO" }, new() { Name = "İstanbul", Short = "IST" }, new() { Name = "Пловдив", Short = "ПДВ" }, new() { Name = "Buenos Aires", Short = "BUE" }];
+        s.Hidden.Add("cold");
+    }
+
+    private static Snapshot Hot(Snapshot s) => s with { CpuTemperature = 98, CpuLoad = 94, CpuClock = 4100, CpuFan = 2310, CpuHistory = Rise(22, 94), TopCpu = [new("blender", 81), new("chrome", 5.8), new("Code", 4.1)] };
+    private static Snapshot Warm(Snapshot s) => s with { CpuTemperature = 92, CpuLoad = 78, CpuClock = 4100, CpuFan = 2310, CpuHistory = Rise(22, 78), TopCpu = [new("blender", 64), new("chrome", 5.8), new("Code", 4.1)], Drives = [s.Drives[0], s.Drives[1], s.Drives[2] with { UsedPercent = 88, FreeBytes = 870L << 30 }, s.Drives[3]] };
+
+    private static Snapshot Worst(Snapshot s)
+    {
+        const long G = 1L << 30;
+        const double MB = 1 << 20;
+        return s with
+        {
+            Machine = "DESKTOP-7K2Q9LM", Uptime = new TimeSpan(142, 17, 53, 0), CpuTemperature = 104, CpuLoad = 100, CpuClock = 5750, CpuFan = 12450, CpuHistory = Rise(22, 100), GpuTemperature = 98, GpuLoad = 100, GpuClock = 3120, GpuSecondName = "Hot spot", GpuSecondTemperature = 109, GpuHistory = Rise(22, 100),
+            VideoUsed = (long)(23.6 * G), VideoTotal = 24 * G, MemoryUsed = (long)(121.4 * G), MemoryTotal = (long)(127.8 * G), TopCpu = [new("SearchProtocolHost", 88.4), new("Şükrü Muhasebe Pro", 10.2), new("Калкулатор за заеми", 1.1)],
+            TopMemory = [new("Adobe Premiere Pro", 38.2 * G), new("Ableton Live 12 Suite", 22.6 * G), new("SearchProtocolHost", 12.4 * G)], Power = PowerParts.From(214, 187, 398, GpuKind.Separate), EnergyToday = 12.84, CoresPowerHistory = Step(20, 187, 1), GpuPowerHistory = Step(25, 398, 2), RestPowerHistory = Step(12, 27, 3),
+            Adapters = [s.Adapters[0] with { Name = "vEthernet (Default Switch)", Address = "192.168.100.254", Down = 285.4 * MB, Up = 112.75 * MB, DownHistory = Wave(700 * MB, 400 * MB, 1), UpHistory = Wave(500 * MB, 300 * MB, 2) }, s.Adapters[1] with { Name = "Cisco AnyConnect Secure Mobility Client", Address = "172.116.200.254", Down = 118.2 * MB, Up = 96.45 * MB }],
+            Drives = [s.Drives[0] with { UsedPercent = 100, FreeBytes = 812L << 20, Temperature = 71 }, s.Drives[1], s.Drives[2] with { UsedPercent = 97, FreeBytes = (long)(435.2 * G), Temperature = 48 }, new("F", "ARCHIVE", DriveKind.Hdd, 0, 14900 * G, 33, true, Busy(2, 17, 5)), s.Drives[3]],
+        };
+    }
+
+    private static Snapshot Laptop(Snapshot s) => s with
+    {
+        Machine = "LAPTOP-3F8K", CpuTemperature = null, CpuFan = null, CpuClock = 2400, GpuTemperature = null, GpuClock = null, GpuSecondTemperature = null, VideoTotal = null, VideoUsed = 1229L << 20,
+        Absent = new HashSet<string> { "cputemp", "cpufan", "cpupower", "gputemp", "gpuclock", "gpusoc", "gpupw", "power" }, Adapters = [s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi", Address = "192.168.0.23" }],
+        Drives = [s.Drives[0] with { UsedPercent = 63, FreeBytes = 176L << 30, Temperature = null, HasSensor = false }],
+    };
+
+    private static DriveInfoLine[] Eight(Snapshot s) =>
+    [
+        s.Drives[0], s.Drives[1], s.Drives[2], new("F", "GAMES", DriveKind.Ssd, 12, 1669L << 30, 41, true, Busy(6, 9, 2)), new("H", "PHOTOS", DriveKind.Hdd, 78, 1638L << 30, 36, true, Busy(2, 17, 5)),
+        new("I", "FILMS", DriveKind.Hdd, 64, 5366L << 30, 34, true, Always(100)), new("J", "WORK", DriveKind.Ssd, 33, 622L << 30, 44, true, Always(0)), s.Drives[3],
+    ];
+
+    private static History Rise(double before, double after)
+    {
+        var h = new History();
+        for (int i = 0; i < History.Length; i++) h.Add(Math.Min(100, i < 16 ? before + 4 * Math.Sin(i) : i < 20 ? before + (after - before) * (i - 15) / 5 : after + 2 * Math.Sin(i * 1.3)));
+        return h;
+    }
+
+    private static History Gaps(double middle)
+    {
+        var h = new History();
+        for (int i = 0; i < History.Length; i++) h.Add(i < 12 || i is > 30 and < 36 or 40 or 42 ? null : middle * (1 + 0.2 * Math.Sin(i * 0.7)));
+        return h;
+    }
+
+    /// <summary>The font in all its sizes and weights, with Turkish and Cyrillic letters, in both ways Windows can draw them.</summary>
+    private static void Letters()
+    {
+        foreach (string font in (string[])["Sofia Sans", "Segoe UI"])
+            foreach (double scale in (double[])[1, 1.5])
+            {
+                string name = $"letters-{font.Replace(" ", "").ToLowerInvariant()}-{scale * 100:0}";
+                if (!Wanted(name)) continue;
+                var look = new Look(new Settings { Font = font }, 15);
+                var all = new System.Windows.Controls.StackPanel { Background = look.Card, UseLayoutRounding = true };
+                foreach (TextFormattingMode mode in (TextFormattingMode[])[TextFormattingMode.Display, TextFormattingMode.Ideal])
+                    foreach ((double size, FontWeight weight) in ((double, FontWeight)[])[(13, FontWeights.Normal), (14, FontWeights.Normal), (15, FontWeights.Normal), (15, FontWeights.SemiBold), (24, FontWeights.Normal), (36, FontWeights.Light)])
+                    {
+                        var t = new System.Windows.Controls.TextBlock { Text = $"{size:0} 0123456789 1,12 %57 −18° İşlemci ğĞıİşŞçÇöÖüÜ Пловдив щъЖ ↓↑", FontFamily = look.Font, FontSize = size, FontWeight = weight, Foreground = look.Text, Margin = new Thickness(14, 4, 14, 0) };
+                        TextOptions.SetTextFormattingMode(t, mode);
+                        System.Windows.Documents.Typography.SetNumeralAlignment(t, FontNumeralAlignment.Tabular);
+                        all.Children.Add(t);
+                    }
+                Save(all, 900, 420, Path.Combine(folder, name + ".png"), scale);
+            }
+    }
+
     private static Snapshot Lost(Snapshot s) => s with { Sensors = FeedState.Missing, CpuTemperature = null, CpuClock = null, CpuPower = null, CpuFan = null, GpuLoad = null, GpuTemperature = null, GpuClock = null, GpuSecondTemperature = null, VideoUsed = null, Drives = [.. s.Drives.Select(d => d with { Temperature = null })] };
     private static Snapshot NoVpn(Snapshot s) => s with { Adapters = [.. s.Adapters.Select(a => a.Id == "vpn" ? a with { Exists = true, Connected = false, Down = null, Up = null, Address = null } : a)] };
 
-    private static void Draw(string name, Action<Settings> change, Func<Snapshot, Snapshot> values, double fontSize = 14, bool openList = false)
+    private static void Draw(string name, Action<Settings> change, Func<Snapshot, Snapshot> values, double fontSize = 15, bool openList = false, double lasting = 6, WeatherService.State? weather = null)
     {
+        if (!Wanted(name)) return;
         Settings settings = Settings.FromJson(null);
-        settings.Cities.Add(new City { Name = "New York", Short = "NYC", Latitude = 40.7143, Longitude = -74.006, TimeZone = "America/New_York" });
+        settings.Language = "tr";
+        settings.Cities = [new() { Name = "Londra", Short = "LON", Latitude = 51.5, Longitude = -0.1, TimeZone = "Europe/London" }, new() { Name = "New York", Short = "NYC", Latitude = 40.7143, Longitude = -74.006, TimeZone = "America/New_York" }];
         change(settings);
+        if (settings.Language == "en" && settings.Cities[0].Name == "Londra") settings.Cities[0].Name = "London";
+        CultureInfo.CurrentCulture = new CultureInfo(settings.Language == "tr" ? "tr-TR" : "en-US");
+        Texts.Language = settings.Language;
         Snapshot data = values(Sample());
         var assessor = new Assessor();
         assessor.Assess(data, settings, TimeSpan.Zero);
-        Assessment state = assessor.Assess(data, settings, TimeSpan.FromSeconds(6));
+        assessor.Assess(data, settings, TimeSpan.FromSeconds(6));
+        Assessment state = assessor.Assess(data, settings, TimeSpan.FromSeconds(lasting));
+        WeatherService.State report = weather ?? new WeatherService.State(Weather(settings.Shows("cold")), false);
         PanelView? view = null;
         void Again() => view!.Show(data, state);
-        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, () => { }, Again), _ => new WeatherService.State(Weather(), false));
-        view.Apply(settings, fontSize, 372, 1368);
+        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, () => { }, Again), _ => report);
+        view.Apply(settings, fontSize, 384, 1368);
         view.Show(data, state);
         if (openList) { typeof(PanelView).GetField("issuesOpen", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, true); view.Show(data, state); }
+        sizes.Add($"{name}: {view.Width} x {view.WantedHeight}, left out {view.Shortened}{(view.WantedHeight > 1368 ? ", SCROLLS" : "")}");
         var page = new Border2(view.Root, view.Width, Math.Min(1368, view.WantedHeight));
         Save(page, view.Width + 40, page.Height + 40, Path.Combine(folder, name + ".png"));
     }
@@ -196,21 +315,23 @@ internal static class Demo
         AdapterInfo Nic(string id, string address, double down, double up) => new(id, id switch { "eth" => "Ethernet", "vpn" => "ProtonVPN", "ts" => "Tailscale", _ => "WSL" }, true, true, address, down * MB, up * MB, 2_500_000_000, Wave(down * MB, down * 0.35 * MB, 1), Wave(up * MB, up * 0.35 * MB, 2));
         return new Snapshot
         {
-            Now = new DateTime(2027, 1, 5, 9, 41, 16), Machine = "MY-PC", Uptime = new TimeSpan(1, 6, 20, 0), Sensors = FeedState.Live,
+            Now = new DateTime(2027, 1, 5, 9, 41, 16), Machine = Texts.Language == "tr" ? "BİLGİSAYARIM" : "MY-PC", Uptime = new TimeSpan(1, 6, 20, 0), Sensors = FeedState.Live,
             SecondSensorDisk = "Example SSD 1TB",
             CpuLoad = 18, CpuTemperature = 64, CpuClock = 4650, CpuPower = 34, Power = PowerParts.From(34, 19, 4, GpuKind.Integrated), GpuPower = 4, EnergyToday = 0.31, EnergySeconds = 31_000, ChipPowerHistory = Wave(34, 4, 0), CoresPowerHistory = Wave(18, 3, 0), GpuPowerHistory = Wave(4, 1.2, 1), RestPowerHistory = Wave(11, 0.8, 2), CpuFan = 1450, GpuLoad = 26, GpuTemperature = 58, GpuClock = 2100, GpuSecondTemperature = 67,
             MemoryUsed = 18200L << 20, MemoryTotal = 32100L << 20, VideoUsed = 4700L << 20, VideoTotal = 8192L << 20, CpuHistory = Wave(22, 8, 0), GpuHistory = Wave(28, 7, 1),
             TopCpu = [new("chrome", 5.8), new("Code", 4.1), new("explorer", 1.2)], TopMemory = [new("chrome", 4.4 * (1L << 30)), new("Code", 2.6 * (1L << 30)), new("explorer", 0.4 * (1L << 30))],
             Adapters = [Nic("eth", "192.168.0.20", 1.12, 2.31), Nic("vpn", "10.8.0.2", 1.08, 2.24), Nic("ts", "100.64.0.1", 0, 0), Nic("wsl", "172.16.0.1", 0, 0)],
             Drives = [new("C", "SYSTEM", DriveKind.Ssd, 41, 1100L << 30, 38, true, Busy(6, 9, 2)), new("D", "DATA", DriveKind.Ssd, 58, 391L << 30, 35, true, Busy(18, 4, 1)), new("E", "BACKUP", DriveKind.Hdd, 72, 2080L << 30, 33, true, Busy(2, 17, 5)), new("G", "Google Drive", DriveKind.Cloud, 24, 76L << 30, null)],
-            Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id == "extip" ? null : "42")),
+            Details = PanelView.DetailRows.ToDictionary(r => r.Id, r => (string?)(r.Id switch { "extip" => null, "vcore" => "1.208 V", "gpu2" => "67°", "gpudyn" => "1.2 GB", "free" => "13.5 GB", "virt" => Format.Percent(66), "mclk" => "2800 MHz", "mspd" => "DDR5-5600", "tim" => "46-45-45-90", "ratio" => "84:3", "link" => "2500 Mbps", "vpnip" => "10.8.0.2", "mult" => "46.5x", "fsb" => "100 MHz", "vid" => "1.250 V", _ => "42°" })),
         };
     }
 
-    private static WeatherReport Weather()
+    private static WeatherReport Weather(bool mild = true)
     {
         var first = DateOnly.FromDateTime(DateTime.Now.AddHours(-12));
-        Sky[] sky = [Sky.Part, Sky.Snow, Sky.Sun, Sky.Rain, Sky.Thunder, Sky.Fog, Sky.Cloud];
-        return new WeatherReport(new DateTimeOffset(2027, 1, 5, 9, 30, 0, DateTimeOffset.Now.Offset), 5.2, 3.7, 78, 9, 1, Sky.Part, false, new TimeOnly(16, 8), [.. sky.Select((s, i) => new DayForecast(first.AddDays(i), s, 7 - i, 1 - i))]);
+        Sky[] sky = [Sky.Part, Sky.Snow, Sky.Sun, Sky.Rain, Sky.Cloud, Sky.Thunder, Sky.Fog];
+        DateTimeOffset at = new(2027, 1, 5, 9, 30, 0, DateTimeOffset.Now.Offset);
+        return mild ? new WeatherReport(at, 5.2, 3.7, 78, 9, 1, Sky.Part, false, new TimeOnly(16, 8), [.. sky.Select((s, i) => new DayForecast(first.AddDays(i), s, 7 - i, 1 - i))])
+            : new WeatherReport(at, -18, -27, 100, 112, 138, Sky.Thunder, true, new TimeOnly(16, 8), [.. sky.Reverse().Select((s, i) => new DayForecast(first.AddDays(i), s, i == 3 ? 38 : -12 + i, -24 + i))]);
     }
 }

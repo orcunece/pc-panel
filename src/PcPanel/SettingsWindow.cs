@@ -255,13 +255,13 @@ internal sealed class SettingsWindow : Window
         {
             Theme t = Themes.Get(name);
             Border Dash(string color, double width) => new() { Width = width, Height = 5, CornerRadius = new CornerRadius(3), Background = Look.Make(color), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 4, 0) };
-            var colors = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 5, 0, 0), Children = { Dash(t.Colors["cpu"], 26), Dash(t.Colors["gpu"], 26), Dash(t.Colors["eth"], 26) } };
-            var card = new Border { Background = Look.Make(t.Panel), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 14, 8, 14), Child = Stack(0, Dash(t.Text, 48), colors) };
+            var inner = new Border { Background = Look.Make(t.Card), CornerRadius = new CornerRadius(3), Padding = new Thickness(7, 7, 7, 7), Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { Dash(t.Line, 34), Dash(t.Down, 14), Dash(t.Up, 14) } } };
+            var card = new Border { Background = Look.Make(t.Ground), CornerRadius = new CornerRadius(4), Padding = new Thickness(7, 9, 7, 7), Child = Stack(8, Dash(t.Ink, 40), inner) };
             Button b = Push("", () =>
             {
                 if (S.Theme == name) return;
                 undo = ("Undo theme change", S.ToJson());
-                (S.Theme, S.Background, S.Colors) = (name, t.Panel, new Dictionary<string, string>(t.Colors));
+                (S.Theme, S.Background, S.Colors) = (name, "", []);
                 Changed(true);
             });
             b.Content = Stack(6, card, Label(name, 13));
@@ -290,30 +290,28 @@ internal sealed class SettingsWindow : Window
             AutomationProperties.SetName(b, name);
             return b;
         }
-        FrameworkElement Color(string key, string name) => Swatch(name, () => S.Colors[key], v => S.Colors[key] = v);
-        var swatches = new List<FrameworkElement> { Color("cpu", T("Processor")), Color("gpu", T("Graphics")), Color("mem", T("Memory")), Color("disk", T("Drives")) };
-        swatches.AddRange(S.AdapterOrder.Where(id => S.Shows("nic:" + id)).Select(id => Color(id, panel.AdapterName(id))));
-        swatches.AddRange([Color("down", T("Download")), Color("up", T("Upload")), Swatch(T("Background"), () => S.Background, v => S.Background = v)]);
+        FrameworkElement Color(string key, string name) => Swatch(name, () => S.Colors.GetValueOrDefault(key) ?? Themes.ColorOf(Themes.Get(S.Theme), key), v => S.Colors[key] = v);
+        List<FrameworkElement> swatches = [Color("line", T("Graph line")), Color("down", T("Download")), Color("up", T("Upload")), Swatch(T("Background"), () => S.Background.Length > 0 ? S.Background : Themes.Get(S.Theme).Ground, v => S.Background = v)];
 
         string Px(double v) => $"{v:0} px";
         var sliders = Columns(2, 26, 16,
         [
             Slide(T("Font size"), size.FontSize, 11, 24, 1, Px, v => { size.FontSize = v; Changed(); }),
-            Slide(T("Graph height"), S.GraphHeight, 16, 90, 2, Px, v => { S.GraphHeight = (int)v; Changed(); }),
+            Slide(T("Graph height"), S.GraphHeight, 20, 90, 2, Px, v => { S.GraphHeight = (int)v; Changed(); }),
             Slide(T("Panel width"), Math.Max(size.Width, Settings.MinWidth(size.FontSize)), 256, 600, 4, v => Px(Math.Max(v, Settings.MinWidth(size.FontSize))), v => { size.Width = v; Changed(); }),
-            Slide(T("Spacing"), S.Spacing, 6, 22, 1, Px, v => { S.Spacing = (int)v; Changed(); }),
+            Slide(T("Spacing"), S.Spacing, 4, 22, 1, Px, v => { S.Spacing = (int)v; Changed(); }),
             Slide(T("Background opacity"), S.Opacity, 75, 100, 1, v => $"{v:0}%", v => { S.Opacity = (int)v; Changed(); }),
             Slide(T("Corner rounding"), S.Corner, 0, 24, 1, Px, v => { S.Corner = (int)v; Changed(); }),
         ]);
-        return Stack(20, Stack(10, Label(T("Theme"), 14, true), Columns(4, 10, 0, themes)), Stack(10, Label(T("Colors"), 14, true), Columns(3, 12, 8, swatches)), sliders,
-            Choice(T("Font"), S.Font, [.. Settings.Fonts.Select(f => (f, f))], v => { S.Font = v; Changed(); }),
-            Choice(T("Graph style"), S.GraphStyle, [(GraphStyle.Area, T("Area")), (GraphStyle.Line, T("Line")), (GraphStyle.Bars, T("Bars"))], v => { S.GraphStyle = v; Changed(); }),
+        return Stack(20, Stack(10, Label(T("Theme"), 14, true), Columns(4, 10, 0, themes)), Stack(10, Label(T("Colors"), 14, true), Columns(2, 12, 8, swatches)), sliders,
+            Choice(T("Font"), S.Font, [.. Settings.Fonts.Select(f => (f, f))], v => { S.Font = v; Changed(); }, 120),
+            Choice(T("Graph style"), S.GraphStyle, [(GraphStyle.Thin, T("Thin line")), (GraphStyle.Solid, T("Solid"))], v => { S.GraphStyle = v; Changed(); }, 120),
             Check(T("Show section icons"), S.Icons, v => { S.Icons = v; Changed(); }));
     }
 
     private static readonly Dictionary<string, (string Id, string Name)[]> Rows = new()
     {
-        ["head"] = [("clock", "Clock"), ("date", "Date"), ("uptime", "Uptime"), ("mascot", "Mascot"), ("status", "Status line")],
+        ["head"] = [("clock", "Clock"), ("seconds", "Seconds"), ("date", "Date"), ("uptime", "Uptime"), ("mascot", "Mascot")],
         ["weather"] = [("wxfeels", "Feels like, sunset"), ("wxair", "Humidity and wind"), ("wxdays", "Forecast")],
         ["cpu"] = [("cpugraph", "Graph"), ("cpuclock", "Speed"), ("cpupower", "Chip power"), ("cpufan", "Fan"), ("cpuapps", "Top programs")],
         ["gpu"] = [("gpugraph", "Graph"), ("gpuclock", "Speed"), ("gpusoc", "Second temperature"), ("gpupw", "Power"), ("vram", "Video memory")],
@@ -328,7 +326,8 @@ internal sealed class SettingsWindow : Window
     private FrameworkElement ShowAndHide()
     {
         var list = new StackPanel { Margin = new Thickness(0, 12, 0, 0) };
-        foreach (string id in S.Order.Prepend("head")) list.Children.Add(Section(id));
+        // Details has its fixed place at the bottom of the panel.
+        foreach (string id in S.Order.Where(o => o != "more").Prepend("head").Append("more")) list.Children.Add(Section(id));
         return Stack(0, Label(T("Choose what the panel shows. Drag the dotted handle to change the order, or focus it and press Alt with an arrow key."), 14, false, Soft), list);
     }
 
@@ -341,7 +340,7 @@ internal sealed class SettingsWindow : Window
         int all = rows.Length + items.Count, shown = rows.Count(r => S.Shows(r.Id)) + items.Count(i => S.Shows(prefix + i));
 
         var head = new DockPanel { MinHeight = 34 };
-        if (id != "head") head.Children.Add(Handle(S.Order, S.Order.IndexOf(id), PanelView.SectionName(id)));
+        if (id is not ("head" or "more")) head.Children.Add(Handle(S.Order, S.Order.IndexOf(id), PanelView.SectionName(id)));
         else head.Children.Add(new Border { Width = 36 });
         CheckBox check = Check(PanelView.SectionName(id), on, v => Set(id, v));
         ((TextBlock)check.Content).FontWeight = FontWeights.SemiBold;
@@ -358,7 +357,7 @@ internal sealed class SettingsWindow : Window
         {
             body.Children.Add(Gap(Columns(3, 10, 4, rows.Select(r => (FrameworkElement)Check(DetailName(id, r.Id, r.Name), S.Shows(r.Id), v => Set(r.Id, v), on))), 4, 36));
             if (id is "cpu" or "mem" && S.Shows(id + "apps"))
-                body.Children.Add(Gap(Slide(T("Number of programs"), id == "cpu" ? S.TopCpu : S.TopMemory, 1, 10, 1, v => $"{v:0}", v => { if (id == "cpu") S.TopCpu = (int)v; else S.TopMemory = (int)v; Changed(); }), 6, 36));
+                body.Children.Add(Gap(Slide(T("Number of programs"), id == "cpu" ? S.TopCpu : S.TopMemory, 1, id == "cpu" ? 10 : 3, 1, v => $"{v:0}", v => { if (id == "cpu") S.TopCpu = (int)v; else S.TopMemory = (int)v; Changed(); }), 6, 36));
             foreach (string item in items)
             {
                 string name = id == "net" ? panel.AdapterName(item) : $"{item}: {panel.Collector.Volumes.FirstOrDefault(v => v.Letter == item)?.Label}";
@@ -369,7 +368,7 @@ internal sealed class SettingsWindow : Window
             }
         }
         var box = new Border { BorderBrush = Edge, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 6, 0, 8), Child = body };
-        return id == "head" ? box : Target(box, S.Order, S.Order.IndexOf(id));
+        return id is "head" or "more" ? box : Target(box, S.Order, S.Order.IndexOf(id));
     }
 
     private static string DetailName(string section, string id, string name)
@@ -526,10 +525,10 @@ internal sealed class SettingsWindow : Window
         {
             Limit l = S.Limits[key];
             string Show(double v) => temperature ? Format.Temperature(v, S.Fahrenheit) : $"{v:0}%";
-            yield return Slide(string.Format(T("{0}, amber"), name), l.Amber, min, max, 1, v => Show(Math.Min(v, l.Red - 1)), v => { l.Amber = Math.Min((int)v, l.Red - 1); Changed(); });
+            yield return Slide(string.Format(T("{0}, yellow"), name), l.Amber, min, max, 1, v => Show(Math.Min(v, l.Red - 1)), v => { l.Amber = Math.Min((int)v, l.Red - 1); Changed(); });
             yield return Slide(string.Format(T("{0}, red"), name), l.Red, min, max, 1, v => Show(Math.Max(v, l.Amber + 1)), v => { l.Red = Math.Max((int)v, l.Amber + 1); Changed(); });
         }
-        return Stack(20, Label(T("A value turns amber at the first limit and red at the second. A temperature must stay over the limit for 5 seconds, so short peaks do not flicker."), 14, false, Soft),
+        return Stack(20, Label(T("A value turns yellow at the first limit and red at the second. A temperature must stay over the limit for 5 seconds, so short peaks do not flicker."), 14, false, Soft),
             Stack(12, Label(T("Temperature"), 14, true), Columns(2, 26, 14, [.. Pair("cpu", T("Processor"), true, 40, 110), .. Pair("gpu", T("Graphics"), true, 40, 110), .. Pair("disk", T("Drives"), true, 30, 90)])),
             Stack(12, Label(T("Space in use"), 14, true), Columns(2, 26, 14, [.. Pair("full", T("Drives"), false, 50, 100), .. Pair("mem", T("Memory and video"), false, 50, 100)])),
             Check(T("Warn in the panel when the VPN disconnects"), S.WarnVpn, v => { S.WarnVpn = v; Changed(); }));
@@ -579,9 +578,9 @@ internal sealed class SettingsWindow : Window
             void Draw()
             {
                 DriveKind kind = S.DriveKinds.GetValueOrDefault(letter) is var k && k != DriveKind.Auto ? k : v.Kind;
-                (Geometry fill, Geometry stroke) = Icons.Get(kind switch { DriveKind.Ssd => "ssd", DriveKind.Hdd => "hdd", _ => "cloud" });
+                Geometry stroke = Icons.Get(kind switch { DriveKind.Ssd => "ssd", DriveKind.Hdd => "hdd", _ => "cloud" });
                 icon.Children.Clear();
-                icon.Children.Add(new Glyph(20, 20, 20, 20) { HorizontalAlignment = HorizontalAlignment.Left }.Add(fill, () => Look.Fade(Soft, 0.26), null).Add(stroke, null, () => Soft));
+                icon.Children.Add(new Glyph(20, 20, 20, 20) { HorizontalAlignment = HorizontalAlignment.Left }.Add(stroke, null, () => Soft));
             }
             Draw();
             Put(icon, line, 0);
@@ -612,9 +611,9 @@ internal sealed class SettingsWindow : Window
         {
             int row = table.RowDefinitions.Count;
             table.RowDefinitions.Add(new RowDefinition { Height = new GridLength(42) });
-            (Geometry fill, Geometry stroke) = Icons.Get(icon);
+            Geometry stroke = Icons.Get(icon);
             AutomationProperties.SetName(list, name);
-            FrameworkElement[] cells = [new Glyph(20, 20, 20, 20) { HorizontalAlignment = HorizontalAlignment.Left }.Add(fill, () => Look.Fade(Soft, 0.26), null).Add(stroke, null, () => Soft), Label(name), list];
+            FrameworkElement[] cells = [new Glyph(20, 20, 20, 20) { HorizontalAlignment = HorizontalAlignment.Left }.Add(stroke, null, () => Soft), Label(name), list];
             for (int c = 0; c < cells.Length; c++)
             {
                 Grid.SetRow(cells[c], row);

@@ -6,9 +6,10 @@ namespace PcPanel.Desktop;
 /// <summary>Fetches the weather every 30 minutes per city and keeps the last good report.</summary>
 public sealed class WeatherService : IDisposable
 {
-    public sealed record State(WeatherReport? Report, bool Failed);
+    /// <param name="Tried">Last try, successful or not.</param>
+    public sealed record State(WeatherReport? Report, bool Failed, DateTimeOffset? Tried = null);
 
-    private sealed class Entry { public WeatherReport? Report; public bool Failed, Busy; public DateTimeOffset NextTry; }
+    private sealed class Entry { public WeatherReport? Report; public bool Failed, Busy; public DateTimeOffset NextTry; public DateTimeOffset? Tried; }
 
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Dictionary<string, Entry> entries = [];
@@ -21,7 +22,7 @@ public sealed class WeatherService : IDisposable
     {
         if (!entries.TryGetValue(Key(city), out Entry? e)) entries[Key(city)] = e = new Entry();
         if (!e.Busy && DateTimeOffset.UtcNow >= e.NextTry) _ = Fetch(city, e);
-        return new State(e.Report, e.Failed);
+        return new State(e.Report, e.Failed, e.Tried);
     }
 
     public void RefreshAll()
@@ -44,6 +45,7 @@ public sealed class WeatherService : IDisposable
         finally
         {
             e.Busy = false;
+            e.Tried = DateTimeOffset.Now;
             e.NextTry = DateTimeOffset.UtcNow + (e.Failed ? TimeSpan.FromMinutes(5) : TimeSpan.FromMinutes(30));
         }
         Changed?.Invoke();

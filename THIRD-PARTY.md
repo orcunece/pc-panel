@@ -11,6 +11,7 @@ The setup program contains these parts, unchanged:
 | BlackSharp.Core 1.0.7 | MPL 2.0 | <https://github.com/Blacktempel/BlackSharp> |
 | HidSharp 2.6.4 | Apache 2.0 | <https://software.seekye.com/hidsharp> |
 | Mono.Posix.NETStandard 1.0.0 | MIT | <https://github.com/mono/mono> |
+| Sofia Sans 4.101 (font: Light, Regular, SemiBold) | OFL 1.1 | <https://github.com/lettersoup/Sofia-Sans> |
 
 LibreHardwareMonitorLib carries modules of [PawnIO.Modules](https://github.com/namazso/PawnIO.Modules) (LGPL 2.1).
 

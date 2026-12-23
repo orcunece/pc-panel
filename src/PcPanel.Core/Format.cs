@@ -8,11 +8,20 @@ public static class Format
     public const string None = "—";
     private const double GB = 1L << 30, TB = 1L << 40, MB = 1L << 20;
 
-    public static string Percent(double? v) => v is double p ? Math.Round(p).ToString("0", CultureInfo.CurrentCulture) + "%" : None;
-    public static string Percent1(double v) => v.ToString("0.0", CultureInfo.CurrentCulture) + "%";
+    /// <summary>Turkish writes the sign before the number.</summary>
+    public static bool PercentFirst { get; set; }
+
+    private static string Signed(string number) => PercentFirst ? "%" + number : number + "%";
+    /// <summary>A number of at most three digits: 1.12, 96.5, 285, 1,104.</summary>
+    private static string Three(double v) => v.ToString(Math.Round(v, 2) < 10 ? "0.00" : Math.Round(v, 1) < 100 ? "0.0" : "#,0", CultureInfo.CurrentCulture);
+    private static string Two(double v) => v.ToString(Math.Round(v, 1) < 100 ? "0.0" : "#,0", CultureInfo.CurrentCulture);
+
+    public static string Number(double? v) => v is double d ? Math.Round(d).ToString("0", CultureInfo.CurrentCulture) : None;
+    public static string Percent(double? v) => v is double p ? Signed(Number(p)) : None;
+    public static string Percent1(double v) => Signed(Two(v));
     public static string Gigabytes(double bytes) => (bytes / GB).ToString("0.0", CultureInfo.CurrentCulture);
-    public static string Rate(double? bytesPerSecond) => bytesPerSecond is double b ? (b / MB).ToString("0.00", CultureInfo.CurrentCulture) : None;
-    public static string Rate1(double bytesPerSecond) => (bytesPerSecond / MB).ToString("0.0", CultureInfo.CurrentCulture);
+    public static string Rate(double? bytesPerSecond) => bytesPerSecond is double b ? Three(b / MB) : None;
+    public static string Peak(double bytesPerSecond) => Two(bytesPerSecond / MB);
 
     /// <summary>Three digits, cut and not rounded up, like Explorer: 571 GB, 1.30 TB, 4.68 TB.</summary>
     public static string Space(long bytes)
@@ -25,5 +34,5 @@ public static class Format
 
     public static double Degrees(double celsius, bool fahrenheit) => Math.Round(fahrenheit ? celsius * 1.8 + 32 : celsius);
     public static string Temperature(double? celsius, bool fahrenheit) => celsius is double c ? Degrees(c, fahrenheit).ToString("0", CultureInfo.CurrentCulture) + (fahrenheit ? "°F" : "°C") : None;
-    public static string ShortTemperature(double celsius, bool fahrenheit) => (Degrees(celsius, fahrenheit) + 0.0).ToString("0", CultureInfo.CurrentCulture) + "°";
+    public static string ShortTemperature(double? celsius, bool fahrenheit) => celsius is double c ? (Degrees(c, fahrenheit) + 0.0).ToString("0", CultureInfo.CurrentCulture).Replace('-', '\u2212') + "°" : None;
 }

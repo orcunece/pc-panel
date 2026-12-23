@@ -1,23 +1,54 @@
 namespace PcPanel.Core;
 
-public sealed record Theme(string Name, string Panel, string Text, string Dim, string Body, string BodyDark, string Face, IReadOnlyDictionary<string, string> Colors);
+/// <summary>
+/// The colors of the panel. One neutral color for all sections: color is kept for warnings, download and upload.
+/// Fill, Plot and Soft are the first, second and third part of a bar; Line and PlotFill belong to thin graphs.
+/// </summary>
+public sealed record Theme(string Name, string Ground, string Card, string Ink, string Dim, string Track, string Fill, string Plot, string Soft, string Line, string PlotFill, string Icon,
+    string Down, string Up, string Sun, string Cloud, string Yellow, string Red, string RedBack)
+{
+    // Both banners look the same in every theme, only the red one is a little darker on a light ground.
+    public string YellowBack => "#ffd84a";
+    public string YellowInk => "#231d00";
+    public string RedInk => "#ffffff";
+
+    public bool Light => Rgb.Parse(Ground).Luminance > 0.18;
+
+    /// <summary>The same theme on a ground of the person's own choice: all other colors follow it and stay readable.</summary>
+    public Theme On(string? ground)
+    {
+        if (!Rgb.TryParse(ground, out Rgb own) || own.ToString() == Ground) return this;
+        Theme near = own.Luminance > 0.18 == Light ? this : Themes.Get(Light ? "Graphite" : "Daylight");
+        Rgb card = own.Mix(near.Light ? Rgb.White : Rgb.Parse(near.Ink), near.Light ? 0.6 : 0.055);
+        Rgb ink = Rgb.Parse(near.Ink).ReadableOn(card, 7);
+        string Mixed(double share) => card.Mix(ink, share).ToString();
+        string Clear(string color) => Rgb.Parse(color).ReadableOn(card, 4.5).ToString();
+        string icon = near.Icon == near.Dim ? Clear(near.Dim) : Clear(near.Icon);
+        return near with
+        {
+            Name = Name, Ground = own.ToString(), Card = card.ToString(), Ink = ink.ToString(), Dim = Clear(near.Dim), Track = Mixed(0.13), Fill = Mixed(0.92), Plot = Mixed(0.52), Soft = Mixed(0.28),
+            Line = near.Line == near.Plot ? Mixed(0.52) : Clear(near.Line), PlotFill = Mixed(0.1), Icon = icon, Down = Clear(near.Down), Up = Clear(near.Up), Yellow = Clear(near.Yellow), Red = Clear(near.Red),
+        };
+    }
+}
 
 public static class Themes
 {
-    public static readonly string[] ColorKeys = ["cpu", "gpu", "mem", "disk", "eth", "vpn", "ts", "wsl", "wifi", "down", "up"];
+    /// <summary>Colors a person can change one by one.</summary>
+    public static readonly string[] ColorKeys = ["line", "down", "up"];
 
     private static readonly Theme[] All =
     [
-        Make("Dusk", "#221d33", "#f4f0fa", "#b9b0cc", "#f3b562", "#d18b3c", "#38220f", "#c5b0ff #8fdcae #8fc3ff #c3cbe0 #79d8da #e3a1ea #b3bdff #c9c2d8 #8ecbff #5cc8ff #d2e86b"),
-        Make("Graphite", "#1f2124", "#f2f3f4", "#b0b4ba", "#d9dde2", "#a5abb4", "#24272b", "#9fc2f5 #a5d6a0 #c9b8e8 #bcc6d6 #9ad3d6 #dba6df #b4bdf0 #c4c8ce #a3cdf0 #74c4f0 #d0de7c"),
-        Make("Pine", "#12302c", "#eef7f3", "#a6c5bc", "#f0a08a", "#cf7561", "#3b1710", "#d6c6ff #9be3a9 #a9d0ff #c2d0de #8be0dc #eaa8ee #b9c4ff #c5d5cf #9fd5ff #6fcfff #dcec74"),
-        Make("Daylight", "#f3f5f8", "#1d2430", "#566072", "#f0a63f", "#cc7f1e", "#38220f", "#5a3fc0 #1b7440 #1c5fae #4a5a78 #0b6f75 #8a2f96 #4450a8 #59606c #1766a0 #0a63b5 #5a6b00"),
+        new("Graphite", "#141618", "#1f2225", "#f1f3f3", "#a7adb0", "#373c40", "#dfe4e5", "#8c969b", "#565d62", "#8c969b", "#343a3e", "#a7adb0", "#5cc8ff", "#d2e86b", "#ffc94d", "#c9d1d5", "#ffd84a", "#ff6a5c", "#d92f22"),
+        new("Dusk", "#1f1926", "#2c2435", "#f5f0f5", "#b8abba", "#453a50", "#eadfe8", "#a895ae", "#6b5d75", "#a895ae", "#41364b", "#b8abba", "#5cc8ff", "#d2e86b", "#ffc94d", "#d3c8d6", "#ffd84a", "#ff6a5c", "#d92f22"),
+        new("Anthracite", "#24282b", "#303539", "#f6f4f1", "#b3b8ba", "#474e53", "#eceae6", "#99a1a5", "#666e73", "#ff9238", "#443f3b", "#ff9238", "#5cc8ff", "#d2e86b", "#ffc94d", "#d3d8da", "#ffd84a", "#ff6a5c", "#d92f22"),
+        new("Daylight", "#dfe3e4", "#f8f9f9", "#16191b", "#596165", "#d5dadc", "#2a3033", "#5d686d", "#9aa3a7", "#5d686d", "#dde2e4", "#596165", "#0a6fb8", "#6b7d00", "#e39a00", "#8b979d", "#8a6100", "#c4281c", "#c4281c"),
     ];
 
     public static IEnumerable<string> Names => All.Select(t => t.Name);
 
     public static Theme Get(string name) => All.FirstOrDefault(t => t.Name == name) ?? All[0];
 
-    private static Theme Make(string name, string panel, string text, string dim, string body, string bodyDark, string face, string colors) =>
-        new(name, panel, text, dim, body, bodyDark, face, ColorKeys.Zip(colors.Split(' ')).ToDictionary(p => p.First, p => p.Second));
+    /// <summary>The value of a theme for a color key.</summary>
+    public static string ColorOf(Theme t, string key) => key switch { "down" => t.Down, "up" => t.Up, _ => t.Line };
 }

@@ -14,6 +14,9 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Fonts/*.ttf" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <ProjectReference Include="../PcPanel.Desktop/PcPanel.Desktop.csproj" />

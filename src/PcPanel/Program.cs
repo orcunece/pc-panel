@@ -12,9 +12,9 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args is ["--pictures", string folder])
+        if (args is ["--pictures", string folder, .. string[] names])
         {
-            try { Demo.Run(folder); File.WriteAllText(Path.Combine(folder, "done.txt"), "ok"); return 0; }
+            try { Demo.Run(folder, names); File.WriteAllText(Path.Combine(folder, "done.txt"), "ok"); return 0; }
             catch (Exception e) { File.WriteAllText(Path.Combine(folder, "done.txt"), e.ToString()); return 1; }
         }
         using var single = new Mutex(false, @"Local\PcPanel.Panel");

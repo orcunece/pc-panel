@@ -1,70 +1,89 @@
+using System.Windows;
 using System.Windows.Media;
 using PcPanel.Core;
 
 namespace PcPanel;
 
-/// <summary>Ready-made brushes and sizes for one set of settings. Colors are corrected to stay readable.</summary>
+/// <summary>Ready-made brushes and sizes for one set of settings. Sizes are those of the design, drawn for font size 15.</summary>
 internal sealed class Look
 {
-    private readonly Settings settings;
-    private readonly Rgb background;
+    /// <summary>The font that comes with the program, and those of Windows for letters it does not have.</summary>
+    public static readonly FontFamily Shipped = new(new Uri("pack://application:,,,/"), "./Fonts/#Sofia Sans, Segoe UI, Arial");
 
     public Theme Theme { get; }
     public double Size { get; }
     public FontFamily Font { get; }
-    public bool Light { get; }
-    public Brush Panel { get; }
-    public Brush Solid { get; }
+    public Brush Ground { get; }
+    public Brush Card { get; }
+    public Brush CardHover { get; }
     public Brush Text { get; }
     public Brush Dim { get; }
-    public Brush Line { get; }
     public Brush Track { get; }
-    /// <summary>For what is left over: a gray clearly apart from the colors of the named parts.</summary>
-    public Brush Rest { get; }
+    public Brush Fill { get; }
+    public Brush Plot { get; }
+    public Brush Soft { get; }
+    /// <summary>Used memory without a name: between the named parts and the free part.</summary>
+    public Brush Others { get; }
+    public Brush PlotFill { get; }
+    public Brush Icon { get; }
+    public Brush Down { get; }
+    public Brush Up { get; }
     public Brush Hover { get; }
-    public Brush Amber { get; }
+    public Brush Yellow { get; }
     public Brush Red { get; }
-    public Brush AmberBack { get; }
+    public Brush YellowBack { get; }
+    public Brush YellowInk { get; }
     public Brush RedBack { get; }
+    public Brush RedInk { get; }
     public Brush Sun { get; }
     public Brush Cloud { get; }
-    public Brush Rain { get; }
-    public Brush Good { get; }
+    public Pen LinePen { get; }
+    public Pen Marker { get; }
 
     public Look(Settings s, double fontSize)
     {
-        settings = s;
         Size = fontSize;
-        Theme = Themes.Get(s.Theme);
-        Font = new FontFamily(s.Font == "Segoe UI" ? "Segoe UI Variable Text, Segoe UI, Arial" : s.Font + ", Segoe UI, Arial");
-        background = Rgb.Parse(s.Background);
-        Light = background.Luminance > 0.18;
-        Theme ink = Light == (s.Theme == "Daylight") ? Theme : Themes.Get(Light ? "Daylight" : "Dusk");
-        Rgb text = Rgb.Parse(ink.Text).ReadableOn(background, 7);
-        // The more the wallpaper shows through, the stronger the secondary text.
-        Rgb dim = Rgb.Parse(ink.Dim).ReadableOn(background, 4.5).Mix(text, (100 - s.Opacity) / 25.0 * 0.6);
-        Rgb amber = Rgb.Parse(Light ? "#8f5200" : "#ffb64d").ReadableOn(background, 4.5), red = Rgb.Parse(Light ? "#b3261e" : "#ff7f70").ReadableOn(background, 4.5);
-        Panel = Make(background, s.Opacity / 100.0);
-        Solid = Make(background);
-        (Text, Dim) = (Make(text), Make(dim));
-        (Line, Track) = (Make(background.Mix(text, 0.2)), Make(background.Mix(text, 0.18)));
-        Rest = Make(background.Mix(text, Light ? 0.5 : 0.42));
-        Hover = Make(text, 0.12);
-        (Amber, Red) = (Make(amber), Make(red));
-        (AmberBack, RedBack) = (Make(background.Mix(amber, 0.17)), Make(background.Mix(red, 0.2)));
-        Sun = Make(Rgb.Parse(Light ? "#c27a08" : "#ffd071"));
-        Cloud = Make(Rgb.Parse(Light ? "#6b7b92" : "#d9dfec"));
-        Rain = Make(Rgb.Parse(Light ? "#1c5fae" : "#8fc3ff"));
-        Good = Make(Rgb.Parse(Light ? "#2c9a57" : "#8fdcae"));
+        Theme = Themes.Get(s.Theme).On(s.Background);
+        Font = s.Font switch { "Sofia Sans" => Shipped, "Segoe UI" => new FontFamily("Segoe UI Variable Text, Segoe UI, Arial"), _ => new FontFamily(s.Font + ", Segoe UI, Arial") };
+        Rgb card = Rgb.Parse(Theme.Card), ink = Rgb.Parse(Theme.Ink);
+        double solid = s.Opacity / 100.0;
+        // An own color is moved until it can be read; the colors of the themes stay as they were approved.
+        Rgb Own(string key) => s.Colors.TryGetValue(key, out string? c) ? Rgb.Parse(c).ReadableOn(card, key == "line" ? 3 : 4.5) : Rgb.Parse(Themes.ColorOf(Theme, key));
+        Ground = Make(Rgb.Parse(Theme.Ground), solid);
+        Card = Make(card, solid);
+        CardHover = Make(card.Mix(ink, 0.06), solid);
+        Text = Make(ink);
+        // The more the wallpaper shows through, the stronger the quiet text.
+        Dim = Make(Rgb.Parse(Theme.Dim).Mix(ink, Math.Max(0, 94 - s.Opacity) / 19.0 * 0.3));
+        (Track, Fill, Plot, Soft, PlotFill) = (Make(Theme.Track), Make(Theme.Fill), Make(Theme.Plot), Make(Theme.Soft), Make(Theme.PlotFill));
+        Others = Make(Rgb.Parse(Theme.Track).Mix(Rgb.Parse(Theme.Soft), 0.55));
+        Icon = Make(Theme.Icon);
+        (Down, Up) = (Make(Own("down")), Make(Own("up")));
+        Hover = Make(ink, 0.1);
+        (Yellow, Red) = (Make(Theme.Yellow), Make(Theme.Red));
+        (YellowBack, YellowInk, RedBack, RedInk) = (Make(Theme.YellowBack), Make(Theme.YellowInk), Make(Theme.RedBack), Make(Theme.RedInk));
+        (Sun, Cloud) = (Make(Theme.Sun), Make(Theme.Cloud));
+        LinePen = Pen(Make(Own("line")), U(1.6));
+        Marker = Pen(Text, 1);
     }
 
-    public double Em(double factor) => Math.Round(Size * factor * 2) / 2;
+    /// <summary>A length of the design at this font size.</summary>
+    public double U(double design) => Math.Round(design * Size / 15 * 2) / 2;
 
-    public Brush Of(string key) => Make(Rgb.Parse(settings.Colors[key]).ReadableOn(background, 4.5));
+    /// <summary>A font size: not rounded, so letters keep their proportions.</summary>
+    public double Letters(double design) => design * Size / 15;
 
-    public Brush For(Level level, Brush normal) => level switch { Level.Red => Red, Level.Amber => Amber, _ => normal };
+    /// <summary>Space under the letters' base line in a line of this height.</summary>
+    public double Below(double line) => line * (1 - Math.Clamp(Font.Baseline / Font.LineSpacing, 0.5, 0.95));
 
-    public Brush BackFor(Level level) => level switch { Level.Red => RedBack, Level.Amber => AmberBack, _ => Brushes.Transparent };
+    public Brush For(Level level, Brush normal) => level switch { Level.Red => Red, Level.Amber => Yellow, _ => normal };
+
+    public static Pen Pen(Brush brush, double width)
+    {
+        var p = new Pen(brush, width) { LineJoin = PenLineJoin.Round };
+        p.Freeze();
+        return p;
+    }
 
     public static SolidColorBrush Make(Rgb c, double opacity = 1)
     {

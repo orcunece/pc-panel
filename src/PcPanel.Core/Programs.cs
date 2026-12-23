@@ -8,13 +8,16 @@ public sealed class ProgramRanking(int processors)
     // Parts of Windows, not programs. "Memory Compression" holds memory of other programs.
     private static readonly HashSet<string> Internal = new(StringComparer.OrdinalIgnoreCase) { "Memory Compression", "Registry", "Secure System", "System", "" };
 
+    private static readonly TimeSpan LongestGap = TimeSpan.FromSeconds(20);
     private Dictionary<(int, long), long> before = [];
     private TimeSpan at;
 
-    public (IReadOnlyList<ProgramUse> Cpu, IReadOnlyList<ProgramUse> Memory) Update(IReadOnlyList<ProcessSample> samples, TimeSpan now, int count)
+    /// <returns>Cpu is null when it needs a second look: at the start and after a pause. An empty list means that nothing was used.</returns>
+    public (IReadOnlyList<ProgramUse>? Cpu, IReadOnlyList<ProgramUse> Memory) Update(IReadOnlyList<ProcessSample> samples, TimeSpan now, int count)
     {
         double elapsed = (now - at).Ticks * (double)processors;
-        bool known = before.Count > 0 && elapsed > 0;
+        // After a pause the sum of the whole pause would look like the use of this moment.
+        bool known = before.Count > 0 && elapsed > 0 && now - at <= LongestGap;
         var next = new Dictionary<(int, long), long>(samples.Count);
         var cpu = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         var memory = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -30,7 +33,7 @@ public sealed class ProgramRanking(int processors)
         }
         before = next;
         at = now;
-        return (Top(cpu, count), Top(memory, count));
+        return (known ? Top(cpu, count) : null, Top(memory, count));
     }
 
     private static IReadOnlyList<ProgramUse> Top(Dictionary<string, double> all, int count) =>

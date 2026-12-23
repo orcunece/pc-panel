@@ -9,39 +9,44 @@ using PcPanel.Core;
 
 namespace PcPanel;
 
-/// <summary>A row that can be clicked: no border, a soft background under the mouse.</summary>
+/// <summary>A row or a card that can be clicked: no border, a soft background under the mouse.</summary>
 internal sealed class Hit : ButtonBase
 {
+    public static readonly DependencyProperty CornerProperty = DependencyProperty.Register(nameof(Corner), typeof(CornerRadius), typeof(Hit), new PropertyMetadata(new CornerRadius(6)));
     private static readonly ControlTemplate Plain = MakeTemplate();
-    private readonly Look look;
+    private readonly bool active;
     private Brush normal = Brushes.Transparent;
 
+    public CornerRadius Corner { get => (CornerRadius)GetValue(CornerProperty); set => SetValue(CornerProperty, value); }
     public Brush Normal { get => normal; set { normal = value; Paint(); } }
+    /// <summary>Background under the mouse.</summary>
+    public Brush Over { get; set; }
 
     public Hit(Look look, UIElement content, string name, Action? run)
     {
-        this.look = look;
+        Over = look.Hover;
         Template = Plain;
         Content = content;
         Focusable = false;
         HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        IsEnabled = run is not null;
+        // Without a click it stays enabled: graphs and tabs inside still need the mouse.
+        active = run is not null;
         Cursor = run is null ? null : Cursors.Hand;
         if (name.Length > 0) { AutomationProperties.SetName(this, name); if (run is not null) ToolTip = name; }
         if (run is not null) Click += (_, e) => { e.Handled = true; run(); };
-        IsMouseDirectlyOverChanged += (_, _) => Paint();
         Paint();
     }
 
     protected override void OnMouseEnter(MouseEventArgs e) { base.OnMouseEnter(e); Paint(); }
     protected override void OnMouseLeave(MouseEventArgs e) { base.OnMouseLeave(e); Paint(); }
 
-    private void Paint() => Background = IsMouseOver && IsEnabled ? look.Hover : normal;
+    private void Paint() => Background = IsMouseOver && active ? Over : normal;
 
     private static ControlTemplate MakeTemplate()
     {
         var border = new FrameworkElementFactory(typeof(Border));
-        border.SetValue(Border.CornerRadiusProperty, new CornerRadius(6));
+        border.SetValue(Border.CornerRadiusProperty, new TemplateBindingExtension(CornerProperty));
+        border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(PaddingProperty));
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(BackgroundProperty));
         border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
         var t = new ControlTemplate(typeof(Hit)) { VisualTree = border };
@@ -88,131 +93,42 @@ internal sealed class Glyph : FrameworkElement
     }
 }
 
-/// <summary>One minute of values. With a second history the first goes up and the second down from the middle, each with its own scale.</summary>
-internal sealed class Graph : FrameworkElement
+/// <summary>
+/// Base of all graphs. Every second they compare what they would draw with what stands there, and draw only when it
+/// differs: a graph of an idle disk costs nothing.
+/// </summary>
+internal abstract class Plot : FrameworkElement
 {
-    private readonly Look look;
-    private readonly GraphStyle style;
-    private readonly History up;
-    private readonly History? down;
-    private readonly Brush upBrush, downBrush;
-    private readonly Func<int, string> read;
-    private readonly Func<string> peak;
+    protected readonly Look Look;
+    protected readonly bool Solid;
+    private readonly bool labels;
+    private int[] drawn = [];
     private int? hover;
-    private const double Floor = 100 * 1024;
 
-    public Graph(Look look, GraphStyle style, History up, Brush upBrush, History? down, Brush? downBrush, Func<int, string> read, Func<string> peak)
+    protected Plot(Look look, GraphStyle style, bool labels)
     {
-        (this.look, this.style, this.up, this.upBrush, this.down, this.downBrush, this.read, this.peak) = (look, style, up, upBrush, down, downBrush ?? upBrush, read, peak);
-        ClipToBounds = false;
-        SnapsToDevicePixels = true;
-        MouseMove += (_, e) => SetHover((int)Math.Round(e.GetPosition(this).X / Math.Max(1, ActualWidth) * (History.Length - 1)));
+        (Look, Solid, this.labels) = (look, style == GraphStyle.Solid, labels);
+        if (!labels) { IsHitTestVisible = false; return; }
+        MouseMove += (_, e) =>
+        {
+            double at = e.GetPosition(this).X / Math.Max(1, ActualWidth);
+            SetHover(Math.Clamp((int)(Solid ? Math.Floor(at * History.Length) : Math.Round(at * (History.Length - 1))), 0, History.Length - 1));
+        };
         MouseLeave += (_, _) => SetHover(null);
     }
 
-    private void SetHover(int? i)
+    /// <summary>Everything the picture depends on, in tenths of a unit.</summary>
+    protected abstract IEnumerable<int> State();
+    protected abstract void Draw(DrawingContext dc, double w, double h);
+    protected virtual string Read(int second) => "";
+    protected virtual string Top() => "";
+
+    public void Refresh()
     {
-        int? next = i is int v ? Math.Clamp(v, 0, History.Length - 1) : null;
-        if (next == hover) return;
-        hover = next;
+        int[] now = [.. State()];
+        if (hover is null && now.AsSpan().SequenceEqual(drawn)) return;
+        drawn = now;
         InvalidateVisual();
-    }
-
-    protected override void OnRender(DrawingContext dc)
-    {
-        double w = ActualWidth, h = ActualHeight;
-        dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
-        if (down is null) Trace(dc, up, upBrush, h, h / 100);
-        else
-        {
-            // Each direction fills its own half: with one common scale a short download peak makes a
-            // steady upload look like zero. The floor keeps idle traffic flat.
-            double Scale(History x) => h * 0.46 / Math.Max(Floor, x.Peak);
-            Trace(dc, up, upBrush, h / 2, Scale(up));
-            Trace(dc, down, downBrush, h / 2, -Scale(down));
-            dc.DrawLine(Thin(look.Dim), new Point(0, h / 2), new Point(w, h / 2));
-        }
-        if (hover is not int i) return;
-        double x = X(i, w);
-        dc.DrawLine(Thin(look.Text), new Point(x, 0), new Point(x, h));
-        int ago = History.Length - 1 - i;
-        Label(this, look, dc, read(i) + ", " + (ago == 0 ? Texts.T("now") : string.Format(Texts.T("{0} s ago"), ago)), 0, w);
-        if (peak() is { Length: > 0 } top) Label(this, look, dc, top, 1, w);
-    }
-
-    internal static Pen Thin(Brush b) { var p = new Pen(b, 1); p.Freeze(); return p; }
-    internal static double X(double i, double w) => i * w / (History.Length - 1);
-
-    internal static void Label(Visual at, Look look, DrawingContext dc, string text, double side, double w)
-    {
-        var t = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(look.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), look.Em(0.9), look.Text, VisualTreeHelper.GetDpi(at).PixelsPerDip);
-        double x = side * (w - t.Width - 10);
-        dc.DrawRoundedRectangle(look.Track, null, new Rect(x, -6, t.Width + 10, t.Height + 2), 4, 4);
-        dc.DrawText(t, new Point(x + 5, -5));
-    }
-
-    private void Trace(DrawingContext dc, History history, Brush brush, double zero, double scale)
-    {
-        IReadOnlyList<double?> v = history.Values;
-        double w = ActualWidth;
-        if (style == GraphStyle.Bars)
-        {
-            double step = w / History.Length;
-            Brush fill = Look.Fade(brush, 0.85);
-            for (int i = 0; i < v.Count; i++)
-                if (v[i] is double b && b * Math.Abs(scale) >= 0.3) dc.DrawRectangle(fill, null, new Rect(new Point(i * step, zero), new Point(i * step + step * 0.72, zero - b * scale)));
-            return;
-        }
-        var pen = new Pen(brush, 1.8) { LineJoin = PenLineJoin.Round };
-        pen.Freeze();
-        Brush area = Look.Fade(brush, 0.22);
-        for (int start = 0; start < v.Count; start++)
-        {
-            if (v[start] is null) continue;
-            int end = start;
-            while (end + 1 < v.Count && v[end + 1] is not null) end++;
-            var line = new StreamGeometry();
-            using (StreamGeometryContext c = line.Open())
-            {
-                c.BeginFigure(new Point(X(start, w), zero - v[start]!.Value * scale), false, false);
-                for (int i = start + 1; i <= end; i++) c.LineTo(new Point(X(i, w), zero - v[i]!.Value * scale), true, true);
-                if (start == end) c.LineTo(new Point(X(start, w) + 1, zero - v[start]!.Value * scale), true, true);
-            }
-            line.Freeze();
-            if (style == GraphStyle.Area)
-            {
-                var fill = new StreamGeometry();
-                using (StreamGeometryContext c = fill.Open())
-                {
-                    c.BeginFigure(new Point(X(start, w), zero), true, true);
-                    for (int i = start; i <= end; i++) c.LineTo(new Point(X(i, w), zero - v[i]!.Value * scale), false, false);
-                    c.LineTo(new Point(X(end, w), zero), false, false);
-                }
-                fill.Freeze();
-                dc.DrawGeometry(area, null, fill);
-            }
-            dc.DrawGeometry(null, pen, line);
-            start = end;
-        }
-    }
-}
-
-/// <summary>One minute of parts on top of each other; the upper edge is the whole.</summary>
-internal sealed class PartsGraph : FrameworkElement
-{
-    private readonly Look look;
-    private readonly (History Values, Brush Color)[] parts;
-    private readonly Func<int, string> read;
-    private int? hover;
-    /// <summary>A PC that does nothing stays low instead of filling the graph.</summary>
-    private const double Floor = 30;
-
-    public PartsGraph(Look look, (History, Brush)[] parts, Func<int, string> read)
-    {
-        (this.look, this.parts, this.read) = (look, parts, read);
-        SnapsToDevicePixels = true;
-        MouseMove += (_, e) => SetHover(Math.Clamp((int)Math.Round(e.GetPosition(this).X / Math.Max(1, ActualWidth) * (History.Length - 1)), 0, History.Length - 1));
-        MouseLeave += (_, _) => SetHover(null);
     }
 
     private void SetHover(int? next)
@@ -226,72 +142,272 @@ internal sealed class PartsGraph : FrameworkElement
     {
         double w = ActualWidth, h = ActualHeight;
         dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, w, h));
-        const int n = History.Length;
-        // A second without all parts is a gap: a missing part must not look like less power.
-        bool Has(int i) => parts.All(p => p.Values.Values[i] is not null);
-        double Sum(int i, int count) => parts.Take(count).Sum(p => p.Values.Values[i] ?? 0);
-        double scale = h / (Math.Max(Floor, Enumerable.Range(0, n).Where(Has).Select(i => Sum(i, parts.Length)).DefaultIfEmpty(0).Max()) * 1.05);
-        for (int start = 0; start < n; start++)
+        Draw(dc, w, h);
+        if (!labels || hover is not int i) return;
+        double x = Solid ? (i + 0.5) * w / History.Length : i * w / (History.Length - 1);
+        dc.DrawLine(Look.Marker, new Point(x, 0), new Point(x, h));
+        int ago = History.Length - 1 - i;
+        Label(dc, Read(i) + ", " + (ago == 0 ? Texts.T("now") : string.Format(Texts.T("{0} s ago"), ago)), 0, w);
+        if (Top() is { Length: > 0 } top) Label(dc, top, 1, w);
+    }
+
+    private void Label(DrawingContext dc, string text, double side, double w)
+    {
+        var t = new FormattedText(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(Look.Font, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), Look.Letters(13), Look.Text, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        double x = side * (w - t.Width - 10), y = side * (t.Height + 3) - 6;
+        dc.DrawRoundedRectangle(Look.Track, null, new Rect(x, y, t.Width + 10, t.Height + 2), 4, 4);
+        dc.DrawText(t, new Point(x + 5, y + 1));
+    }
+
+    protected static int Tenth(double? v) => v is double d ? (int)Math.Round(d * 10) : int.MinValue;
+
+    /// <summary>Runs of seconds with a value: a missing second stays a gap.</summary>
+    protected static IEnumerable<(int From, int To)> Runs(int from, int to, Func<int, bool> has)
+    {
+        for (int i = from; i <= to; i++)
         {
-            if (!Has(start)) continue;
-            int end = start;
-            while (end + 1 < n && Has(end + 1)) end++;
-            for (int k = 0; k < parts.Length; k++)
-            {
-                Point At(int i, int count) => new(Graph.X(i, w), h - Sum(i, count) * scale);
-                var fill = new StreamGeometry();
-                using (StreamGeometryContext c = fill.Open())
-                {
-                    c.BeginFigure(At(start, k), true, true);
-                    for (int i = start; i <= end; i++) c.LineTo(At(i, k + 1), false, false);
-                    for (int i = end; i >= start; i--) c.LineTo(At(i, k), false, false);
-                }
-                var top = new StreamGeometry();
-                using (StreamGeometryContext c = top.Open())
-                {
-                    c.BeginFigure(At(start, k + 1), false, false);
-                    for (int i = start + 1; i <= end; i++) c.LineTo(At(i, k + 1), true, true);
-                }
-                fill.Freeze();
-                top.Freeze();
-                dc.DrawGeometry(Look.Fade(parts[k].Color, 0.3), null, fill);
-                dc.DrawGeometry(null, new Pen(parts[k].Color, 1.6) { LineJoin = PenLineJoin.Round }, top);
-            }
-            start = end;
+            if (!has(i)) continue;
+            int start = i;
+            while (i + 1 <= to && has(i + 1)) i++;
+            yield return (start, i);
         }
-        if (hover is not int at) return;
-        dc.DrawLine(Graph.Thin(look.Text), new Point(Graph.X(at, w), 0), new Point(Graph.X(at, w), h));
-        int ago = n - 1 - at;
-        Graph.Label(this, look, dc, read(at) + ", " + (ago == 0 ? Texts.T("now") : string.Format(Texts.T("{0} s ago"), ago)), 0, w);
+    }
+
+    /// <summary>The area between two edges, with straight lines from second to second or as steps. The line is its first edge.</summary>
+    protected (Geometry Area, Geometry Line) Shape(int from, int to, double w, int first, int count, Func<int, double> edge, Func<int, double> other)
+    {
+        double step = Solid ? w / count : w / Math.Max(1, count - 1);
+        double X(int i) => (i - first) * step;
+        var area = new StreamGeometry();
+        var line = new StreamGeometry();
+        using (StreamGeometryContext a = area.Open())
+        using (StreamGeometryContext l = line.Open())
+        {
+            // A single second between gaps is a point; it gets a width of its own.
+            double end = Solid ? X(to) + step : from == to ? X(to) + 1 : X(to);
+            a.BeginFigure(new Point(X(from), edge(from)), true, true);
+            l.BeginFigure(new Point(X(from), edge(from)), false, false);
+            for (int i = from; i <= to; i++)
+            {
+                if (Solid) { a.LineTo(new Point(X(i), edge(i)), false, false); a.LineTo(new Point(X(i) + step, edge(i)), false, false); continue; }
+                if (i == from) continue;
+                a.LineTo(new Point(X(i), edge(i)), false, false);
+                l.LineTo(new Point(X(i), edge(i)), true, true);
+            }
+            if (!Solid && from == to) { a.LineTo(new Point(end, edge(to)), false, false); l.LineTo(new Point(end, edge(to)), true, true); }
+            for (int i = to; i >= from; i--)
+            {
+                if (Solid) { a.LineTo(new Point(X(i) + step, other(i)), false, false); a.LineTo(new Point(X(i), other(i)), false, false); continue; }
+                a.LineTo(new Point(i == to ? end : X(i), other(i)), false, false);
+            }
+        }
+        area.Freeze();
+        line.Freeze();
+        return (area, line);
     }
 }
 
-/// <summary>A thin bar for used space.</summary>
+/// <summary>One minute from 0 to 100. From the moment a limit was passed it has the color of the warning.</summary>
+internal sealed class Graph(Look look, GraphStyle style, History history, Func<(int From, Level Level)> warning, Func<int, string> read, Func<string> top) : Plot(look, style, true)
+{
+    protected override string Read(int second) => read(second);
+    protected override string Top() => top();
+
+    protected override IEnumerable<int> State()
+    {
+        (int from, Level level) = warning();
+        return history.Values.Select(v => Tenth(v is double p ? p * Height / 100 : null)).Append(from).Append((int)level);
+    }
+
+    protected override void Draw(DrawingContext dc, double w, double h)
+    {
+        IReadOnlyList<double?> v = history.Values;
+        double Y(int i) => h - Math.Clamp(v[i]!.Value, 0, 100) * h / 100;
+        (int hot, Level level) = warning();
+        void Part(int from, int to, Brush area, Pen line)
+        {
+            foreach ((int a, int b) in Runs(from, to, i => v[i] is not null))
+            {
+                (Geometry fill, Geometry edge) = Shape(a, b, w, 0, History.Length, Y, _ => h);
+                dc.DrawGeometry(area, null, fill);
+                if (!Solid) dc.DrawGeometry(null, line, edge);
+            }
+        }
+        int last = History.Length - 1;
+        if (hot > 0) Part(0, Math.Min(last, Solid ? hot - 1 : hot), Solid ? Look.Plot : Look.PlotFill, Look.LinePen);
+        if (hot > last || level == Level.Ok) return;
+        Brush color = Look.For(level, Look.Text);
+        Part(hot, last, Solid ? color : Look.Fade(color, 0.28), Look.Pen(color, Look.U(2.2)));
+    }
+}
+
+/// <summary>Upload goes up and download down from the middle. Each has its own scale: with one common scale a short download peak makes a steady upload look like zero.</summary>
+internal sealed class NetGraph(Look look, GraphStyle style, History up, History down, Func<int, string> read, Func<string> top) : Plot(look, style, true)
+{
+    // Keeps idle traffic flat.
+    private const double Floor = 100 * 1024;
+    private const double Share = 0.96;
+    private readonly Brush upBrush = Look.Fade(look.Up, 0.85), downBrush = Look.Fade(look.Down, 0.85);
+
+    protected override string Read(int second) => read(second);
+    protected override string Top() => top();
+
+    private static double Scale(History x, double half) => half * Share / Math.Max(Floor, x.Peak);
+    protected override IEnumerable<int> State()
+    {
+        double half = (Height - 2) / 2, u = Scale(up, half), d = Scale(down, half);
+        return up.Values.Select(v => Tenth(v * u)).Concat(down.Values.Select(v => Tenth(v * d)));
+    }
+
+    protected override void Draw(DrawingContext dc, double w, double h)
+    {
+        double half = (h - 2) / 2;
+        void Half(History x, Brush color, double zero, double scale)
+        {
+            foreach ((int a, int b) in Runs(0, History.Length - 1, i => x.Values[i] is not null))
+                dc.DrawGeometry(color, null, Shape(a, b, w, 0, History.Length, i => zero - x.Values[i]!.Value * scale, _ => zero).Area);
+        }
+        Half(up, upBrush, half, Scale(up, half));
+        Half(down, downBrush, half + 2, -Scale(down, half));
+    }
+}
+
+/// <summary>One minute of parts on top of each other; the upper edge is the whole.</summary>
+internal sealed class PartsGraph(Look look, GraphStyle style, (History Values, Brush Color)[] parts, Func<int, string> read) : Plot(look, style, true)
+{
+    /// <summary>A PC that does nothing stays low instead of filling the graph.</summary>
+    private const double Floor = 30;
+
+    protected override string Read(int second) => read(second);
+
+    // A second without all parts is a gap: a missing part must not look like less power.
+    private bool Has(int i) => parts.All(p => p.Values.Values[i] is not null);
+    private double Sum(int i, int count) { double s = 0; for (int k = 0; k < count; k++) s += parts[k].Values.Values[i] ?? 0; return s; }
+    private double Scale(double h) => h / (Math.Max(Floor, Enumerable.Range(0, History.Length).Where(Has).Select(i => Sum(i, parts.Length)).DefaultIfEmpty(0).Max()) * 1.05);
+
+    protected override IEnumerable<int> State()
+    {
+        double scale = Scale(Height);
+        for (int i = 0; i < History.Length; i++)
+            for (int k = 1; k <= parts.Length; k++) yield return Has(i) ? Tenth(Sum(i, k) * scale) : int.MinValue;
+    }
+
+    protected override void Draw(DrawingContext dc, double w, double h)
+    {
+        double scale = Scale(h);
+        foreach ((int a, int b) in Runs(0, History.Length - 1, Has))
+            // From the back to the front, each down to the ground: no thin gaps between the parts.
+            for (int k = parts.Length; k > 0; k--)
+            {
+                int count = k;
+                dc.DrawGeometry(parts[k - 1].Color, null, Shape(a, b, w, 0, History.Length, i => h - Sum(i, count) * scale, _ => h).Area);
+            }
+    }
+}
+
+/// <summary>The last seconds of one drive, inside its row.</summary>
+internal sealed class SmallGraph(Look look, GraphStyle style, History history) : Plot(look, style, false)
+{
+    private const int First = History.Length - Layout.SmallGraph;
+
+    protected override IEnumerable<int> State() => history.Values.Skip(First).Select(v => Tenth(v is double p ? p * Height / 100 : null));
+
+    protected override void Draw(DrawingContext dc, double w, double h)
+    {
+        IReadOnlyList<double?> v = history.Values;
+        // The line stays inside at 0 and at 100.
+        double edge = Solid ? 0 : 1;
+        foreach ((int a, int b) in Runs(First, History.Length - 1, i => v[i] is not null))
+        {
+            (Geometry area, Geometry line) = Shape(a, b, w, First, Layout.SmallGraph, i => h - edge - Math.Clamp(v[i]!.Value, 0, 100) * (h - 2 * edge) / 100, _ => h);
+            if (Solid) dc.DrawGeometry(Look.Plot, null, area); else dc.DrawGeometry(null, Look.LinePen, line);
+        }
+    }
+}
+
+/// <summary>A bar with one or more parts. No value: only a dashed outline.</summary>
 internal sealed class Bar : FrameworkElement
 {
     private readonly Look look;
-    private double? percent;
-    private Brush brush = Brushes.Transparent;
+    private (double Percent, Brush Color)[]? parts;
 
-    public Bar(Look look) { this.look = look; Height = 6; VerticalAlignment = VerticalAlignment.Center; IsHitTestVisible = false; }
+    public Bar(Look look, double height) { this.look = look; Height = height; VerticalAlignment = VerticalAlignment.Center; IsHitTestVisible = false; }
 
-    public void Set(double? value, Brush color)
+    public void Set(double? percent, Brush color) => Set(percent is double p ? [(p, color)] : null);
+
+    public void Set((double Percent, Brush Color)[]? next)
     {
-        if (value == percent && ReferenceEquals(color, brush)) return;
-        (percent, brush) = (value, color);
+        // A tenth of a percent is less than a pixel.
+        next = next?.Select(p => (Math.Round(Math.Clamp(p.Percent, 0, 100), 1), p.Color)).ToArray();
+        if (parts is null ? next is null : next is not null && parts.AsSpan().SequenceEqual(next)) return;
+        parts = next;
         InvalidateVisual();
     }
 
     protected override void OnRender(DrawingContext dc)
     {
-        double w = ActualWidth;
-        if (percent is not double p)
+        double w = ActualWidth, h = ActualHeight, round = Math.Min(h / 2, look.U(3)), gap = parts is { Length: > 1 } ? look.U(2) : 0;
+        if (parts is null)
         {
-            dc.DrawRoundedRectangle(null, new Pen(look.Dim, 1) { DashStyle = new DashStyle([3, 3], 0) }, new Rect(0.5, 0.5, Math.Max(0, w - 1), 5), 2.5, 2.5);
+            dc.DrawRoundedRectangle(null, new Pen(look.Dim, 1) { DashStyle = new DashStyle([3, 3], 0) }, new Rect(0.5, 0.5, Math.Max(0, w - 1), h - 1), round, round);
             return;
         }
-        dc.DrawRoundedRectangle(look.Track, null, new Rect(0, 0, w, 6), 3, 3);
-        double used = w * Math.Clamp(p, 0, 100) / 100;
-        if (used > 0.5) dc.DrawRoundedRectangle(brush, null, new Rect(0, 0, Math.Max(used, 3), 6), 3, 3);
+        var shape = new RectangleGeometry(new Rect(0, 0, w, h), round, round);
+        dc.PushClip(shape);
+        dc.DrawRectangle(look.Track, null, new Rect(0, 0, w, h));
+        double x = 0;
+        foreach ((double percent, Brush color) in parts)
+        {
+            double part = w * percent / 100;
+            if (part <= 0) continue;
+            double from = x > 0 ? x + gap : 0;
+            if (x + part > from) dc.DrawRectangle(color, null, new Rect(Math.Min(from, w), 0, Math.Max(0, Math.Min(x + part, w) - from), h));
+            x += part;
+        }
+        dc.Pop();
+    }
+}
+
+/// <summary>Parts side by side with one distance. When they do not fit, the widest give way first; their names end with dots.</summary>
+internal sealed class FitRow : Panel
+{
+    public double Gap { get; init; }
+
+    private double[] widths = [];
+
+    protected override Size MeasureOverride(Size available)
+    {
+        UIElement[] shown = [.. InternalChildren.Cast<UIElement>().Where(c => c.Visibility != Visibility.Collapsed)];
+        foreach (UIElement c in InternalChildren) c.Measure(new Size(double.PositiveInfinity, available.Height));
+        double gaps = Gap * Math.Max(0, shown.Length - 1), room = available.Width - gaps;
+        double[] want = [.. shown.Select(c => c.DesiredSize.Width)];
+        if (want.Sum() > room)
+        {
+            // The largest common width with which all fit.
+            double limit = 0, rest = room;
+            double[] sorted = [.. want.Order()];
+            for (int i = 0; i < sorted.Length; i++)
+            {
+                limit = rest / (sorted.Length - i);
+                if (sorted[i] > limit) break;
+                rest -= sorted[i];
+            }
+            for (int i = 0; i < shown.Length; i++) if (want[i] > limit) { want[i] = Math.Max(0, limit); shown[i].Measure(new Size(want[i], available.Height)); }
+        }
+        widths = want;
+        return new Size(Math.Min(want.Sum() + gaps, available.Width), shown.Length == 0 ? 0 : shown.Max(c => c.DesiredSize.Height));
+    }
+
+    protected override Size ArrangeOverride(Size final)
+    {
+        double x = 0;
+        int i = 0;
+        foreach (UIElement c in InternalChildren)
+        {
+            if (c.Visibility == Visibility.Collapsed) continue;
+            c.Arrange(new Rect(x, 0, widths[i], final.Height));
+            x += widths[i++] + Gap;
+        }
+        return final;
     }
 }

@@ -217,7 +217,7 @@ public class NewPartTests
     public void A_new_part_comes_to_its_place_in_old_settings()
     {
         Settings s = Settings.FromJson("""{"Order":["weather","gpu","cpu","mem","net","disk","more"],"GpuNumber":2,"CpuSensor":"TCPUDIO"}""");
-        Assert.Equal(["weather", "gpu", "power", "cpu", "mem", "net", "disk", "more"], s.Order);
+        Assert.Equal(["weather", "gpu", "cpu", "mem", "power", "net", "disk", "more"], s.Order);
         Assert.Equal((2, "TCPUDIO", "", true, false), (s.GpuNumber, s.CpuSensor, s.GraphicsCard, s.UseAida, s.KnownAida));
     }
 }

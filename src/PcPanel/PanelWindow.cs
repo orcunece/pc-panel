@@ -27,6 +27,8 @@ internal sealed class PanelWindow : Window
     private FeedState? lastFeed;
     private double? dragFrom, dragTop;
     private TimeSpan energySaved;
+    /// <summary>Somebody can see the panel. Otherwise values are read, but nothing is drawn.</summary>
+    private bool seen = true;
 
     public Settings Settings { get; private set; }
     public WeatherService Weather => weather;
@@ -44,12 +46,14 @@ internal sealed class PanelWindow : Window
         ShowActivated = false;
         Background = Brushes.Transparent;
 
-        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, Opener.NewVersion, () => { Redraw(); SaveSoon(); }), weather.Get);
+        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, OpenSettings, () => { Redraw(); SaveSoon(); }), weather.Get);
         Content = view.Root;
 
         layer = new DesktopLayer(this) { MeasureHeight = Fit };
         layer.Happened += Store.Log;
         layer.DisplayChanged += d => { display = $"{d.Screen.Width}x{d.Screen.Height}"; ApplySettings(false); };
+        // Drawn with the values of the last second. An extra reading would push the graphs one second on.
+        layer.Appeared += () => { NoteSeen(true); Redraw(); };
         weather.Changed += Redraw;
         updates.Changed += () => { snapshot = snapshot with { NewVersion = updates.Newer }; MakeMenus(); Redraw(); };
         tick.Tick += (_, _) => Tick();
@@ -91,6 +95,7 @@ internal sealed class PanelWindow : Window
     private void Tick()
     {
         updates.Tick(Settings.LookForUpdates);
+        NoteSeen(layer.LookSeen());
         ReadNow();
         if (collector.Feed != lastFeed) Store.Log($"AIDA64 data: {collector.Feed}");
         lastFeed = collector.Feed;
@@ -110,15 +115,27 @@ internal sealed class PanelWindow : Window
             Settings.KnownVpn = vpn.Name;
             SaveSoon();
         }
-        if (IsVisible) Redraw();
+        Redraw();
     }
 
     /// <summary>Reads all sources at once, so a new choice shows without waiting.</summary>
-    public void ReadNow() => snapshot = collector.Read(Settings) with { NewVersion = updates.Newer };
+    public void ReadNow() => snapshot = collector.Read(Settings, seen) with { NewVersion = updates.Newer };
+
+    private int seenNotes;
+
+    private void NoteSeen(bool now)
+    {
+        if (now == seen) return;
+        seen = now;
+        // Enough to check that it works; a busy day would fill the log.
+        if (++seenNotes <= 12) Store.Log(seen ? "panel is seen again" : "panel cannot be seen: values are read, nothing is drawn");
+    }
 
     private void Redraw()
     {
-        if (view.Show(snapshot, assessor.Assess(snapshot, Settings, collector.Elapsed))) layer.Place();
+        // Warnings count the time also while nobody looks.
+        Assessment state = assessor.Assess(snapshot, Settings, collector.Elapsed);
+        if (seen && view.Show(snapshot, state)) layer.Place();
     }
 
     /// <summary>Brings changed settings to the screen; the settings window calls this for every change.</summary>
@@ -195,6 +212,7 @@ internal sealed class PanelWindow : Window
     {
         if (IsVisible) { Hide(); return; }
         Show();
+        seen = true;
         Redraw();
         layer.Place();
     }

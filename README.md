@@ -9,6 +9,12 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 - **Power** shows which part uses how much: the cores of the processor, the graphics and the rest of the
   chip. "Today" adds this up while the panel runs. It is not the whole PC: disks, fans and the display
   do not report their power.
+- Four themes: Graphite, Dusk, Anthracite and Daylight. Color means something: yellow and red for a passed limit, blue and
+  green for download and upload.
+- A warning says what is wrong, for how long, and which program uses most. The graph has its color from the moment it began.
+- **Details** opens in the place of the cards, so the panel keeps its size.
+- Light on the PC: while windows cover the panel, the PC is locked or the display is off, it draws nothing. Values are still
+  read, so the graphs have no gap.
 - The panel runs without administrator rights. Only installing asks for them.
 - English and Turkish.
 
@@ -51,16 +57,17 @@ Right-click the panel, or its icon next to the Windows clock, and choose **Setti
 | General, Sensors | If "Automatic" shows the wrong processor temperature or fan, choose another. With two graphics cards, choose which one to show |
 | General, Networks | Choose your main network and your VPN if "Automatic" is wrong. Without a VPN there is no VPN line |
 | General, Drives | The temperature is found by itself. For a USB disk you may have to choose it by hand |
-| Warnings | Set the limits for amber and red |
+| Appearance | Choose a theme, the font size and the kind of graphs: thin line or solid |
+| Warnings | Set the limits for yellow and red |
 | Show and hide | Leave out what you do not need and drag the rest into your order |
 
 Values your PC does not have, such as a missing fan sensor, are left out on their own.
 
 ## Update
 
-The panel says when a new version exists; while this repository is private it cannot see that, so look at the
+The panel says at its bottom when a new version exists; while this repository is private it cannot see that, so look at the
 [newest release](https://github.com/orcunece/pc-panel/releases/latest) yourself. Download the new setup file and start it: it replaces the old version, and
-your settings stay. It also replaces a version that was installed with `install.ps1`.
+your settings stay. After an update from 0.6.0 or before, the settings of the old look are kept as `settings.json.before-0.7`. It also replaces a version that was installed with `install.ps1`.
 
 ## Remove
 
@@ -119,10 +126,11 @@ dotnet publish src/PcPanel.Sensors -c Release --self-contained true -o out/app
 dotnet publish src/PcPanel -c Release --self-contained true -o out/app
 ISCC.exe setup\PcPanel.iss
 out\app\PcPanel.exe --pictures out\pictures
+out\app\PcPanel.exe --pictures out\pictures theme warning
 ```
 
-Both parts go into one folder and share .NET; the panel must be published last. The last command draws the panel and its
-windows in many states with sample values. `DesktopLayer.cs` keeps the panel above the desktop and below all windows, also
+Both parts go into one folder and share .NET; the panel must be published last. The last commands draw the panel and its
+windows in many states with sample values, all of them or only those whose names start with the given words. `DesktopLayer.cs` keeps the panel above the desktop and below all windows, also
 after Win+D.
 
 Parts of others and their licenses: [THIRD-PARTY.md](THIRD-PARTY.md). Weather data: [Open-Meteo.com](https://open-meteo.com), CC BY 4.0.

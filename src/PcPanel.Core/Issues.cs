@@ -8,7 +8,7 @@ public enum Level { Ok, Amber, Red }
 /// </summary>
 public sealed class LevelWatch
 {
-    private sealed class Entry { public Level Level; public TimeSpan? AmberSince, RedSince; }
+    private sealed class Entry { public Level Level; public TimeSpan? AmberSince, RedSince, Start; }
 
     private static readonly TimeSpan Hold = TimeSpan.FromSeconds(5);
     private readonly Dictionary<string, Entry> entries = [];
@@ -31,14 +31,22 @@ public sealed class LevelWatch
             _ => Level.Ok,
         };
         Level start = Long(e.RedSince) ? Level.Red : Long(e.AmberSince) ? Level.Amber : Level.Ok;
-        return e.Level = start > keep ? start : keep;
+        e.Level = start > keep ? start : keep;
+        // The whole time above the first limit, also when the value dips for a moment while the warning lasts.
+        e.Start = e.Level == Level.Ok ? null : e.Start ?? e.AmberSince ?? now;
+        return e.Level;
     }
+
+    /// <summary>How long the value is above its first limit; null without a warning.</summary>
+    public TimeSpan? Lasting(string id, TimeSpan now) => entries.TryGetValue(id, out Entry? e) && e.Start is TimeSpan t ? now - t : null;
 }
 
 public enum IssueKind { Temperature, Space, Vpn, NoSensors }
 
 /// <param name="Subject">cpu, gpu, mem, vram, vpn, sensors, service or a drive letter.</param>
-public sealed record Issue(IssueKind Kind, Level Level, string Subject, double Value = 0, long Free = 0)
+/// <param name="Limit">The first limit.</param>
+/// <param name="Lasting">How long it lasts already.</param>
+public sealed record Issue(IssueKind Kind, Level Level, string Subject, double Value = 0, long Free = 0, int Limit = 0, TimeSpan Lasting = default)
 {
     /// <summary>Red first, then a lost VPN, then amber values, then missing sensor data.</summary>
     public int Rank => Kind switch
@@ -50,8 +58,10 @@ public sealed record Issue(IssueKind Kind, Level Level, string Subject, double V
     };
 }
 
-public sealed record Assessment(IReadOnlyList<Issue> Issues, IReadOnlyDictionary<string, Level> Levels)
+public sealed record Assessment(IReadOnlyList<Issue> Issues, IReadOnlyDictionary<string, Level> Levels, IReadOnlyDictionary<string, TimeSpan> Times)
 {
+    /// <summary>How long a value is above its first limit; null without a warning.</summary>
+    public TimeSpan? Lasting(string id) => Times.TryGetValue(id, out TimeSpan t) ? t : null;
     public Level this[string id] => Levels.GetValueOrDefault(id);
 }
 
@@ -59,16 +69,20 @@ public sealed class Assessor
 {
     private readonly LevelWatch watch = new();
     private bool vpnSeen;
+    private TimeSpan? vpnLost;
 
     public Assessment Assess(Snapshot s, Settings settings, TimeSpan now)
     {
         var issues = new List<Issue>();
         var levels = new Dictionary<string, Level>();
+        var times = new Dictionary<string, TimeSpan>();
         void Check(string id, IssueKind kind, string subject, double? value, string limit, double margin, long free = 0)
         {
             Level level = watch.Update(id, value, settings.Limits[limit], margin, now);
             levels[id] = level;
-            if (level != Level.Ok) issues.Add(new Issue(kind, level, subject, value ?? 0, free));
+            if (level == Level.Ok) return;
+            times[id] = watch.Lasting(id, now) ?? default;
+            issues.Add(new Issue(kind, level, subject, value ?? 0, free, settings.Limits[limit].Amber, times[id]));
         }
 
         if (settings.Shows("cpu")) Check("cpu", IssueKind.Temperature, "cpu", s.CpuTemperature, "cpu", 3);
@@ -84,8 +98,10 @@ public sealed class Assessor
 
         AdapterInfo? vpn = s.Adapters.FirstOrDefault(a => a.Id == "vpn");
         vpnSeen |= vpn is { Exists: true } or { Connected: true };
-        if (settings.WarnVpn && vpn is { Connected: false } && (vpnSeen || vpn.Exists || settings.VpnAdapter.Length > 0)) issues.Add(new Issue(IssueKind.Vpn, Level.Amber, "vpn"));
+        bool lost = settings.WarnVpn && vpn is { Connected: false } && (vpnSeen || vpn.Exists || settings.VpnAdapter.Length > 0);
+        vpnLost = lost ? vpnLost ?? now : null;
+        if (vpnLost is TimeSpan since) issues.Add(new Issue(IssueKind.Vpn, Level.Amber, "vpn", Lasting: now - since));
         if (s.Sensors != FeedState.Live) issues.Add(new Issue(IssueKind.NoSensors, Level.Ok, s.ServiceMissing ? "service" : "sensors"));
-        return new Assessment([.. issues.OrderByDescending(i => i.Rank)], levels);
+        return new Assessment([.. issues.OrderByDescending(i => i.Rank)], levels, times);
     }
 }

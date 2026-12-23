@@ -33,6 +33,12 @@ internal static class Store
             if (!File.Exists(SettingsFile)) return Settings.FromJson(null);
             string json = File.ReadAllText(SettingsFile);
             Settings s = Settings.FromJson(json);
+            // Versions up to 0.6.0 cannot read what this one saves: their file stays beside it for a way back.
+            if (Settings.IsOlder(json) && !File.Exists(SettingsFile + ".before-0.7"))
+            {
+                try { File.Copy(SettingsFile, SettingsFile + ".before-0.7"); Log("settings carried over to the new look, the old file is kept"); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log("settings carried over to the new look, the old file could not be kept: " + e.Message); }
+            }
             // Keep a damaged file for a look instead of silently replacing it.
             if (!IsJson(json)) { File.Copy(SettingsFile, SettingsFile + ".damaged", true); Log("settings file was damaged, defaults used"); }
             return s;

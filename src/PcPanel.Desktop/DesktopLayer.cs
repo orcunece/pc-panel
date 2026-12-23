@@ -23,12 +23,13 @@ public sealed class DesktopLayer : IDisposable
     private readonly DispatcherTimer watch, settle;
     private readonly int taskbarCreated;
     private HwndSource? source;
-    private nint hwnd, hook;
-    private bool moving;
+    private nint hwnd, hook, moveHook, minimizeHook, power;
+    private bool moving, locked, dark, seen = true;
+    private readonly long started = Environment.TickCount64;
     private int failures, settleRuns, orderNotes;
     private long orderMinute;
 
-    public double PanelWidth { get; set; } = 372;
+    public double PanelWidth { get; set; } = 384;
     public double Margin { get; set; } = 12;
     public double Top { get; set; } = 12;
     public ScreenEdge Edge { get; set; } = ScreenEdge.Right;
@@ -40,6 +41,21 @@ public sealed class DesktopLayer : IDisposable
 
     public event Action<string>? Happened;
     public event Action<DisplayInfo>? DisplayChanged;
+    /// <summary>The panel can be seen again after it was covered, locked or on a dark display.</summary>
+    public event Action? Appeared;
+
+    /// <summary>
+    /// False when no pixel of the panel can be seen: windows cover all of it, the PC is locked or the display is off.
+    /// When in doubt it is true: drawing for nobody costs little, a panel that stands still is wrong.
+    /// </summary>
+    public bool LookSeen()
+    {
+        bool before = seen;
+        // The first seconds belong to the start, when the window is not in its place yet.
+        seen = hwnd == 0 || Environment.TickCount64 - started < 5000 || (window.IsVisible && !locked && !dark && !Covered());
+        if (seen && !before) Appeared?.Invoke();
+        return seen;
+    }
 
     public DesktopLayer(Window window)
     {
@@ -68,6 +84,11 @@ public sealed class DesktopLayer : IDisposable
         source.AddHook(OnMessage);
         hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, onForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
         if (hook == 0) Happened?.Invoke("foreground hook failed, only the regular check works");
+        // A window that is moved away or minimized can uncover the panel.
+        moveHook = SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, 0, onForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
+        minimizeHook = SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, 0, onForeground, 0, 0, WINEVENT_OUTOFCONTEXT);
+        if (!WTSRegisterSessionNotification(hwnd, 0)) Happened?.Invoke("no news about locking: the panel is drawn also while the PC is locked");
+        power = RegisterPowerSettingNotification(hwnd, GUID_CONSOLE_DISPLAY_STATE, 0);
         watch.Start();
         if (Layer == PanelLayer.AlwaysOnTop) ApplyLayer();
         PlaceSoon("start");
@@ -77,6 +98,15 @@ public sealed class DesktopLayer : IDisposable
     {
         switch (msg)
         {
+            case WM_WTSSESSION_CHANGE when w == WTS_SESSION_LOCK: locked = true; break;
+            case WM_WTSSESSION_CHANGE when w == WTS_SESSION_UNLOCK: locked = false; LookSeen(); break;
+            // GUID, length, then 0: off, 1: on, 2: dimmed.
+            case WM_POWERBROADCAST when w == PBT_POWERSETTINGCHANGE && Marshal.PtrToStructure<Guid>(l) == GUID_CONSOLE_DISPLAY_STATE:
+                dark = Marshal.ReadInt32(l, 20) == 0;
+                if (!dark) LookSeen();
+                break;
+            // A mouse over the panel is proof that somebody sees it, also when a message was lost.
+            case WM_MOUSEMOVE when locked || dark: locked = dark = false; break;
             case WM_MOUSEACTIVATE:
                 handled = true;
                 return MA_NOACTIVATE;
@@ -152,11 +182,12 @@ public sealed class DesktopLayer : IDisposable
     private void CheckSoon()
     {
         FixOrder();
+        LookSeen();
         // The shell animates Win+D: look again when it is done.
         foreach (int ms in (int[])[150, 450])
         {
             var again = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(ms) };
-            again.Tick += (_, _) => { again.Stop(); FixOrder(); };
+            again.Tick += (_, _) => { again.Stop(); FixOrder(); LookSeen(); };
             again.Start();
         }
     }
@@ -212,6 +243,41 @@ public sealed class DesktopLayer : IDisposable
         return order;
     }
 
+    private bool Covered()
+    {
+        if (!GetWindowRect(hwnd, out RECT own)) return false;
+        PixelRect panel = ToRect(own);
+        return Coverage.Hides(panel, Above(panel));
+    }
+
+    /// <summary>The solid windows above the panel that reach into its place.</summary>
+    private IEnumerable<PixelRect> Above(PixelRect panel)
+    {
+        int guard = 0;
+        for (nint h = GetWindow(hwnd, GW_HWNDPREV); h != 0 && guard++ < 5000; h = GetWindow(h, GW_HWNDPREV))
+        {
+            if (!IsWindowVisible(h) || IsIconic(h) || !GetWindowRect(h, out RECT r) || r.Right <= panel.Left || r.Left >= panel.Right || r.Bottom <= panel.Top || r.Top >= panel.Bottom) continue;
+            if (SolidPart(h, r) is PixelRect solid) yield return solid;
+        }
+    }
+
+    /// <summary>The part of a window that lets nothing through; null when it may be transparent.</summary>
+    private static PixelRect? SolidPart(nint h, RECT r)
+    {
+        long more = GetWindowLongPtr(h, GWL_EXSTYLE);
+        // Overlays of games and drivers lie over the whole screen and are empty.
+        if ((more & WS_EX_TRANSPARENT) != 0) return null;
+        if ((more & WS_EX_LAYERED) != 0 && !(GetLayeredWindowAttributes(h, out _, out byte alpha, out uint flags) && flags == LWA_ALPHA && alpha == 255)) return null;
+        if ((more & WS_EX_NOREDIRECTIONBITMAP) != 0 && (GetWindowLongPtr(h, GWL_STYLE) & WS_CAPTION) != WS_CAPTION) return null;
+        if (DwmGetWindowAttribute(h, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return null;
+        // Without the invisible border that Windows adds for resizing.
+        PixelRect frame = DwmGetWindowAttribute(h, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT real, Marshal.SizeOf<RECT>()) == 0 ? ToRect(real) : ToRect(r);
+        int region = GetWindowRgnBox(h, out RECT box);
+        if (region == 0) return frame;
+        if (region != SIMPLEREGION) return null;
+        return new PixelRect(Math.Max(frame.Left, r.Left + box.Left), Math.Max(frame.Top, r.Top + box.Top), Math.Min(frame.Right, r.Left + box.Right), Math.Min(frame.Bottom, r.Top + box.Bottom));
+    }
+
     private WindowKind KindOf(nint h)
     {
         if (h == hwnd) return WindowKind.Panel;
@@ -229,8 +295,11 @@ public sealed class DesktopLayer : IDisposable
     {
         watch.Stop();
         settle.Stop();
-        if (hook != 0) UnhookWinEvent(hook);
-        hook = 0;
+        foreach (nint each in (nint[])[hook, moveHook, minimizeHook]) if (each != 0) UnhookWinEvent(each);
+        hook = moveHook = minimizeHook = 0;
+        if (power != 0) UnregisterPowerSettingNotification(power);
+        power = 0;
+        if (hwnd != 0) WTSUnRegisterSessionNotification(hwnd);
         source?.RemoveHook(OnMessage);
     }
 }

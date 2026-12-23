@@ -124,16 +124,37 @@ public class RateMeterTests
 
 public class ColorTests
 {
-    [Theory]
-    [InlineData("#221d33")] [InlineData("#f3f5f8")] [InlineData("#8c8c8c")] [InlineData("#ffffff")] [InlineData("#000000")]
-    public void Every_theme_color_is_readable_on_any_background(string background)
+    static double Contrast(string a, string b) => Rgb.Parse(a).Contrast(Rgb.Parse(b));
+
+    static void Readable(Theme t)
     {
-        Rgb bg = Rgb.Parse(background);
-        foreach (string theme in Themes.Names)
-            foreach (string color in Themes.Get(theme).Colors.Values)
-                Assert.True(Rgb.Parse(color).ReadableOn(bg, 4.5).Contrast(bg) >= 4.5, $"{theme} {color} on {background}");
+        foreach (string back in new[] { t.Card, t.Ground })
+        {
+            Assert.True(Contrast(t.Ink, back) >= 7, $"{t.Name} text on {back}");
+            Assert.True(Contrast(t.Dim, back) >= 4.4, $"{t.Name} quiet text on {back}");
+        }
+        foreach (string color in new[] { t.Yellow, t.Red, t.Down, t.Up }) Assert.True(Contrast(color, t.Card) >= 4, $"{t.Name} {color}");
+        Assert.True(Contrast(t.YellowInk, t.YellowBack) >= 7);
+        Assert.True(Contrast(t.RedInk, t.RedBack) >= 4.5);
     }
 
+    [Fact]
+    public void Every_theme_is_readable() { foreach (string name in Themes.Names) Readable(Themes.Get(name)); }
+
+    [Theory]
+    [InlineData("#221d33")] [InlineData("#f3f5f8")] [InlineData("#ffffff")] [InlineData("#000000")] [InlineData("#0d3b2e")] [InlineData("#f5e6c8")]
+    public void An_own_ground_stays_readable(string ground)
+    {
+        foreach (string name in Themes.Names)
+        {
+            Theme t = Themes.Get(name).On(ground);
+            Assert.Equal((name, ground), (t.Name, t.Ground));
+            Readable(t);
+        }
+    }
+
+    [Fact] public void The_ground_of_the_theme_changes_nothing() => Assert.Equal(Themes.Get("Dusk"), Themes.Get("Dusk").On("#1f1926"));
+    [Fact] public void Without_an_own_ground_nothing_changes() => Assert.Equal(Themes.Get("Daylight"), Themes.Get("Daylight").On(""));
     [Fact] public void Good_color_stays_unchanged() => Assert.Equal("#c5b0ff", Rgb.Parse("#c5b0ff").ReadableOn(Rgb.Parse("#221d33"), 4.5).ToString());
 }
 
@@ -142,13 +163,13 @@ public class SettingsTests
     [Fact]
     public void Survives_saving_and_loading()
     {
-        var s = new Settings { Theme = "Pine", Opacity = 80, Fahrenheit = true };
+        var s = new Settings { Theme = "Anthracite", GraphStyle = GraphStyle.Solid, Opacity = 80, Fahrenheit = true };
         s.Hidden.Add("cpugraph"); Settings.Move(s.Order, 2, 0); s.SizeFor("3840x2160").FontSize = 18; s.DriveKinds["E"] = DriveKind.Hdd;
         Settings t = Settings.FromJson(s.ToJson());
         Assert.Equal(s.ToJson(), t.ToJson());
         Assert.Equal("gpu", t.Order[0]);
         Assert.Equal(18, t.SizeFor("3840x2160").FontSize);
-        Assert.Equal(14, t.SizeFor("3440x1440").FontSize);
+        Assert.Equal(15, t.SizeFor("3440x1440").FontSize);
     }
 
     [Theory]
@@ -173,6 +194,47 @@ public class SettingsTests
         Assert.True(Settings.Move(l, 3, 0)); Assert.Equal("dbca", string.Concat(l));
         Assert.False(Settings.Move(l, 0, 9));
     }
+
+    // As 0.6.0 wrote it, with what a person had changed.
+    const string Old = """{"Theme":"Pine","Colors":{"cpu":"#c5b0ff","down":"#6fcfff","up":"#ff00ff"},"Background":"#12302C","GraphHeight":34,"Opacity":75,"Spacing":13,"Corner":14,"Font":"Segoe UI","GraphStyle":"Bars","TooTall":"Scroll","ForecastDays":3,"DetailsOpen":true,"Cities":[{"Name":"Paris","Short":"PAR","Latitude":48.8,"Longitude":2.3,"TimeZone":"Europe/Paris"}],"Hidden":["extip","nic:ts"],"Order":["weather","cpu","mem","gpu","power","net","disk","more"],"Displays":{"3840x2160":{"FontSize":14,"Width":372,"Top":30},"3440x1440":{"FontSize":18,"Width":420,"Top":12}}}""";
+
+    [Fact]
+    public void Old_file_opens_in_the_new_look()
+    {
+        Settings s = Settings.FromJson(Old);
+        Assert.Equal(("Anthracite", "", GraphStyle.Solid, 48, 8, 18, "Sofia Sans"), (s.Theme, s.Background, s.GraphStyle, s.GraphHeight, s.Spacing, s.Corner, s.Font));
+        Assert.Equal(["up"], s.Colors.Keys);
+        Assert.Equal((15.0, 384.0, 30.0), (s.SizeFor("3840x2160").FontSize, s.SizeFor("3840x2160").Width, s.SizeFor("3840x2160").Top));
+        Assert.Equal((18.0, 420.0), (s.SizeFor("3440x1440").FontSize, s.SizeFor("3440x1440").Width));
+        // Everything else stays as the person had it.
+        Assert.Equal((75, WhenTooTall.Scroll, 3, "Paris"), (s.Opacity, s.TooTall, s.ForecastDays, s.Cities[0].Name));
+        Assert.Equal("mem", s.Order[2]);
+        Assert.True(s.Shows("nic:wsl") && !s.Shows("nic:ts") && !s.Shows("seconds"));
+        Assert.False(s.DetailsOpen);
+    }
+
+    [Fact]
+    public void Old_file_is_carried_over_only_once()
+    {
+        Assert.True(Settings.IsOlder(Old));
+        Settings s = Settings.FromJson(Old);
+        s.Hidden.Remove("seconds"); s.Spacing = 13; s.GraphHeight = 34; s.Font = "Segoe UI"; s.DetailsOpen = true;
+        Assert.False(Settings.IsOlder(s.ToJson()));
+        Settings t = Settings.FromJson(s.ToJson());
+        Assert.Equal(s.ToJson(), t.ToJson());
+        Assert.True(t.Shows("seconds") && t.DetailsOpen);
+    }
+
+    [Theory]
+    [InlineData("\"Area\"", GraphStyle.Thin)] [InlineData("\"Line\"", GraphStyle.Thin)] [InlineData("\"Bars\"", GraphStyle.Solid)] [InlineData("\"Solid\"", GraphStyle.Solid)] [InlineData("\"Dots\"", GraphStyle.Thin)] [InlineData("7", GraphStyle.Thin)] [InlineData("{\"a\":[1]}", GraphStyle.Thin)]
+    public void An_unknown_graph_style_does_not_cost_the_other_settings(string style, GraphStyle now)
+    {
+        Settings s = Settings.FromJson($$"""{"GraphStyle":{{style}},"Language":"tr"}""");
+        Assert.Equal((now, "tr"), (s.GraphStyle, s.Language));
+    }
+
+    [Theory] [InlineData(null)] [InlineData("")] [InlineData("[]")] [InlineData("{broken")]
+    public void Only_a_real_file_is_an_older_one(string? json) => Assert.False(Settings.IsOlder(json));
 }
 
 public class IssueTests
@@ -202,6 +264,32 @@ public class IssueTests
         for (int i = 0; i <= 6; i++) a.Assess(Base(91), set, S(i));
         foreach ((double t, int i) in new[] { 89.0, 90, 88, 91, 89 }.Select((t, i) => (t, i))) Assert.Equal(Level.Amber, a.Assess(Base(t), set, S(7 + i))["cpu"]);
         Assert.Equal(Level.Ok, a.Assess(Base(87), set, S(20))["cpu"]);
+    }
+
+    [Fact]
+    public void A_warning_knows_its_limit_and_how_long_it_lasts()
+    {
+        var a = new Assessor(); var set = new Settings();
+        Assert.Null(a.Assess(Base(91), set, S(10)).Lasting("cpu"));
+        for (int i = 11; i <= 20; i++) a.Assess(Base(91), set, S(i));
+        // A short dip under the limit does not start the time again.
+        a.Assess(Base(89), set, S(21));
+        Assessment now = a.Assess(Base(98), set, S(50));
+        Assert.Equal((90, S(40), 98.0), (now.Issues[0].Limit, now.Issues[0].Lasting, now.Issues[0].Value));
+        Assert.Equal(S(40), now.Lasting("cpu"));
+        Assert.Null(a.Assess(Base(60), set, S(60)).Lasting("cpu"));
+        Assert.Null(now.Lasting("gpu"));
+    }
+
+    [Fact]
+    public void Lost_vpn_counts_from_the_moment_it_was_lost()
+    {
+        var a = new Assessor(); var set = new Settings();
+        a.Assess(Base(), set, S(0));
+        a.Assess(Base(vpn: false), set, S(10));
+        Assert.Equal(S(20), a.Assess(Base(vpn: false), set, S(30)).Issues[0].Lasting);
+        a.Assess(Base(), set, S(31));
+        Assert.Equal(S(0), a.Assess(Base(vpn: false), set, S(40)).Issues[0].Lasting);
     }
 
     [Fact]
@@ -399,12 +487,6 @@ public class DiskActivityTests
         Assert.Null(DiskActivity.FromIdle(double.NaN));
     }
 
-    [Fact]
-    public void Many_drives_go_to_more_rows()
-    {
-        Assert.Equal([1, 1, 2, 3, 4, 3, 3], Enumerable.Range(0, 7).Select(DiskActivity.Columns));
-        Assert.Equal([3, 5, 6], new[] { 3, 4, 5, 6 }.Where(DiskActivity.HasWord));
-    }
 }
 
 public class WeatherTests
@@ -460,13 +542,28 @@ public class ProgramTests
         var r = new ProgramRanking(4);
         r.Update([new(1, 1, "chrome.exe", 0, 100), new(2, 1, "chrome.exe", 0, 50), new(3, 1, "a.exe", 9_000_000, 120)], TimeSpan.Zero, 3);
         var (cpu, mem) = r.Update([new(1, 1, "chrome.exe", 4_000_000, 100), new(2, 1, "chrome.exe", 4_000_000, 50), new(3, 7, "b.exe", 90_000_000, 120)], TimeSpan.FromSeconds(1), 3);
-        Assert.Equal(new ProgramUse("chrome", 20), Assert.Single(cpu));
+        Assert.Equal(new ProgramUse("chrome", 20), Assert.Single(cpu!));
         Assert.Equal(["chrome", "b"], mem.Select(m => m.Name));
     }
 }
 
 public class WindowsPartsTests
 {
+    [Fact]
+    public void After_a_pause_the_use_is_measured_anew()
+    {
+        var r = new ProgramRanking(1);
+        ProcessSample[] At(double seconds) => [new(10, 1, "game.exe", TimeSpan.FromSeconds(seconds).Ticks, 5)];
+        r.Update(At(0), TimeSpan.Zero, 3);
+        // The panel was covered for an hour: what was used in that time says nothing about now.
+        var (cpu, memory) = r.Update(At(1800), TimeSpan.FromHours(1), 3);
+        Assert.Null(cpu);
+        Assert.Single(memory);
+        Assert.Equal(50, r.Update(At(1801), TimeSpan.FromHours(1) + TimeSpan.FromSeconds(2), 3).Cpu![0].Value, 3);
+        // Nothing used is an answer too: a program that ended must not stay in the list.
+        Assert.Empty(r.Update(At(1801), TimeSpan.FromHours(1) + TimeSpan.FromSeconds(5), 3).Cpu!);
+    }
+
     [Fact]
     public void Compressed_memory_is_not_a_program()
     {
@@ -487,11 +584,18 @@ public class FormatTests
             Assert.Equal("1,30 TB", Format.Space(1334L << 30));
             Assert.Equal("571 GB", Format.Space((571L << 30) + (900L << 20)));
             Assert.Equal("4,68 TB", Format.Space(4799L << 30));
+            const double MB = 1 << 20;
+            Assert.Equal(["0,00", "1,12", "9,99", "10,0", "96,5", "100", "285", "1.104"], new[] { 0.004, 1.12, 9.99, 9.996, 96.45, 99.96, 285.4, 1104.2 }.Select(v => Format.Rate(v * MB)));
+            Assert.Equal(["1,7", "99,9", "888", "1.104"], new[] { 1.7, 99.9, 887.6, 1104.2 }.Select(v => Format.Peak(v * MB)));
+            Assert.Equal(["5,8%", "88,4%", "100%"], new[] { 5.8, 88.4, 100 }.Select(Format.Percent1));
+            Format.PercentFirst = true;
+            Assert.Equal(("%57", "%5,8", "—"), (Format.Percent(57.2), Format.Percent1(5.8), Format.Percent(null)));
         }
-        finally { System.Globalization.CultureInfo.CurrentCulture = old; }
+        finally { Format.PercentFirst = false; System.Globalization.CultureInfo.CurrentCulture = old; }
     }
 
     [Fact] public void No_minus_zero() => Assert.Equal("0°", Format.ShortTemperature(-0.3, false));
+    [Fact] public void Cold_has_a_real_minus() => Assert.Equal(("\u221218°", "0°", "—"), (Format.ShortTemperature(-18, false), Format.ShortTemperature(-18, true).Replace("\u2212", ""), Format.ShortTemperature(null, false)));
     [Fact] public void Missing_is_a_dash() => Assert.Equal(("—", "—", "—"), (Format.Percent(null), Format.Temperature(null, true), Format.Rate(null)));
 }
 

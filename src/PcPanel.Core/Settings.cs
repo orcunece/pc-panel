@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace PcPanel.Core;
 
-public enum GraphStyle { Area, Line, Bars }
+public enum GraphStyle { Thin, Solid }
 public enum PanelLayer { BehindWindows, AlwaysOnTop }
 public enum WhenTooTall { Shorten, Scroll }
 public enum DriveKind { Auto, Ssd, Hdd, Cloud }
@@ -28,8 +28,8 @@ public sealed class Limit
 
 public sealed class DisplaySize
 {
-    public double FontSize { get; set; } = 14;
-    public double Width { get; set; } = 372;
+    public double FontSize { get; set; } = 15;
+    public double Width { get; set; } = 384;
     public double Top { get; set; } = 12;
 }
 
@@ -37,19 +37,24 @@ public sealed class DisplaySize
 public sealed class Settings
 {
     public const int MaxCities = 5;
-    public static readonly string[] SectionIds = ["weather", "cpu", "gpu", "power", "mem", "net", "disk", "more"];
+    public static readonly string[] SectionIds = ["weather", "cpu", "gpu", "mem", "power", "net", "disk", "more"];
     public static readonly string[] AdapterIds = ["eth", "vpn", "ts", "wsl", "wifi"];
-    public static readonly string[] Fonts = ["Segoe UI", "Bahnschrift", "Verdana"];
+    public static readonly string[] Fonts = ["Sofia Sans", "Segoe UI", "Bahnschrift", "Verdana"];
+    public const int CurrentLook = 2;
 
-    public string Theme { get; set; } = "Dusk";
-    public Dictionary<string, string> Colors { get; set; } = new(Themes.Get("Dusk").Colors);
-    public string Background { get; set; } = Themes.Get("Dusk").Panel;
-    public int GraphHeight { get; set; } = 34;
+    /// <summary>2 since the panel is made of cards. Older files have no number and are carried over once.</summary>
+    public int Look { get; set; } = CurrentLook;
+    public string Theme { get; set; } = "Graphite";
+    /// <summary>Colors the person changed; everything else comes from the theme.</summary>
+    public Dictionary<string, string> Colors { get; set; } = [];
+    /// <summary>Own color of the ground; empty means the one of the theme.</summary>
+    public string Background { get; set; } = "";
+    public int GraphHeight { get; set; } = 48;
     public int Opacity { get; set; } = 94;
-    public int Spacing { get; set; } = 13;
-    public int Corner { get; set; } = 14;
-    public string Font { get; set; } = "Segoe UI";
-    public GraphStyle GraphStyle { get; set; } = GraphStyle.Area;
+    public int Spacing { get; set; } = 8;
+    public int Corner { get; set; } = 18;
+    public string Font { get; set; } = "Sofia Sans";
+    public GraphStyle GraphStyle { get; set; } = GraphStyle.Thin;
     public bool Icons { get; set; } = true;
     public WhenTooTall TooTall { get; set; } = WhenTooTall.Shorten;
     public bool PerDisplay { get; set; } = true;
@@ -58,7 +63,7 @@ public sealed class Settings
     public int RefreshSeconds { get; set; } = 1;
     public PanelLayer Layer { get; set; } = PanelLayer.BehindWindows;
     public string Language { get; set; } = "en";
-    public int ForecastDays { get; set; } = 3;
+    public int ForecastDays { get; set; } = 5;
     public List<City> Cities { get; set; } =
     [
         new() { Name = "London", Short = "LON", Latitude = 51.5085, Longitude = -0.1257, TimeZone = "Europe/London" },
@@ -72,7 +77,7 @@ public sealed class Settings
     public int TopCpu { get; set; } = 3;
     public int TopMemory { get; set; } = 3;
     public bool DetailsOpen { get; set; }
-    public HashSet<string> Hidden { get; set; } = ["extip", "nic:ts", "nic:wsl"];
+    public HashSet<string> Hidden { get; set; } = ["seconds", "extip", "nic:ts", "nic:wsl"];
     public List<string> Order { get; set; } = [.. SectionIds];
     public List<string> AdapterOrder { get; set; } = [.. AdapterIds];
     /// <summary>Chosen adapters; empty means automatic.</summary>
@@ -114,13 +119,37 @@ public sealed class Settings
     }
 
     /// <summary>The narrowest panel that has room for all columns at a font size.</summary>
-    public static double MinWidth(double fontSize) => Math.Ceiling(fontSize * 23 / 4) * 4;
+    public static double MinWidth(double fontSize) => Math.Ceiling(fontSize * 25.6 / 4) * 4;
 
     private static readonly JsonSerializerOptions Json = new()
     {
-        WriteIndented = true, PropertyNameCaseInsensitive = true, Converters = { new JsonStringEnumConverter() },
+        WriteIndented = true, PropertyNameCaseInsensitive = true, Converters = { new GraphStyleReader(), new JsonStringEnumConverter() },
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
     };
+
+    /// <summary>Until 0.6.0 there were Area, Line and Bars. An unknown word must not cost the person all other settings.</summary>
+    private sealed class GraphStyleReader : JsonConverter<GraphStyle>
+    {
+        public override GraphStyle Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String) return reader.GetString()?.ToUpperInvariant() is "SOLID" or "BARS" ? GraphStyle.Solid : GraphStyle.Thin;
+            reader.Skip();
+            return GraphStyle.Thin;
+        }
+
+        public override void Write(Utf8JsonWriter writer, GraphStyle value, JsonSerializerOptions options) => writer.WriteStringValue(value.ToString());
+    }
+
+    /// <summary>A file of 0.6.0 or before: its program cannot read what this one writes.</summary>
+    public static bool IsOlder(string? json)
+    {
+        try
+        {
+            using JsonDocument d = JsonDocument.Parse(json ?? "");
+            return d.RootElement.ValueKind == JsonValueKind.Object && !d.RootElement.EnumerateObject().Any(p => p.NameEquals("Look"));
+        }
+        catch (JsonException) { return false; }
+    }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
@@ -130,29 +159,60 @@ public sealed class Settings
         Settings s;
         try { s = string.IsNullOrWhiteSpace(json) ? new Settings() : JsonSerializer.Deserialize<Settings>(json, Json) ?? new Settings(); }
         catch (JsonException) { s = new Settings(); }
+        if (IsOlder(json)) s.CarryOver();
         s.Repair();
         return s;
+    }
+
+    /// <summary>
+    /// Brings a file from before the cards over. What still had the value of the old look gets the new one; what the person
+    /// chose stays. The colors of single sections are gone, Pine became Anthracite.
+    /// </summary>
+    private void CarryOver()
+    {
+        (string Name, string Ground, string Down, string Up)[] old = [("Dusk", "#221d33", "#5cc8ff", "#d2e86b"), ("Graphite", "#1f2124", "#74c4f0", "#d0de7c"), ("Pine", "#12302c", "#6fcfff", "#dcec74"), ("Daylight", "#f3f5f8", "#0a63b5", "#5a6b00")];
+        var before = old.FirstOrDefault(o => o.Name == Theme);
+        if (before.Name is null) before = old[0];
+        Theme = before.Name == "Pine" ? "Anthracite" : before.Name;
+        bool Same(string? a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+        if (Same(Background, before.Ground)) Background = "";
+        Colors = new((Colors ?? []).Where(c => (c.Key == "down" && !Same(c.Value, before.Down)) || (c.Key == "up" && !Same(c.Value, before.Up))));
+        GraphHeight = (int)Math.Round(GraphHeight * 48 / 34.0);
+        if (Spacing == 13) Spacing = 8;
+        if (Corner == 14) Corner = 18;
+        if (Font == "Segoe UI") Font = "Sofia Sans";
+        Hidden ??= [];
+        Hidden.Remove("status");
+        Hidden.Add("seconds");
+        if (Order is not null && Order.SequenceEqual(["weather", "cpu", "gpu", "power", "mem", "net", "disk", "more"])) Order = [.. SectionIds];
+        // Details takes the place of the cards now, so it does not open by itself.
+        DetailsOpen = false;
+        foreach (DisplaySize d in (Displays ?? []).Values.Where(d => d is not null))
+        {
+            if (d.FontSize == 14) d.FontSize = 15;
+            if (d.Width == 372) d.Width = 384;
+        }
+        Look = CurrentLook;
     }
 
     public Settings Clone() => FromJson(ToJson());
 
     private void Repair()
     {
-        if (!Themes.Names.Contains(Theme)) Theme = "Dusk";
-        Theme theme = Themes.Get(Theme);
-        Colors ??= [];
-        foreach ((string key, string value) in theme.Colors)
-            if (!Colors.TryGetValue(key, out string? c) || !Rgb.TryParse(c, out _)) Colors[key] = value;
-        if (!Rgb.TryParse(Background, out _)) Background = theme.Panel;
-        if (!Fonts.Contains(Font)) Font = "Segoe UI";
-        GraphHeight = Math.Clamp(GraphHeight, 16, 90);
+        Look = CurrentLook;
+        if (!Themes.Names.Contains(Theme)) Theme = "Graphite";
+        Colors = new((Colors ?? []).Where(c => Themes.ColorKeys.Contains(c.Key) && Rgb.TryParse(c.Value, out _)));
+        if (!Rgb.TryParse(Background, out _)) Background = "";
+        if (!Fonts.Contains(Font)) Font = "Sofia Sans";
+        GraphHeight = Math.Clamp(GraphHeight, 20, 90);
         Opacity = Math.Clamp(Opacity, 75, 100);
-        Spacing = Math.Clamp(Spacing, 6, 22);
+        Spacing = Math.Clamp(Spacing, 4, 22);
         Corner = Math.Clamp(Corner, 0, 24);
         RefreshSeconds = Math.Clamp(RefreshSeconds, 1, 10);
         ForecastDays = ForecastDays == 5 ? 5 : 3;
         TopCpu = Math.Clamp(TopCpu, 1, 10);
-        TopMemory = Math.Clamp(TopMemory, 1, 10);
+        // The memory bar has room for three named parts.
+        TopMemory = Math.Clamp(TopMemory, 1, 3);
         if (Language is not ("en" or "tr")) Language = "en";
         Cities = [.. (Cities ?? []).Where(c => c is not null && !string.IsNullOrWhiteSpace(c.Name)).Take(MaxCities)];
         if (Cities.Count == 0) Cities = new Settings().Cities;
