@@ -22,10 +22,25 @@ public static class Format
     public static string Percent2(double v) => Signed(v.ToString("0.00", CultureInfo.CurrentCulture));
     public static string Percent1(double v) => Signed(Two(v));
     public static string Gigabytes(double bytes) => (bytes / GB).ToString("0.0", CultureInfo.CurrentCulture);
-    public static string Rate(double? bytesPerSecond) => bytesPerSecond is double b ? Three(b / MB) : None;
+    /// <summary>MB as Explorer counts them, or millions of bits as networks are sold.</summary>
+    private static double Speed(double bytes, bool megabits) => megabits ? bytes * 8 / 1e6 : bytes / MB;
+    public static string Rate(double? bytesPerSecond, bool megabits = false) => bytesPerSecond is double b ? Three(Speed(b, megabits)) : None;
     /// <summary>Three digits: 0.42, 12.5.</summary>
     public static string Energy(double? kilowattHours) => kilowattHours is double k ? Three(k) : None;
-    public static string Peak(double bytesPerSecond) => Two(bytesPerSecond / MB);
+    public static string Peak(double bytesPerSecond, bool megabits = false) => Two(Speed(bytesPerSecond, megabits));
+
+    public static string Wind(double kilometers, bool miles) => Number(miles ? kilometers / 1.609344 : kilometers);
+    public static string Rain(double millimeters, bool inches)
+    {
+        double v = inches ? millimeters / 25.4 : millimeters;
+        return v.ToString(inches ? v < 1 ? "0.##" : "0.#" : v < 10 ? "0.#" : "0", CultureInfo.CurrentCulture);
+    }
+
+    /// <summary>16:08 or 4:08 PM; in Turkish the halves of the day are ÖÖ and ÖS.</summary>
+    public static string Time(DateTime t, bool twelve, string language) => twelve ? t.ToString("h:mm ", CultureInfo.InvariantCulture) + Half(t, language) : t.ToString("HH:mm", CultureInfo.InvariantCulture);
+    public static string Half(DateTime t, string language) => language == "tr" ? t.Hour < 12 ? "ÖÖ" : "ÖS" : t.Hour < 12 ? "AM" : "PM";
+    /// <summary>With the day in front of it, in the order of the clock: 5.1. 16:08 or 1/5 4:08 PM.</summary>
+    public static string DayTime(DateTime t, bool twelve, string language) => t.ToString(twelve && language != "tr" ? "M'/'d " : "d'.'M'.' ", CultureInfo.InvariantCulture) + Time(t, twelve, language);
 
     /// <summary>Three digits, cut and not rounded up, like Explorer: 571 GB, 1.30 TB, 4.68 TB.</summary>
     public static string Space(long bytes)

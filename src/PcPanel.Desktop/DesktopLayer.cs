@@ -35,6 +35,10 @@ public sealed class DesktopLayer : IDisposable
     public ScreenEdge Edge { get; set; } = ScreenEdge.Right;
     public PanelLayer Layer { get; set; } = PanelLayer.BehindWindows;
     public DisplayInfo? Display { get; private set; }
+    /// <summary>Which display the panel is on now.</summary>
+    public string DisplayId { get; private set; } = "";
+    /// <summary>The chosen display; empty for the main one, which also takes over while the chosen one is off.</summary>
+    public string Wanted { get; set; } = "";
 
     /// <summary>Returns the wanted height for the given largest height, both in device independent units.</summary>
     public Func<double, double>? MeasureHeight { get; set; }
@@ -148,15 +152,16 @@ public sealed class DesktopLayer : IDisposable
     public void Place()
     {
         if (hwnd == 0) return;
-        nint monitor = MonitorFromPoint(default, 1);
-        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
-        if (!GetMonitorInfo(monitor, ref info) || GetDpiForMonitor(monitor, 0, out uint dpi, out _) != 0) return;
-        var display = new DisplayInfo(ToRect(info.monitor), ToRect(info.work), dpi / 96.0);
-        bool other = display != Display;
-        Display = display;
+        IReadOnlyList<ScreenInfo> all = Monitors.All();
+        int at = Placement.Choose([.. all.Select(m => (m.Id, m.Main))], Wanted);
+        // For a moment there can be none, while displays change.
+        if (at < 0) return;
+        DisplayInfo display = all[at].Info;
+        bool other = display != Display || all[at].Id != DisplayId;
+        (Display, DisplayId) = (display, all[at].Id);
         if (other)
         {
-            Happened?.Invoke($"main display {display}, work area height {display.WorkArea.Height}");
+            Happened?.Invoke($"{(all[at].Main ? "main" : "chosen")} display {display}, {all.Count} on, work area height {display.WorkArea.Height}");
             DisplayChanged?.Invoke(display);
         }
         double height = MeasureHeight?.Invoke(Placement.MaxHeight(display.WorkArea, display.Scale, Margin, Top)) ?? window.ActualHeight;

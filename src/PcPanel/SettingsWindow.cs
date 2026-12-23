@@ -163,8 +163,10 @@ internal sealed class SettingsWindow : Window
         if (!IsVisible || WindowState == WindowState.Minimized) return;
         // Another sensor or network was found, or the service came or went: the choices are built again, but not under an open list.
         if (page == "Hardware" && !choosing && hardware != Sources()) { Build(); return; }
-        // A stick was plugged in, or a VPN came: its switch comes too, but not under a drag.
-        if (page == "Sections" && Mouse.LeftButton == MouseButtonState.Released && listed != Listed()) { Build(); return; }
+        // A stick was plugged in, or a VPN came: its switch comes too, but not under a drag, an open list or a text that is being typed.
+        if (page == "Sections" && !choosing && Mouse.LeftButton == MouseButtonState.Released && Keyboard.FocusedElement is not TextBox && listed != Listed()) { Build(); return; }
+        // The panel went to another display: its sizes and the map belong to that one.
+        if (Mouse.LeftButton == MouseButtonState.Released && ((page == "General" && screens != ScreensNow()) || (page == Pages[0] && sizesOf != panel.DisplayId))) { Build(); return; }
         foreach (Action a in live) a();
     }
 
@@ -350,6 +352,7 @@ internal sealed class SettingsWindow : Window
     private StackPanel Appearance()
     {
         DisplaySize size = panel.Size();
+        sizesOf = panel.DisplayId;
         var themes = new UniformGridRow(12);
         foreach (string name in Themes.Names)
         {
@@ -568,6 +571,7 @@ internal sealed class SettingsWindow : Window
                 if (v == CardSize.Auto) S.Sizes.Remove(id); else S.Sizes[id] = v;
                 Changed(true);
             }, on));
+        foreach (FrameworkElement row in Clicks(id, title, on)) yield return row;
         if (id is "cpu" or "gpu") foreach (FrameworkElement row in Values(id, title, on)) yield return row;
         if (id == "weather") yield return Option(T("Forecast"), Forecast(on));
         if (id is "cpu" or "mem")
@@ -591,6 +595,108 @@ internal sealed class SettingsWindow : Window
             int at = items.IndexOf(item);
             yield return Target(Option(item is "wifi" or "wwan" ? string.Format(T("{0} (only while connected)"), name) : name, Switch(title + ": " + name, S.Shows(prefix + item), v => Set(prefix + item, v), on), Handle(items, at, name, Has)), items, at);
         }
+    }
+
+    /// <summary>Sections where the person is about to type a web page.</summary>
+    private readonly HashSet<string> typing = [];
+    /// <summary>Whether a chosen program or folder is there. Looked up beside the window, because a disk may sleep.</summary>
+    private readonly Dictionary<string, bool> there = [];
+    private readonly Dictionary<string, FrameworkElement> clickRows = [];
+
+    private static string ToolName(string tool) => T(tool switch
+    {
+        "taskmgr" => "Task Manager", "resmon" => "Resource Monitor", "maker" => "Software of the graphics card", "display" => "Windows display settings", "powersettings" => "Windows power settings", "netcenter" => "Network and Sharing Center",
+        "netsettings" => "Windows network settings", "explorer" => "The drive in Explorer", "storage" => "Windows storage settings", "forecast" => "Detailed forecast (yr.no)", _ => "Nothing",
+    });
+
+    /// <summary>What a click on the card opens.</summary>
+    private IEnumerable<FrameworkElement> Clicks(string id, string title, bool on)
+    {
+        IReadOnlyList<string> tools = ClickTargets.For(id);
+        if (tools.Count == 0) yield break;
+        string now = ClickTargets.Of(S, id), name = T("A click opens");
+        bool file = ClickTargets.PathOf(now) is not null, web = now.StartsWith(ClickTargets.Web, StringComparison.Ordinal);
+        var entries = new List<(string Text, Action Do)>();
+        void Take(string value)
+        {
+            typing.Remove(id);
+            if (value == tools[0]) S.Opens.Remove(id); else S.Opens[id] = value;
+            Changed(true);
+        }
+        foreach (string tool in tools) entries.Add((ToolName(tool), () => Take(tool)));
+        int at = typing.Contains(id) ? tools.Count + (file || web ? 1 : 0) + 2 : now == ClickTargets.Nothing ? tools.Count + 3 : file || web ? tools.Count : tools.ToList().IndexOf(now);
+        if (file || web) entries.Add((string.Format(T(web ? "Web page: {0}" : "Own choice: {0}"), ClickTargets.NameOf(now)), () => Take(now)));
+        entries.Add((T("Choose a program ..."), () => Browse(false)));
+        entries.Add((T("Choose a folder ..."), () => Browse(true)));
+        entries.Add((T("Web page ..."), () => { typing.Add(id); Build(); }));
+        entries.Add((ToolName(ClickTargets.Nothing), () => Take(ClickTargets.Nothing)));
+        void Browse(bool folder)
+        {
+            string? path = null;
+            if (folder) { var ask = new Microsoft.Win32.OpenFolderDialog { Title = title }; if (ask.ShowDialog(this) == true) path = ask.FolderName; }
+            else { var ask = new Microsoft.Win32.OpenFileDialog { Title = title, Filter = T("Programs") + "|*.exe;*.lnk;*.bat;*.cmd;*.msc|" + T("All files") + "|*.*", DereferenceLinks = false }; if (ask.ShowDialog(this) == true) path = ask.FileName; }
+            string value = (folder ? ClickTargets.Folder : ClickTargets.File) + path;
+            if (path is not null && ClickTargets.Valid(id, value)) { there.Remove(path); Take(value); } else Build();
+        }
+        ComboBox list = Combo(title + ": " + name, [.. entries.Select(e => e.Text)], at, i => Dispatcher.BeginInvoke(entries[i].Do));
+        (list.Width, list.IsEnabled, list.HorizontalAlignment, list.IsTextSearchEnabled) = (330, on && S.Clicks, HorizontalAlignment.Right, false);
+        // Some entries open a window. While the list is closed, keys and wheel must not run through them.
+        list.PreviewKeyDown += (_, e) =>
+        {
+            if (list.IsDropDownOpen || e.Key is not (Key.Up or Key.Down or Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown)) return;
+            (e.Handled, list.IsDropDownOpen) = (true, true);
+        };
+        list.PreviewMouseWheel += (_, e) =>
+        {
+            if (list.IsDropDownOpen) return;
+            e.Handled = true;
+            content.ScrollToVerticalOffset(content.VerticalOffset - e.Delta);
+        };
+        Border row = Line(Row(Widths(-1, 0), Label(name), list), 38, 52);
+        clickRows[id] = row;
+        yield return row;
+        if (!S.Clicks) yield break;
+        if (typing.Contains(id) || web)
+        {
+            TextBox box = Input(web ? now[ClickTargets.Web.Length..] : "", title + ": " + T("Address of the web page"), null);
+            TextBlock wrong = Label(T("This is no address of a web page."), 15, false, Paint("Yellow"));
+            wrong.Visibility = Visibility.Collapsed;
+            void With(Action<string> run)
+            {
+                string? address = ClickTargets.Address(box.Text);
+                wrong.Visibility = address is null ? Visibility.Visible : Visibility.Collapsed;
+                if (address is not null) run(ClickTargets.Web + address);
+            }
+            void Use() => With(Take);
+            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Use(); } };
+            yield return Line(Stack(4, Row(Widths(-1, 0, 0), box, Gap(Push(T("Use"), Use), left: 8), Gap(Push(T("Try"), () => With(w => _ = Opener.Open(w, "", null))), left: 8)), wrong), 38, 52);
+        }
+        else if (file)
+        {
+            string path = ClickTargets.PathOf(now)!;
+            if (!there.TryGetValue(path, out bool found)) LookFor(path);
+            TextBlock where = there.ContainsKey(path) && !found ? Label(T("Not found:") + " " + path, 15, false, Paint("Yellow")) : Quiet(path);
+            (where.TextWrapping, where.TextTrimming, where.ToolTip) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, path);
+            bool folder = now.StartsWith(ClickTargets.Folder, StringComparison.Ordinal);
+            yield return Line(Row(Widths(-1, 0, 0), where, Gap(Push(T("Change"), () => Browse(folder)), left: 8), Gap(Push(T("Try"), async () => { if (!await Opener.Open(now, "", null)) { there[path] = false; Build(); } }), left: 8)), 38, 52);
+        }
+    }
+
+    private async void LookFor(string path)
+    {
+        bool found = await Opener.Exists(path);
+        if (there.TryGetValue(path, out bool before) && before == found) return;
+        there[path] = found;
+        if (IsLoaded && !found && page == "Sections") Build();
+    }
+
+    /// <summary>Opens the options of a section at the row of its click: the chosen program is gone.</summary>
+    public void ShowClick(string section)
+    {
+        there.Clear();
+        open.Add(section);
+        Go("Sections");
+        Dispatcher.BeginInvoke(() => { if (clickRows.TryGetValue(section, out FrameworkElement? row)) row.BringIntoView(); }, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     /// <summary>The values of one card, with a switch, the value now and a place in the order.</summary>
@@ -728,7 +834,6 @@ internal sealed class SettingsWindow : Window
             Changed(true);
         }), 12));
         foreach (FrameworkElement e in (FrameworkElement[])[Gap(Quiet(T("The short name is used when the cities do not fit in one line.")), 6), Head(T("Display")), Field(T("Forecast"), Forecast()),
-            Choice(T("Temperature"), S.Fahrenheit, [(false, "°C"), (true, "°F")], v => { S.Fahrenheit = v; Changed(); }),
             Gap(Quiet(T("Weather data: Open-Meteo.com (CC BY 4.0). It gets the coordinates of your cities and what you type into the search, nothing else.")), 12)]) all.Children.Add(e);
         return all;
     }
@@ -770,7 +875,7 @@ internal sealed class SettingsWindow : Window
         double[] columns = [28, -1, 0, 100, 100];
         TextBlock Top(string text, HorizontalAlignment side) { TextBlock t = Quiet(text); t.HorizontalAlignment = side; return t; }
         string Highest(IEnumerable<double?> all, Func<double?, string> show) => all.OfType<double>().ToList() is { Count: > 0 } known ? known.Count > 1 ? string.Format(T("highest {0}"), show(known.Max())) : show(known[0]) : Format.None;
-        string Degrees(double? v) => Format.ShortTemperature(v, S.Fahrenheit);
+        string Degrees(double? v) => Format.ShortTemperature(v, S.PcFahrenheit);
         FrameworkElement Limits(string key, string icon, string name, bool temperature, Func<string> now) =>
             Line(Row(Widths(columns), Mark(icon), Label(name), Live(now, false), LimitBox(key, false, temperature, name), LimitBox(key, true, temperature, name)));
         return Page(T("Warnings"), T("A temperature must stay above its limit for 5 seconds. Short peaks do not count."),
@@ -796,14 +901,14 @@ internal sealed class SettingsWindow : Window
     private TextBox LimitBox(string key, bool red, bool temperature, string name)
     {
         int Value() => red ? S.Limits[key].Red : S.Limits[key].Amber;
-        string Plain() => temperature ? Format.Degrees(Value(), S.Fahrenheit).ToString("0") : Value().ToString();
-        string Full() => temperature ? Format.ShortTemperature(Value(), S.Fahrenheit) : Format.Percent(Value());
+        string Plain() => temperature ? Format.Degrees(Value(), S.PcFahrenheit).ToString("0") : Value().ToString();
+        string Full() => temperature ? Format.ShortTemperature(Value(), S.PcFahrenheit) : Format.Percent(Value());
         TextBox box = Input(Full(), $"{name}, {T(red ? "red" : "yellow")}", null);
         (box.TextAlignment, box.FontWeight, box.BorderBrush, box.MaxLength, box.Margin) = (TextAlignment.Center, FontWeights.SemiBold, Paint(red ? "Red" : "Yellow"), 4, new Thickness(16, 0, 0, 0));
         void Put(int value) { S.SetLimit(key, red, value); Changed(); box.Text = box.IsKeyboardFocused ? Plain() : Full(); }
         void Typed()
         {
-            if (box.Text != Plain() && int.TryParse(box.Text.Trim().Trim('°', '%'), out int v)) Put(temperature && S.Fahrenheit ? (int)Math.Round((v - 32) / 1.8) : v);
+            if (box.Text != Plain() && int.TryParse(box.Text.Trim().Trim('°', '%'), out int v)) Put(temperature && S.PcFahrenheit ? (int)Math.Round((v - 32) / 1.8) : v);
             else box.Text = box.IsKeyboardFocused ? Plain() : Full();
         }
         box.GotKeyboardFocus += (_, _) => { box.Text = Plain(); box.SelectAll(); };
@@ -839,13 +944,21 @@ internal sealed class SettingsWindow : Window
         FrameworkElement Part(string icon, string name, FrameworkElement list, Func<string>? now) => Line(Row(Widths(28, 172, -1, 92), Mark(icon), Side(Label(name)), list, now is null ? null : Live(now)), 42);
         StackPanel all = Page(T("Hardware"), T("The number on the right is read now: it shows whether the sensor is the right one."), SensorCard());
         void Add(string icon, string name, ComboBox list, Func<string>? now) { AutomationProperties.SetName(list, name); all.Children.Add(Part(icon, name, list, now)); }
-        string Degrees(double? v) => Format.ShortTemperature(v, S.Fahrenheit);
+        string Degrees(double? v) => Format.ShortTemperature(v, S.PcFahrenheit);
 
         if (source.TemperatureSensors.Count > 0 || S.CpuSensor.Length > 0) Add("cpu", T("Processor temperature"), Source(source.FoundCpuSensor, source.TemperatureSensors, S.CpuSensor, v => S.CpuSensor = v), () => Degrees(Now.CpuTemperature));
         if (source.FanSensors.Count > 0 || S.FanSensor.Length > 0) Add("fan", T("Fan"), Source(source.FoundFan, source.FanSensors, S.FanSensor, v => S.FanSensor = v), () => Format.Number(Now.CpuFan));
         if (source.GraphicsCards.Count > 0 || S.GraphicsCard.Length > 0)
             Add("gpu", T("Graphics card"), Source(source.FoundCard, source.GraphicsCards.Select(n => (n, n)), S.GraphicsCard, v => S.GraphicsCard = v), () => Degrees(Now.GpuTemperature));
-        else if (source.AidaCards.Count > 0)
+        if (source.CardInside is string inside)
+        {
+            ComboBox list = Combo(T("On battery"), [string.Format(T("Graphics inside the processor: {0}"), inside), T("The same card"), T("Read no graphics card")], (int)S.OnBattery, i => { S.OnBattery = (OnBattery)i; Changed(); });
+            all.Children.Add(Line(Row(Widths(28, 172, -1), null, Side(Label(T("On battery"))), list), 42));
+            TextBlock why = Quiet(T("Reading the separate card can keep it awake and empty the battery. When the PC is plugged in, it is shown again."));
+            why.Margin = new Thickness(28, 6, 0, 10);
+            all.Children.Add(why);
+        }
+        if (source.GraphicsCards.Count == 0 && S.GraphicsCard.Length == 0 && source.AidaCards.Count > 0)
             Add("gpu", T("Graphics card"), Source(null, source.AidaCards.Select(n => (n.ToString(), "GPU " + n)), S.GpuNumber == 0 ? "" : S.GpuNumber.ToString(), v => S.GpuNumber = v.Length == 0 ? 0 : int.Parse(v)), () => Degrees(Now.GpuTemperature));
         all.Children.Add(Line(Row(Widths(-1, 38), Label(T("Use AIDA64 for missing values when it is running")), Switch(T("Use AIDA64 for missing values when it is running"), S.UseAida, v => { S.UseAida = v; panel.ReadNow(); Changed(true); }))));
 
@@ -854,7 +967,7 @@ internal sealed class SettingsWindow : Window
         string? Found(string id, string chosen) => chosen.Length == 0 && names.Contains(panel.AdapterName(id)) ? panel.AdapterName(id) : null;
         AdapterInfo? Adapter(string id) => Now.Adapters.FirstOrDefault(a => a.Id == id);
         all.Children.Add(Head(T("Networks")));
-        Add("eth", T("Main network"), Source(Found("eth", S.MainAdapter), names.Select(n => (n, n)), S.MainAdapter, v => S.MainAdapter = v), () => Adapter("eth") is { Connected: true } a ? Format.Rate(a.Down) + " " + T("MB/s") : Format.None);
+        Add("eth", T("Main network"), Source(Found("eth", S.MainAdapter), names.Select(n => (n, n)), S.MainAdapter, v => S.MainAdapter = v), () => Adapter("eth") is { Connected: true } a ? Format.Rate(a.Down, S.Megabits) + " " + T(S.Megabits ? "Mbit/s" : "MB/s") : Format.None);
         Add("vpn", "VPN", Source(Found("vpn", S.VpnAdapter), names.Select(n => (n, n)), S.VpnAdapter, v => S.VpnAdapter = v), () => Adapter("vpn") is { Exists: true } a ? T(a.Connected ? "connected" : "off") : Format.None);
 
         if (source.Volumes.Count == 0) return all;
@@ -883,7 +996,7 @@ internal sealed class SettingsWindow : Window
         string? now = S.DriveSensors.GetValueOrDefault(letter);
         List<string> disks = [Automatic(panel.Collector.FoundDisk(letter)), T("No temperature"), .. panel.Collector.DiskNames.Append(now).OfType<string>().Where(d => d.Length > 0).Distinct().Order()];
         ComboBox sensor = Combo($"{letter}: {T("Temperature from")}", [.. disks], now switch { null => 0, "" => 1, _ => disks.IndexOf(now, 2) }, i => { if (i == 0) S.DriveSensors.Remove(letter); else S.DriveSensors[letter] = i == 1 ? "" : disks[i]; Changed(); });
-        return Line(Row(Widths(28, 172, 122, -1, 92), icon, name, type, Gap(sensor, left: 10), Live(() => Now.Drives.FirstOrDefault(d => d.Letter == letter) is { HasSensor: true } d && S.DriveSensors.GetValueOrDefault(letter) != "" ? Format.ShortTemperature(d.Temperature, S.Fahrenheit) : "")), 42);
+        return Line(Row(Widths(28, 172, 122, -1, 92), icon, name, type, Gap(sensor, left: 10), Live(() => Now.Drives.FirstOrDefault(d => d.Letter == letter) is { HasSensor: true } d && S.DriveSensors.GetValueOrDefault(letter) != "" ? Format.ShortTemperature(d.Temperature, S.PcFahrenheit) : "")), 42);
     }
 
     private static string Automatic(string? found) => string.IsNullOrEmpty(found) ? T("Automatic") : string.Format(T("Automatic: {0}"), found);
@@ -959,17 +1072,63 @@ internal sealed class SettingsWindow : Window
 
     // ---------------------------------------------------------------- general
 
-    private StackPanel General() => Page(T("General"), null,
-        Choice(T("Language"), S.Language, [("en", "English"), ("tr", "Türkçe")], v => { S.Language = v; Changed(true); }),
-        Check(T("Start with Windows"), S.StartWithWindows, v => { S.StartWithWindows = v; Changed(); }),
-        Choice(T("Refresh every"), S.RefreshSeconds, [(1, T("1 s")), (2, T("2 s")), (5, T("5 s"))], v => { S.RefreshSeconds = v; Changed(); }),
-        Head(T("Place of the panel")),
-        Choice(T("Screen edge"), S.Edge, [(ScreenEdge.Left, T("Left")), (ScreenEdge.Right, T("Right"))], v => { S.Edge = v; Changed(); }),
-        Choice(T("Layer"), S.Layer, [(PanelLayer.BehindWindows, T("Behind windows")), (PanelLayer.AlwaysOnTop, T("Always on top"))], v => { S.Layer = v; Changed(); }),
-        Choice(T("When too tall"), S.TooTall, [(WhenTooTall.Shorten, T("Make cards smaller")), (WhenTooTall.Scroll, T("Scroll"))], v => { S.TooTall = v; Changed(); }),
-        Field(T("Lock the position"), Row(Widths(52, -1), Switch(T("Lock the position"), S.LockPosition, v => { S.LockPosition = v; Changed(); }), Quiet(T("Unlocked: drag the clock up or down.")))),
-        Head(T("Click")),
-        Choice(T("Clicking a value"), S.Clicks, [(true, T("Opens its program")), (false, T("Does nothing"))], v => { S.Clicks = v; Changed(); }));
+    private string screens = "", sizesOf = "";
+
+    private string ScreensNow() => string.Join('|', panel.Screens.Select(s => s.Id + s.Info + s.Main)) + "|" + panel.DisplayId;
+
+    private StackPanel General()
+    {
+        screens = ScreensNow();
+        return Page(T("General"), null,
+            Choice(T("Language"), S.Language, [("en", "English"), ("tr", "Türkçe")], v => { S.Language = v; Changed(true); }),
+            Check(T("Start with Windows"), S.StartWithWindows, v => { S.StartWithWindows = v; Changed(); }),
+            Choice(T("Refresh every"), S.RefreshSeconds, [(1, T("1 s")), (2, T("2 s")), (5, T("5 s"))], v => { S.RefreshSeconds = v; Changed(); }),
+            Head(T("Place of the panel")),
+            Displays(),
+            Choice(T("Screen edge"), S.Edge, [(ScreenEdge.Left, T("Left")), (ScreenEdge.Right, T("Right"))], v => { S.Edge = v; Changed(true); }),
+            Choice(T("Layer"), S.Layer, [(PanelLayer.BehindWindows, T("Behind windows")), (PanelLayer.AlwaysOnTop, T("Always on top"))], v => { S.Layer = v; Changed(); }),
+            Choice(T("When too tall"), S.TooTall, [(WhenTooTall.Shorten, T("Make cards smaller")), (WhenTooTall.Scroll, T("Scroll"))], v => { S.TooTall = v; Changed(); }),
+            Field(T("Lock the position"), Row(Widths(52, -1), Switch(T("Lock the position"), S.LockPosition, v => { S.LockPosition = v; Changed(); }), Quiet(T("Unlocked: drag the clock up or down.")))),
+            Head(T("Units")),
+            Choice(T("Clock"), S.TwelveHours, [(false, T("24 hours")), (true, T("12 hours"))], v => { S.TwelveHours = v; Changed(); }),
+            Choice(T("Weather"), S.Fahrenheit, [(false, T("°C, km/h, mm")), (true, T("°F, mph, inch"))], v => { (S.PcFahrenheit, S.Fahrenheit) = (S.PcFahrenheit, v); Changed(); }),
+            Choice(T("Temperature of the PC"), S.PcFahrenheit, [(false, "°C"), (true, "°F")], v => { S.PcFahrenheit = v; Changed(); }),
+            Choice(T("Speed of networks"), S.Megabits, [(false, T("MB/s")), (true, T("Mbit/s"))], v => { S.Megabits = v; Changed(); }),
+            Head(T("Click")),
+            Choice(T("Clicking a value"), S.Clicks, [(true, T("Opens its program")), (false, T("Does nothing"))], v => { S.Clicks = v; Changed(); }));
+    }
+
+    /// <summary>The displays side by side: a click brings the panel there. Nothing with a single one, unless another was chosen.</summary>
+    private FrameworkElement? Displays()
+    {
+        IReadOnlyList<ScreenInfo> all = panel.Screens;
+        bool off = S.Display.Length > 0 && !all.Any(s => string.Equals(s.Id, S.Display, StringComparison.OrdinalIgnoreCase));
+        // For a moment there can be none, while displays change.
+        if (all.Count == 0 || (all.Count < 2 && !off)) return null;
+        void Take(string id) { S.Display = id; Changed(); Build(); }
+        double tallest = all.Max(s => s.Info.Screen.Height / s.Info.Scale), widest = all.Sum(s => s.Info.Screen.Width / s.Info.Scale), k = Math.Min(84 / tallest, 390 / widest);
+        var map = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (ScreenInfo s in all)
+        {
+            bool here = s.Id == panel.DisplayId;
+            string size = $"{s.Info.Screen.Width} × {s.Info.Screen.Height}", name = string.Format(T("Display {0}, {1}"), s.Number, size) + (s.Main ? ", " + T("main display") : "");
+            var bar = new Border { Width = 11, CornerRadius = new CornerRadius(3), Background = Paint("On"), Margin = new Thickness(5, 5, 5, 16), HorizontalAlignment = S.Edge == ScreenEdge.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left, Visibility = here ? Visibility.Visible : Visibility.Hidden };
+            StackPanel words = Stack(0, Label(s.Number.ToString(), 15, true), Label(size, 12, false, Dim));
+            (words.VerticalAlignment, words.HorizontalAlignment) = (VerticalAlignment.Center, HorizontalAlignment.Center);
+            Button b = Push("", () => Take(s.Id), "Quiet");
+            b.Content = new Border { Width = Math.Max(92, s.Info.Screen.Width / s.Info.Scale * k), Height = Math.Max(54, s.Info.Screen.Height / s.Info.Scale * k), CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(2), BorderBrush = Paint(here ? "On" : "Edge"), Background = Paint("Field"), Child = new Grid { Children = { words, bar } } };
+            (b.Padding, b.Margin, b.VerticalAlignment) = (new Thickness(3), new Thickness(map.Children.Count == 0 ? -3 : 4, 0, 0, 0), VerticalAlignment.Bottom);
+            AutomationProperties.SetName(b, name);
+            if (here) AutomationProperties.SetItemStatus(b, "selected");
+            map.Children.Add(b);
+        }
+        TextBlock about = Quiet(T(off ? "The chosen display is off. The panel comes back to it by itself." : S.Display.Length > 0 ? "When this display is off, the panel goes to the main one and comes back later." : "The panel follows the main display of Windows."));
+        StackPanel right = Stack(8, map, Pick(T("Screen"), S.Display.Length > 0, [(false, T("Main display")), (true, T("Chosen display"))], v => Take(v ? panel.DisplayId : "")), about);
+        right.Margin = new Thickness(0, 6, 0, 6);
+        TextBlock label = Side(Label(T("Screen")));
+        (label.VerticalAlignment, label.Margin) = (VerticalAlignment.Top, new Thickness(0, 14, 16, 0));
+        return Line(Row(Widths(206, -1), label, right));
+    }
 
     // ---------------------------------------------------------------- about
 

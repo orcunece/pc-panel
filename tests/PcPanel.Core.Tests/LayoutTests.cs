@@ -145,6 +145,103 @@ public class CardTests
     }
 }
 
+public class ClickTests
+{
+    static string Of(string section, string value) { var s = new Settings(); s.Opens[section] = value; return ClickTargets.Of(s.Clone(), section); }
+
+    [Fact]
+    public void Without_a_choice_the_usual_tool_opens()
+    {
+        var s = new Settings();
+        Assert.Equal(["taskmgr", "taskmgr", "maker", "taskmgr", "netcenter", "explorer", "forecast"], new[] { "cpu", "mem", "gpu", "power", "net", "disk", "weather" }.Select(c => ClickTargets.Of(s, c)));
+    }
+
+    [Theory]
+    [InlineData("gpu", "taskmgr", true)] [InlineData("gpu", "nothing", true)] [InlineData("gpu", @"file:C:\Tools\Tuner.exe", true)] [InlineData("disk", @"file:\\nas\films", true)] [InlineData("weather", "web:https://example.org/", true)]
+    [InlineData("gpu", "forecast", false)] [InlineData("gpu", "file:calc.exe", false)] [InlineData("gpu", @"file:\\?\C:\x", false)] [InlineData("cpu", "file:C:\\a\"b", false)] [InlineData("weather", "web:file:///C:/x", false)] [InlineData("weather", "web:javascript:alert(1)", false)] [InlineData("gpu", "", false)]
+    public void Only_what_makes_sense_is_opened(string section, string value, bool ok) => Assert.Equal(ok ? value : ClickTargets.For(section)[0], Of(section, value));
+
+    [Theory]
+    [InlineData("example.org", "https://example.org/")] [InlineData(" http://192.168.0.1:8123/lovelace ", "http://192.168.0.1:8123/lovelace")] [InlineData("http://homeassistant/", "http://homeassistant/")] [InlineData("HTTPS://Example.org/A?b=1", "https://example.org/A?b=1")]
+    [InlineData("", null)] [InlineData("weather", null)] [InlineData("ftp://example.org", null)] [InlineData("file:///C:/x", null)] [InlineData("https://a:b@example.org", null)] [InlineData("javascript:alert(1)", null)]
+    public void A_typed_page_becomes_an_address(string typed, string? address) => Assert.Equal(address, ClickTargets.Address(typed));
+
+    [Theory] [InlineData(@"file:C:\Tools\MSI Tuner.exe", "MSI Tuner")] [InlineData(@"file:C:\Data.d\", "Data.d")] [InlineData(@"folder:D:\Tools.exe", "Tools.exe")] [InlineData(@"folder:C:\", "C:")] [InlineData(@"file:\\nas\films", "films")] [InlineData("web:https://www.example.org/a/b", "www.example.org")] [InlineData("taskmgr", "")]
+    public void The_menu_gets_a_short_name(string value, string name) => Assert.Equal(name, ClickTargets.NameOf(value));
+}
+
+public class HabitTests
+{
+    static readonly DateTime Late = new(2027, 1, 5, 16, 8, 9), Night = new(2027, 1, 5, 0, 5, 0);
+
+    [Fact]
+    public void Twelve_hours_in_both_languages()
+    {
+        Assert.Equal(("16:08", "4:08 PM", "4:08 ÖS"), (Format.Time(Late, false, "en"), Format.Time(Late, true, "en"), Format.Time(Late, true, "tr")));
+        Assert.Equal(("00:05", "12:05 AM", "12:08 PM"), (Format.Time(Night, false, "en"), Format.Time(Night, true, "en"), Format.Time(Late.AddHours(-4), true, "en")));
+        Assert.Equal(("5.1. 16:08", "1/5 4:08 PM", "5.1. 4:08 ÖS"), (Format.DayTime(Late, false, "en"), Format.DayTime(Late, true, "en"), Format.DayTime(Late, true, "tr")));
+    }
+
+    [Fact]
+    public void Miles_inches_and_bits()
+    {
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        Assert.Equal(("16", "10"), (Format.Wind(16.1, false), Format.Wind(16.1, true)));
+        Assert.Equal(("1", "0.04", "0", "1.5", "38"), (Format.Rain(1, false), Format.Rain(1, true), Format.Rain(0, true), Format.Rain(38.1, true), Format.Rain(38.1, false)));
+        // 1 MB is 1024 x 1024 bytes, a megabit a million bits: a line of 100 Mbit/s shows 11.9 MB/s.
+        Assert.Equal(("11.9", "100", "100"), (Format.Rate(12_500_000), Format.Rate(12_500_000, true), Format.Peak(12_500_000, true)));
+        Assert.Equal(Format.None, Format.Rate(null, true));
+    }
+
+    [Fact]
+    public void Old_files_have_one_choice_for_all_temperatures()
+    {
+        Settings f = Settings.FromJson("""{"Look":2,"Fahrenheit":true}"""), c = Settings.FromJson("""{"Look":2,"Fahrenheit":true,"PcFahrenheit":false}""");
+        Assert.Equal((true, true), (f.Fahrenheit, f.PcFahrenheit));
+        Assert.Equal((true, false), (c.Fahrenheit, c.PcFahrenheit));
+        Assert.False(Settings.FromJson("""{"Look":2}""").PcFahrenheit);
+    }
+
+    [Theory] [InlineData(false, "h:mm tt", true, true)] [InlineData(true, "HH:mm", false, false)] [InlineData(true, "h:mm tt", false, true)]
+    public void A_new_installation_follows_the_region(bool metric, string pattern, bool miles, bool twelve)
+    {
+        var s = new Settings();
+        s.FromRegion(metric, pattern);
+        Assert.Equal((miles, false, twelve, false), (s.Fahrenheit, s.PcFahrenheit, s.TwelveHours, s.Megabits));
+    }
+
+    [Fact]
+    public void The_chosen_display_or_the_main_one()
+    {
+        (string, bool)[] two = [("a", false), ("b", true)];
+        Assert.Equal((1, 0, 1, -1), (Placement.Choose(two, ""), Placement.Choose(two, "A"), Placement.Choose(two, "gone"), Placement.Choose([], "a")));
+        Assert.Equal(0, Placement.Choose([("a", false), ("b", false)], ""));
+    }
+
+    [Fact]
+    public void Two_displays_of_one_size_have_their_own_sizes()
+    {
+        Settings s = Settings.FromJson("""{"Look":2,"Displays":{"1920x1080":{"FontSize":17,"Width":436,"Top":20}}}""");
+        // Both begin with what was saved for the size.
+        s.SizeFor("1920x1080", "left").FontSize = 13;
+        Assert.Equal((13.0, 17.0, 436.0), (s.SizeFor("1920x1080", "left").FontSize, s.SizeFor("1920x1080", "right").FontSize, s.SizeFor("1920x1080", "right").Width));
+        // The left one at another socket.
+        s.KeepSize("1920x1080", "left");
+        Assert.Equal(13, s.Clone().SizeFor("1920x1080", "left at another socket").FontSize);
+        s.PerDisplay = false;
+        Assert.Same(s.SizeFor("1920x1080", "left"), s.SizeFor("3840x2160", "tv"));
+    }
+
+    [Fact]
+    public void On_battery_the_separate_card_rests()
+    {
+        (string, GpuKind)[] laptop = [("Iris Xe", GpuKind.Integrated), ("RTX", GpuKind.Separate)], desktop = [("RTX", GpuKind.Separate)];
+        Assert.Equal((1, 0, 1, null), (GraphicsPicker.Pick(laptop, "", false, OnBattery.Inside), GraphicsPicker.Pick(laptop, "", true, OnBattery.Inside), GraphicsPicker.Pick(laptop, "RTX", true, OnBattery.Same), GraphicsPicker.Pick(laptop, "RTX", true, OnBattery.None)));
+        // Nothing to change to, or the person chose the one inside: that one is read.
+        Assert.Equal((0, 0), (GraphicsPicker.Pick(desktop, "", true, OnBattery.None), GraphicsPicker.Pick(laptop, "Iris Xe", true, OnBattery.None)));
+    }
+}
+
 public class CoverageTests
 {
     static readonly PixelRect Panel = new(3044, 12, 3428, 1216);

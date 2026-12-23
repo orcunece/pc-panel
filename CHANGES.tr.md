@@ -2,6 +2,13 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.14.0 (2026-12-23)
+- Panelin duracağı ekranı Genel sayfasında seçebilirsin. O ekran kapanınca panel ana ekrana geçiyor, açılınca geri dönüyor.
+- Her karta tıklayınca ne açılacağını seçebilirsin: bir Windows aracı, kendi programın, klasörün veya web sayfan ya da hiçbir şey.
+- 12 saat biçimi, °F, mph ve inç ile hava durumu, Mbit/sn ile ağ hızı. Bilgisayar sıcaklığı ayrı seçiliyor.
+- İki ekran kartlı dizüstü, pilde çalışırken işlemcideki grafiği gösteriyor.
+- Aynı boyuttaki iki ekran kendi yazı boyutunu ve genişliğini ayrı hatırlıyor.
+
 ## 0.13.2 (2026-12-23)
 - Uyarıdaki yazı artık her saniye değil, 5 saniyede bir yenileniyor. Uyarı varken panel işlemciyi belirgin şekilde daha az kullanıyor. Kartlardaki değerler yine her saniye değişiyor.
 

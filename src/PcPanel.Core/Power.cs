@@ -133,6 +133,15 @@ public static class GraphicsPicker
         return [.. list];
     }
 
+    /// <summary>The card to read now. On battery a separate card can give way to the graphics inside the processor, or to nothing.</summary>
+    public static int? Pick(IReadOnlyList<(string Name, GpuKind Kind)> cards, string chosen, bool battery, OnBattery rule)
+    {
+        int? usual = Pick(cards, chosen);
+        if (!battery || rule == OnBattery.Same || usual is not int at || cards[at].Kind != GpuKind.Separate) return usual;
+        for (int i = 0; i < cards.Count; i++) if (cards[i].Kind == GpuKind.Integrated) return rule == OnBattery.None ? null : i;
+        return usual;
+    }
+
     /// <summary>Automatic: a card of its own comes before graphics inside the processor. A missing choice is never replaced.</summary>
     public static int? Pick(IReadOnlyList<(string Name, GpuKind Kind)> cards, string chosen)
     {

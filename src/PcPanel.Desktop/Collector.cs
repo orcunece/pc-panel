@@ -74,6 +74,9 @@ public sealed class Collector : IDisposable
 
     /// <summary>Names of the cards; without a graphics driver that answers, the numbers of AIDA64.</summary>
     public IReadOnlyList<string> GraphicsCards => sample is null ? [.. machine.Cards.Select(c => c.Name)] : ["Example Graphics"];
+    /// <summary>The graphics inside the processor of a laptop that also has a separate card; null on every other PC.</summary>
+    public string? CardInside => sample is not null ? SampleInside : SystemInfo.Battery().Has && machine.Cards.Any(c => c.Kind == GpuKind.Separate) ? machine.Cards.FirstOrDefault(c => c.Kind == GpuKind.Integrated)?.Name : null;
+    public string? SampleInside { get; set; }
     public IReadOnlyList<int> AidaCards => sample is null ? SensorPicker.Gpus(aida.Values) : [];
     public string? FoundCard => sample is null ? shownCard : "Example Graphics";
     private string? shownCard;
@@ -110,7 +113,7 @@ public sealed class Collector : IDisposable
         bool detailed = seen && settings.DetailsOpen && settings.Shows("more");
         // Values that only stand in Details, unless one is on a card or the settings show what there is to choose.
         bool more = detailed || Choosing || (seen && CardValues.NeedsMore(settings));
-        machine.Refresh(now, settings.GraphicsCard, more);
+        machine.Refresh(now, settings.GraphicsCard, more, SystemInfo.Battery().On, settings.OnBattery);
         MachineReader.Processor? own = machine.LatestProcessor(now);
         MachineReader.Graphics? card = machine.LatestGraphics(now);
         shownCard = card?.Name ?? shownCard;
@@ -179,7 +182,7 @@ public sealed class Collector : IDisposable
         const long MB = 1L << 20;
         long? Video(string? id) => aida.Number(id) is double mb ? (long)(mb * MB) : null;
         string? Unit(string? id, string unit, string format = "0") => aida.Number(id) is double v ? v.ToString(format, CultureInfo.CurrentCulture) + unit : null;
-        string? Temp(string? id) => aida.Number(id) is double c ? Format.ShortTemperature(c, settings.Fahrenheit) : null;
+        string? Temp(string? id) => aida.Number(id) is double c ? Format.ShortTemperature(c, settings.PcFahrenheit) : null;
 
         IReadOnlyDictionary<string, string> disks = SensorPicker.Disks(all);
         IReadOnlyDictionary<string, History> busy = counters.Read(settings.Shows("disk") && settings.Shows("diskactive") ? drives.Volumes.Where(v => !v.Kind.IsFar()).Select(v => v.Letter) : [], seconds);
@@ -198,7 +201,7 @@ public sealed class Collector : IDisposable
         if (!wantCores) system.ForgetCores();
         if (card is not null && driver.Card != card.WindowsName) driver = (card.WindowsName, PcFacts.Driver(card.WindowsName) is { } made ? made.Date?.ToString("d", CultureInfo.CurrentCulture) ?? made.Version : null);
         MachineReader.Extra? extraCard = card?.More;
-        string? Peaked(Peak p) => p.Value is double top ? Format.ShortTemperature(top, settings.Fahrenheit) + " · " + p.At.ToString(p.At.Date == DateTime.Today ? "t" : "g", CultureInfo.CurrentCulture) : null;
+        string? Peaked(Peak p) => p.Value is double top ? Format.ShortTemperature(top, settings.PcFahrenheit) + " · " + (p.At.Date == DateTime.Today ? Format.Time(p.At, settings.TwelveHours, settings.Language) : Format.DayTime(p.At, settings.TwelveHours, settings.Language)) : null;
         var shot = new Snapshot
         {
             Now = DateTime.Now,
@@ -221,6 +224,7 @@ public sealed class Collector : IDisposable
             Power = power,
             EnergyToday = energy.WattHours / 1000,
             EnergySeconds = energy.Seconds,
+            CardRests = machine.Resting,
             EnergyWeek = detailed ? energy.Week(DateOnly.FromDateTime(DateTime.Now)) : [],
             ChipPowerHistory = chipPower,
             CoresPowerHistory = coresPower,
@@ -243,7 +247,7 @@ public sealed class Collector : IDisposable
                 100.0 * (v.Total - v.Free) / v.Total, v.Free, DiskHeat(v), sources.SourceOf("disk " + v.Letter) is "Windows" or "Service" || DiskFor(v) is { Length: > 0 }, busy.GetValueOrDefault(v.Letter))))],
             Details = !seen && !Choosing ? details : details = new Dictionary<string, string?>
             {
-                ["gpu2"] = second is double also ? Format.ShortTemperature(also, settings.Fahrenheit) : null, ["vpnip"] = nics.FirstOrDefault(n => n is { Id: "vpn", Connected: true })?.Address,
+                ["gpu2"] = second is double also ? Format.ShortTemperature(also, settings.PcFahrenheit) : null, ["vpnip"] = nics.FirstOrDefault(n => n is { Id: "vpn", Connected: true })?.Address,
                 ["cpuboard"] = Temp("TCPU"), ["mult"] = Unit("SCPUMUL", "x", "0.0"), ["fsb"] = Unit("SCPUFSB", " MHz"), ["vcore"] = volts?.ToString("0.000", CultureInfo.CurrentCulture) is string v ? v + " V" : null, ["vid"] = Unit("VCPUVID", " V", "0.000"),
                 ["gpudyn"] = (card?.Shared ?? Video(SensorPicker.VideoShared(all, gpuNumber))) is long d ? Format.Gigabytes(d) + " GB" : null,
                 ["free"] = Format.Gigabytes(total - used) + " GB", ["virt"] = Format.Percent(commit), ["mclk"] = Unit("SMEMCLK", " MHz"), ["mspd"] = facts.Memory is { } m && (m.Type ?? m.Speed?.ToString()) is not null ? string.Join(", ", new[] { m.Type, m.Speed is int speed ? $"{speed} MT/s" : null }.OfType<string>()) : aida["SMEMSPEED"], ["memmods"] = facts.Memory?.Sizes,
@@ -252,7 +256,7 @@ public sealed class Collector : IDisposable
                 ["gpuvideo"] = extraCard?.Video is double video ? Format.Percent(video) : null, ["gpumclk"] = extraCard?.MemoryClock is double memory ? Format.Number(memory) + " MHz" : null,
                 ["gpuvolt"] = extraCard?.Voltage is double volt ? volt.ToString("0.000", CultureInfo.CurrentCulture) + " V" : null, ["driver"] = driver.Date, ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
                 ["link"] = AdapterPicker.Carrier(nics)?.LinkSpeed is long s && s > 0 ? (s / 1_000_000) + " Mbps" : null, ["extip"] = aida["SEXTIPADDR"],
-                ["d2"] = extraHeat is double e ? Format.ShortTemperature(e, settings.Fahrenheit) : null, ["board"] = board is double b ? Format.ShortTemperature(b, settings.Fahrenheit) : null, ["aux"] = Temp("TAUX"),
+                ["d2"] = extraHeat is double e ? Format.ShortTemperature(e, settings.PcFahrenheit) : null, ["board"] = board is double b ? Format.ShortTemperature(b, settings.PcFahrenheit) : null, ["aux"] = Temp("TAUX"),
                 ["own"] = Own(ownUse.Panel), ["ownsvc"] = Own(ownUse.Service),
             },
         };

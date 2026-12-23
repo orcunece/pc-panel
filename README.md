@@ -61,11 +61,11 @@ Right-click the panel, or its icon next to the Windows clock, and choose **Setti
 | Hardware, Drives | The temperature is found by itself. For a USB disk you may have to choose it by hand |
 | Appearance | Choose a theme, the font size and the kind of graphs: thin line or solid. "Fine tuning" has the background, which can be see-through down to 50%, and single colors |
 | Warnings | Set the limits for yellow and red, and how long a warning stays after the value is fine again |
-| Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options: the size of its card, and for processor and graphics the values on it and their order |
-| General | Language, start with Windows, place of the panel |
+| Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options: the size of its card, what a click on it opens, and for processor and graphics the values on it and their order |
+| General | Language, start with Windows, the screen and edge of the panel, units: 12 or 24 hours, °C or °F, MB/s or Mbit/s |
 | About | Look for a new version, and see what changed in each version |
 
-"Reset to defaults" brings back the looks, sections, warnings and general choices. Your language, °C or °F, cities, sensors, networks and drives stay.
+"Reset to defaults" brings back the looks, sections, warnings and general choices. Your language, units, screen, cities, sensors, networks and drives stay, and what a click opens.
 
 Values your PC does not have, such as a missing fan sensor, are left out on their own.
 

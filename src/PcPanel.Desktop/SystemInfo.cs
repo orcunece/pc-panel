@@ -65,6 +65,16 @@ public sealed class SystemInfo
 
     public void ForgetCores() => coresBefore = [];
 
+    [StructLayout(LayoutKind.Sequential)] private struct PowerStatus { public byte Line, Battery, Percent, Saver; public int Left, Full; }
+    [DllImport("kernel32.dll")] private static extern bool GetSystemPowerStatus(out PowerStatus status);
+
+    /// <summary>Whether the PC has a battery, and whether it runs on it now.</summary>
+    public static (bool Has, bool On) Battery()
+    {
+        const byte NoBattery = 128, Unknown = 255;
+        return GetSystemPowerStatus(out PowerStatus s) && s.Battery != Unknown && (s.Battery & NoBattery) == 0 ? (true, s.Line == 0) : (false, false);
+    }
+
     public static (long Used, long Total, double CommitPercent) Memory()
     {
         var m = new MEMORYSTATUSEX { length = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };

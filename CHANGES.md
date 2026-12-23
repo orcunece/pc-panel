@@ -2,6 +2,13 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.14.0 (2026-12-23)
+- Choose the display of the panel, in General. When it is off, the panel goes to the main one and comes back later.
+- Choose what a click on each card opens: a tool of Windows, your own program, folder or web page, or nothing.
+- A clock with 12 hours, weather in °F, mph and inch, and networks in Mbit/s. The temperature of the PC has its own choice.
+- A laptop with two graphics cards shows the one inside the processor while it runs on battery.
+- Two displays of the same size keep their own font size and width.
+
 ## 0.13.2 (2026-12-23)
 - The words of a warning follow every 5 seconds, no longer every second. A warning now needs clearly less of the processor. The values on the cards still change every second.
 

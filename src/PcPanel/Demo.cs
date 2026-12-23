@@ -126,6 +126,13 @@ internal static class Demo
         Draw("seconds-segoe", s => { s.Hidden.Remove("seconds"); s.Font = "Segoe UI"; s.Language = "en"; }, s => s);
         Draw("own-ground-see-through", s => { s.Background = "#0d3b2e"; s.Colors["line"] = "#7fd39a"; s.Opacity = 75; }, s => s);
         Draw("fahrenheit", s => { s.Fahrenheit = true; s.Language = "en"; }, Hot, lasting: 40);
+        void Us(Settings s) { One(s); (s.Language, s.Fahrenheit, s.PcFahrenheit, s.TwelveHours, s.Megabits) = ("en", true, false, true, true); }
+        Draw("usa", Us, Card);
+        Draw("usa-late-seconds", s => { Us(s); s.Hidden.Remove("seconds"); }, s => Card(s) with { Now = new DateTime(2027, 1, 5, 12, 58, 58) });
+        Draw("usa-small", s => { Us(s); foreach (string id in CardSizes.Sections) s.Sizes[id] = CardSize.Small; }, s => Worst(s) with { Now = new DateTime(2027, 1, 5, 12, 58, 58) });
+        Draw("usa-details", s => { Us(s); s.DetailsOpen = true; }, Usual);
+        Draw("twelve-hours-turkish", s => { One(s); s.TwelveHours = true; }, s => s with { Now = new DateTime(2027, 1, 5, 22, 41, 16) });
+        Draw("no-clicks-on-two-cards", s => { One(s); s.Opens["cpu"] = s.Opens["disk"] = ClickTargets.Nothing; }, Card);
         Letters();
         Pages();
         if (Wanted("welcome")) { Welcome("welcome", "en", null); Welcome("welcome-turkish", "tr", new City { Name = "London" }); }
@@ -150,6 +157,15 @@ internal static class Demo
         Page("weather-five", "Weather", "en", s => { Many(s); s.Fahrenheit = true; });
         Page("warnings-fahrenheit", "Warnings", "en", s => s.Fahrenheit = true);
         Page("hardware-long", "Hardware", "tr", s => (s.MainAdapter, s.VpnAdapter, s.CpuSensor) = ("Hyper-V Virtual Ethernet Adapter #2", "Cisco AnyConnect Secure Mobility Client", "/gone/temperature/0"), Worst);
+        ScreenInfo[] two = [new("left", 1, true, new DisplayInfo(new PixelRect(0, 0, 3440, 1440), new PixelRect(0, 0, 3440, 1392), 1)), new("right", 2, false, new DisplayInfo(new PixelRect(3440, 0, 7280, 2160), new PixelRect(3440, 0, 7280, 2088), 1.5))];
+        Page("general-displays", "General", "en", s => s.Display = "right", height: 1150, more: p => (p.SampleScreens, p.DisplayId) = (two, "right"));
+        Page("general-displays-turkish", "General", "tr", height: 1150, more: p => (p.SampleScreens, p.DisplayId) = (two, "left"));
+        Page("general-display-off-turkish", "General", "tr", s => s.Display = "gone", height: 1150, more: p => (p.SampleScreens, p.DisplayId) = ([two[0]], "left"));
+        Page("hardware-battery", "Hardware", "en", more: p => p.Collector.SampleInside = "Example Graphics inside");
+        Page("hardware-battery-turkish", "Hardware", "tr", more: p => p.Collector.SampleInside = "Example Graphics inside");
+        void Own(Settings s) => (s.Opens["gpu"], s.Opens["net"], s.Opens["mem"]) = (@"file:C:\Program Files\Example Tuner\Example Tuner.exe", "web:http://192.168.0.1/", ClickTargets.Nothing);
+        Page("sections-clicks", "Sections", "en", Own, height: 1500, open: ["gpu", "mem", "net"]);
+        Page("sections-clicks-turkish", "Sections", "tr", Own, height: 1500, open: ["gpu", "mem", "net"]);
         Page("hardware-lost", "Hardware", "en", values: s => Lost(NoVpn(s)));
         Page("hardware-not-installed", "Hardware", "en", service: (false, false, null));
         Page("hardware-not-installed-turkish", "Hardware", "tr", service: (false, false, null));
@@ -162,7 +178,7 @@ internal static class Demo
     }
 
     /// <summary>One page of the settings with sample values.</summary>
-    private static void Page(string name, string page, string language, Action<Settings>? change = null, Func<Snapshot, Snapshot>? values = null, double height = 780, double width = 864, string[]? open = null, (bool, bool, string?)? service = null, UpdateState update = UpdateState.NotAsked)
+    private static void Page(string name, string page, string language, Action<Settings>? change = null, Func<Snapshot, Snapshot>? values = null, double height = 780, double width = 864, string[]? open = null, (bool, bool, string?)? service = null, UpdateState update = UpdateState.NotAsked, Action<PanelWindow>? more = null)
     {
         name = "s-" + name;
         if (!Wanted(name)) return;
@@ -179,6 +195,7 @@ internal static class Demo
         panel.Collector.UseSample([new("C", "SYSTEM", DriveKind.Ssd, 100, 72), new("D", "DATA", DriveKind.Ssd, 100, 34), new("E", "BACKUP", DriveKind.Hdd, 100, 64), new("G", "Google Drive", DriveKind.Cloud, 100, 83)], ["Example NVMe 2TB", "Example SSD 1TB", "Example HDD 8TB"], ["Bluetooth Network Connection", "Ethernet", "VPN", "Tailscale", "Wi-Fi 2"]);
         if (service is not null) panel.Collector.SampleService = service.Value;
         (panel.Updates.State, panel.Updates.Asked, panel.Updates.Found) = (update, DateTime.Today.AddHours(9.5), update == UpdateState.Newer ? "9.0.0" : null);
+        more?.Invoke(panel);
         var window = new SettingsWindow(panel);
         Save(window.Picture(page, open ?? []), width, height, Path.Combine(folder, name + ".png"));
         window.Close();
@@ -324,7 +341,7 @@ internal static class Demo
         WeatherService.State report = weather ?? new WeatherService.State(Weather(settings.Shows("cold")), false);
         PanelView? view = null;
         void Again() => view!.Show(data, state);
-        view = new PanelView(settings, new PanelActions(() => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, _ => { }, () => { }, _ => { }, Again), _ => report);
+        view = new PanelView(settings, new PanelActions((_, _, _) => { }, () => { }, () => { }, () => { }, () => { }, () => { }, _ => { }, Again), _ => report);
         view.Apply(settings, fontSize, 384, tallest);
         view.Show(data, state);
         if (openList) { typeof(PanelView).GetField("issuesOpen", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(view, true); view.Show(data, state); }

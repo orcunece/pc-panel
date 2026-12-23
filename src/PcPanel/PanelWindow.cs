@@ -23,7 +23,12 @@ internal sealed class PanelWindow : Window
     private readonly System.Windows.Forms.NotifyIcon tray;
     private SettingsWindow? settingsWindow;
     private Snapshot snapshot = new();
-    private string display = "all";
+    private string display = "all", displayId = "";
+    /// <summary>The display the panel is on, by the name of Windows.</summary>
+    public string DisplayId { get => displayId; set => displayId = value; }
+    /// <summary>The displays that are on. Pictures have their own.</summary>
+    public IReadOnlyList<ScreenInfo> Screens => SampleScreens ?? Monitors.All();
+    public IReadOnlyList<ScreenInfo>? SampleScreens { get; set; }
     private FeedState? lastFeed;
     private double? dragFrom, dragTop;
     private TimeSpan energySaved;
@@ -52,12 +57,12 @@ internal sealed class PanelWindow : Window
         ShowActivated = false;
         Background = Brushes.Transparent;
 
-        view = new PanelView(settings, new PanelActions(Opener.Tasks, Opener.Gpu, Opener.Aida, Opener.Services, Opener.Network, Opener.Drive, Opener.Forecast, () => OpenSettings(SettingsWindow.About), d => Settings.SeenHealth.Add(assessor.HealthKey(d)), () => { Redraw(); SaveSoon(); }), weather.Get);
+        view = new PanelView(settings, new PanelActions(OpenFor, Opener.Tasks, Opener.Aida, Opener.Services, Opener.Network, () => OpenSettings(SettingsWindow.About), d => Settings.SeenHealth.Add(assessor.HealthKey(d)), () => { Redraw(); SaveSoon(); }), weather.Get);
         Content = view.Root;
 
         layer = new DesktopLayer(this) { MeasureHeight = Fit };
         layer.Happened += Store.Log;
-        layer.DisplayChanged += d => { display = $"{d.Screen.Width}x{d.Screen.Height}"; ApplySettings(false); };
+        layer.DisplayChanged += d => { (display, displayId) = ($"{d.Screen.Width}x{d.Screen.Height}", layer.DisplayId); ApplySettings(false); };
         // Drawn with the values of the last second. An extra reading would push the graphs one second on.
         layer.Appeared += () => { NoteSeen(true); Redraw(); };
         weather.Changed += Redraw;
@@ -92,7 +97,7 @@ internal sealed class PanelWindow : Window
 
     private double Fit(double most)
     {
-        DisplaySize size = Settings.SizeFor(display);
+        DisplaySize size = Settings.SizeFor(display, displayId);
         if (Math.Abs(most - fitted) > 0.5) { fitted = most; view.Apply(Settings, size.FontSize, size.Width, most); view.Show(snapshot, assessor.Assess(snapshot, Settings, collector.Elapsed)); }
         return Math.Min(most, view.WantedHeight);
     }
@@ -167,18 +172,20 @@ internal sealed class PanelWindow : Window
     public bool ApplySettings(bool store = true)
     {
         bool colors = Styles.Use(Themes.Get(Settings.Theme).On(Settings.Background));
-        DisplaySize size = Settings.SizeFor(display);
+        DisplaySize size = Settings.SizeFor(display, displayId);
         view.Apply(Settings, size.FontSize, size.Width, fitted);
         layer.PanelWidth = view.Width;
         layer.Margin = Gap;
         layer.Top = size.Top;
         layer.Edge = Settings.Edge;
+        layer.Wanted = Settings.Display;
         if (layer.Layer != Settings.Layer) { layer.Layer = Settings.Layer; layer.ApplyLayer(); }
         tick.Interval = TimeSpan.FromSeconds(Settings.RefreshSeconds);
         MakeMenus();
         Redraw();
         layer.Place();
         if (!store) return colors;
+        Settings.KeepSize(display, displayId);
         Store.ApplyStart(Settings.StartWithWindows);
         SaveSoon();
         return colors;
@@ -186,7 +193,7 @@ internal sealed class PanelWindow : Window
 
     public string AdapterName(string id) => snapshot.Adapters.FirstOrDefault(a => a.Id == id)?.Name is { Length: > 0 } name ? name : id switch { "eth" => "Ethernet", "vpn" => "VPN", "ts" => "Tailscale", "wsl" => "WSL", "wwan" => T("Mobile broadband"), _ => "Wi-Fi" };
 
-    public DisplaySize Size() => Settings.SizeFor(display);
+    public DisplaySize Size() => Settings.SizeFor(display, displayId);
 
     public void Replace(Settings s)
     {
@@ -195,6 +202,15 @@ internal sealed class PanelWindow : Window
     }
 
     private void SaveSoon() { save.Stop(); save.Start(); }
+
+    /// <summary>A click on a card. When the chosen program is gone, the settings open where another one can be chosen.</summary>
+    private async void OpenFor(string section, string letter, City? city)
+    {
+        if (await Opener.Open(ClickTargets.Of(Settings, section), letter, city)) return;
+        Store.Log($"the program or folder for the click on {section} is not there");
+        OpenSettings("Sections");
+        settingsWindow?.ShowClick(section);
+    }
 
     private void OpenSettings() => OpenSettings("");
 

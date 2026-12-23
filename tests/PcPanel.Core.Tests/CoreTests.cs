@@ -272,6 +272,7 @@ public class SettingsTests
         TopCpu = 5, TopMemory = 1, DetailsOpen = true, Hidden = ["cpu", "nic:wifi", "drv:D"], Order = ["mem", "weather", "cpu", "gpu", "power", "net", "disk", "more"],
         AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi", "wwan"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", DriveOrder = ["D", "C"],
         DriveKinds = new() { ["D"] = DriveKind.Hdd }, DriveSensors = new() { ["D"] = "Sample disk" }, CpuSensor = "/cpu/0", FanSensor = "/fan/1", GraphicsCard = "Sample card",
+        PcFahrenheit = true, TwelveHours = true, Megabits = true, Display = "monitor-2", OnBattery = OnBattery.Same, Opens = new() { ["gpu"] = "taskmgr" },
         Sizes = new() { ["net"] = CardSize.Small }, CpuOrder = [.. CardValues.Cpu.Reverse()], GpuOrder = [.. CardValues.Gpu.Reverse()], OnCard = ["gpuvolt"],
         UseAida = false, KnownAida = true, GpuNumber = 2, Limits = new() { ["cpu"] = new(70, 80) }, Displays = new() { ["all"] = new() { FontSize = 18 } },
     };
@@ -283,7 +284,7 @@ public class SettingsTests
     {
         Dictionary<string, string> before = Values(Changed()), usual = Values(new Settings()), after = Values(Changed().Reset());
         Assert.DoesNotContain(before.Keys, k => before[k] == usual[k]);
-        string[] kept = ["Language", "Fahrenheit", "Cities", "DetailsOpen", "SeenHealth", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
+        string[] kept = ["Language", "Fahrenheit", "PcFahrenheit", "TwelveHours", "Megabits", "Display", "OnBattery", "Opens", "Cities", "DetailsOpen", "SeenHealth", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
         foreach (string k in before.Keys.Where(k => k != "Hidden")) Assert.Equal((k, kept.Contains(k) ? before[k] : usual[k]), (k, after[k]));
         // Hidden networks and drives stay hidden, hidden sections and rows come back.
         Assert.Equal(["drv:D", "extip", "nic:wifi", "seconds"], Changed().Reset().Hidden.Order(StringComparer.Ordinal));

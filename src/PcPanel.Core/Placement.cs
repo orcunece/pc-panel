@@ -27,6 +27,19 @@ public static class Placement
         return new PixelRect(left, top, left + w, top + h);
     }
 
+    /// <summary>The chosen display when it is on, otherwise the main one.</summary>
+    /// <returns>Place in the list; -1 for an empty one.</returns>
+    public static int Choose(IReadOnlyList<(string Id, bool Main)> displays, string wanted)
+    {
+        int main = -1;
+        for (int i = 0; i < displays.Count; i++)
+        {
+            if (wanted.Length > 0 && string.Equals(displays[i].Id, wanted, StringComparison.OrdinalIgnoreCase)) return i;
+            if (displays[i].Main || main < 0) main = displays[i].Main ? i : 0;
+        }
+        return main;
+    }
+
     /// <summary>The largest panel height that fits, in device independent units.</summary>
     public static double MaxHeight(PixelRect workArea, double scale, double margin, double? topMargin = null) =>
         Math.Max(1, workArea.Height / scale - margin - Math.Clamp(topMargin ?? margin, 0, workArea.Height / scale / 2));

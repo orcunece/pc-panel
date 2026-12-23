@@ -8,6 +8,9 @@ public enum PanelLayer { BehindWindows, AlwaysOnTop }
 public enum WhenTooTall { Shorten, Scroll }
 public enum DriveKind { Auto, Ssd, Hdd, Cloud, Network, Removable }
 
+/// <summary>What a laptop with two graphics cards shows on battery: reading the separate one may keep it awake.</summary>
+public enum OnBattery { Inside, Same, None }
+
 public static class DriveKindRules
 {
     /// <summary>Not in this PC: Windows counts no activity for it, and it has no temperature.</summary>
@@ -66,7 +69,19 @@ public sealed class Settings
     public WhenTooTall TooTall { get; set; } = WhenTooTall.Shorten;
     public bool PerDisplay { get; set; } = true;
     public ScreenEdge Edge { get; set; } = ScreenEdge.Right;
+    /// <summary>Weather in °F, mph and inch.</summary>
     public bool Fahrenheit { get; set; }
+    /// <summary>Temperatures of the PC. Files before 0.14.0 have one choice for both: then this one follows the weather.</summary>
+    public bool PcFahrenheit { get => pcFahrenheit ?? Fahrenheit; set => pcFahrenheit = value; }
+    private bool? pcFahrenheit;
+    public bool TwelveHours { get; set; }
+    /// <summary>Speed of networks in Mbit/s instead of MB/s.</summary>
+    public bool Megabits { get; set; }
+    /// <summary>The display of the panel, by the name Windows keeps for it; empty means the main one.</summary>
+    public string Display { get; set; } = "";
+    public OnBattery OnBattery { get; set; } = PcPanel.Core.OnBattery.Inside;
+    /// <summary>What a click opens, by section, see <see cref="ClickTargets"/>; no entry means the usual tool.</summary>
+    public Dictionary<string, string> Opens { get; set; } = [];
     public int RefreshSeconds { get; set; } = 1;
     public PanelLayer Layer { get; set; } = PanelLayer.BehindWindows;
     public string Language { get; set; } = "en";
@@ -144,12 +159,24 @@ public sealed class Settings
 
     public CardSize SizeOf(string section) => Sizes.GetValueOrDefault(section);
 
-    public DisplaySize SizeFor(string display)
+    /// <param name="display">Its size, such as 3840x2160. Before 0.14.0 this was the only key, and it is what a display begins with that was never seen.</param>
+    /// <param name="id">The name Windows keeps for it: two displays of one size are two.</param>
+    public DisplaySize SizeFor(string display, string id = "")
     {
-        string key = PerDisplay ? display : "all";
-        if (!Displays.TryGetValue(key, out DisplaySize? size)) Displays[key] = size = new DisplaySize();
-        return size;
+        string key = !PerDisplay ? "all" : id.Length > 0 ? id : display;
+        if (Displays.TryGetValue(key, out DisplaySize? size)) return size;
+        return Displays[key] = PerDisplay && Displays.TryGetValue(display, out DisplaySize? like) ? new DisplaySize { FontSize = like.FontSize, Width = like.Width, Top = like.Top } : new DisplaySize();
     }
+
+    /// <summary>The same display at another socket has another name: it begins with what was chosen last for its size.</summary>
+    public void KeepSize(string display, string id)
+    {
+        if (!PerDisplay || id.Length == 0 || !Displays.TryGetValue(id, out DisplaySize? now)) return;
+        Displays[display] = new DisplaySize { FontSize = now.FontSize, Width = now.Width, Top = now.Top };
+    }
+
+    /// <summary>A new installation begins with the habits of the region. The PC itself stays in °C, as its makers write it.</summary>
+    public void FromRegion(bool metric, string timePattern) => (Fahrenheit, PcFahrenheit, TwelveHours) = (!metric, false, timePattern.Contains('h'));
 
     /// <summary>The narrowest panel that has room for all columns at a font size.</summary>
     public static double MinWidth(double fontSize) => Math.Ceiling(fontSize * 25.6 / 4) * 4;
@@ -231,7 +258,7 @@ public sealed class Settings
     public Settings Clone() => FromJson(ToJson());
 
     /// <summary>
-    /// Settings for "Reset to defaults". The language, the unit, the cities and what belongs to this PC (sensors, networks and
+    /// Settings for "Reset to defaults". The language, the units, the cities, what a click opens and what belongs to this PC (display, sensors, networks and
     /// drives, with their order and the hidden ones) stay, and Details stays open when it can be seen; all other settings go back.
     /// </summary>
     public Settings Reset()
@@ -239,7 +266,7 @@ public sealed class Settings
         Settings mine = Clone();
         var s = new Settings
         {
-            Language = mine.Language, Fahrenheit = mine.Fahrenheit, Cities = mine.Cities, DetailsOpen = mine.DetailsOpen && mine.Shows("more"), SeenHealth = mine.SeenHealth,
+            Language = mine.Language, Fahrenheit = mine.Fahrenheit, PcFahrenheit = mine.PcFahrenheit, TwelveHours = mine.TwelveHours, Megabits = mine.Megabits, Display = mine.Display, OnBattery = mine.OnBattery, Opens = mine.Opens, Cities = mine.Cities, DetailsOpen = mine.DetailsOpen && mine.Shows("more"), SeenHealth = mine.SeenHealth,
             CpuSensor = mine.CpuSensor, FanSensor = mine.FanSensor, GraphicsCard = mine.GraphicsCard, GpuNumber = mine.GpuNumber, UseAida = mine.UseAida, KnownAida = mine.KnownAida,
             MainAdapter = mine.MainAdapter, VpnAdapter = mine.VpnAdapter, KnownVpn = mine.KnownVpn, AdapterOrder = mine.AdapterOrder,
             DriveOrder = mine.DriveOrder, DriveKinds = mine.DriveKinds, DriveSensors = mine.DriveSensors,
@@ -269,6 +296,10 @@ public sealed class Settings
         if (Language is not ("en" or "tr")) Language = "en";
         Cities = [.. (Cities ?? []).Where(c => c is not null && !string.IsNullOrWhiteSpace(c.Name)).Take(MaxCities)];
         if (Cities.Count == 0) Cities = new Settings().Cities;
+        pcFahrenheit ??= Fahrenheit;
+        Display ??= "";
+        if (!Enum.IsDefined(OnBattery)) OnBattery = PcPanel.Core.OnBattery.Inside;
+        Opens = new((Opens ?? []).Where(o => ClickTargets.Valid(o.Key, o.Value)));
         Hidden = [.. (Hidden ?? []).Where(id => id is not null)];
         SeenHealth ??= [];
         Order = Complete(Order, SectionIds);

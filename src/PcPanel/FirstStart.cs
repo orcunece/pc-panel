@@ -24,6 +24,7 @@ internal sealed class FirstStart : Window
     {
         this.settings = settings;
         settings.Language = Texts.Language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "tr" ? "tr" : "en";
+        settings.FromRegion(RegionInfo.CurrentRegion.IsMetric, CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern);
         SettingsWindow.Dress(this);
         Width = 640;
         SizeToContent = SizeToContent.Height;

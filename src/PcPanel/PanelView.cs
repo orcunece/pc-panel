@@ -10,7 +10,8 @@ using static PcPanel.Texts;
 namespace PcPanel;
 
 /// <summary>What a click opens. Null when clicks are turned off.</summary>
-internal sealed record PanelActions(Action Tasks, Action Gpu, Action Aida, Action Service, Action Network, Action<string> Drive, Action<City> Forecast, Action NewVersion, Action<DriveInfoLine> Seen, Action Changed);
+/// <param name="Open">Opens what was chosen for a section; with the letter of a drive or the city.</param>
+internal sealed record PanelActions(Action<string, string, City?> Open, Action Tasks, Action Aida, Action Service, Action Network, Action NewVersion, Action<DriveInfoLine> Seen, Action Changed);
 
 /// <summary>
 /// Builds the panel from the settings and fills it with values. The parts are built again only when
@@ -319,12 +320,12 @@ internal sealed class PanelView
     private TextBlock Title(string text) => Txt(() => text, bold: true);
 
     /// <summary>The title of a card that opens something.</summary>
-    private Grid Opens(FrameworkElement title) => GiveWay(Row(5, 0, title, Go()));
+    private Grid Opens(FrameworkElement title, string section) => GiveWay(Row(5, 0, title, Go(Target(section).Run is not null)));
 
     /// <summary>An arrow that shows while the mouse is over the card or row around it. Its place is always kept.</summary>
-    private FrameworkElement Go()
+    private FrameworkElement Go(bool opens)
     {
-        if (!settings.Clicks) return Space();
+        if (!opens) return Space();
         var arrow = new Glyph(look.U(13), look.U(13), 13, 13, 1.7).Add("M3.5 9.5 L9.5 3.5 M4.6 3.5 H9.5 V8.4", null, () => look.Icon);
         arrow.SetBinding(UIElement.VisibilityProperty, new System.Windows.Data.Binding(nameof(UIElement.IsMouseOver)) { RelativeSource = new(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Hit), 1), Converter = ShownWhenTrue.Only, FallbackValue = Visibility.Hidden });
         return arrow;
@@ -341,6 +342,22 @@ internal sealed class PanelView
 
     private Hit Click(UIElement content, string name, Action? run) => new(look, content, name, settings.Clicks ? run : null);
 
+    /// <summary>What a click on this section does, with its words for the menu. Nothing when the person wants none.</summary>
+    private (string Does, Action? Run) Target(string section, string letter = "", City? c = null)
+    {
+        string to = ClickTargets.Of(settings, section);
+        return !settings.Clicks || to == ClickTargets.Nothing ? ("", null) : (Does(to, letter), () => actions.Open(section, letter, c));
+    }
+
+    private static string Does(string to, string letter) => to switch
+    {
+        "taskmgr" => T("Open Task Manager"), "resmon" => T("Open Resource Monitor"), "maker" => T("Open the graphics software"), "display" => T("Open the display settings"), "powersettings" => T("Open the power settings"),
+        "netcenter" => T("Open Network and Sharing Center"), "netsettings" => T("Open the network settings"), "explorer" => string.Format(T("Open {0} in Explorer"), letter + ":"), "storage" => T("Open the storage settings"), "forecast" => T("Open the detailed forecast"),
+        _ => string.Format(T("Open {0}"), ClickTargets.NameOf(to)),
+    };
+
+    private Hit Card(UIElement content, (string Does, Action? Run) to, double topAndBottom = 12) => Card(content, to.Does, to.Run, topAndBottom);
+
     /// <summary>A card; with a click it is a button as a whole.</summary>
     private Hit Card(UIElement content, string name = "", Action? run = null, double topAndBottom = 12)
     {
@@ -349,7 +366,10 @@ internal sealed class PanelView
         return card;
     }
 
-    private string Temp(double? c) => Format.ShortTemperature(c, settings.Fahrenheit);
+    private string Temp(double? c) => Format.ShortTemperature(c, settings.PcFahrenheit);
+    private string Time(DateTime t) => Format.Time(t, settings.TwelveHours, settings.Language);
+    private string Speed(double? bytes) => Format.Rate(bytes, settings.Megabits);
+    private string SpeedUnit => T(settings.Megabits ? "Mbit/s" : "MB/s");
     private static string Fact(double? v, string unit, string format = "0", double factor = 1) => v is double d ? (d * factor).ToString(format, CultureInfo.CurrentCulture) + unit : Format.None;
     private bool Absent(string id) => data.Absent.Contains(id);
     private double GraphHeight => look.U(settings.GraphHeight);
@@ -394,9 +414,10 @@ internal sealed class PanelView
         var parts = new List<UIElement>();
         if (settings.Shows("clock"))
         {
-            TextBlock time = Txt(() => data.Now.ToString(settings.Shows("seconds") ? "HH:mm:ss" : "HH:mm", CultureInfo.InvariantCulture), size: settings.Shows("seconds") ? 30 : 40, line: 42);
+            string pattern = (settings.TwelveHours ? "h:mm" : "HH:mm") + (settings.Shows("seconds") ? ":ss" : "");
+            TextBlock time = Txt(() => data.Now.ToString(pattern, CultureInfo.InvariantCulture), size: settings.Shows("seconds") ? 30 : 40, line: 42);
             time.FontWeight = FontWeights.Light;
-            parts.Add(time);
+            parts.Add(!settings.TwelveHours ? time : Row(5, -1, time, At(Small(() => Format.Half(data.Now, settings.Language), look.Dim), top: 14)));
         }
         CultureInfo culture = CultureInfo.GetCultureInfo(settings.Language == "tr" ? "tr-TR" : "en-US");
         var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -438,13 +459,19 @@ internal sealed class PanelView
                 (t.FontWeight, t.VerticalAlignment) = (FontWeights.Light, VerticalAlignment.Bottom);
                 return t;
             }
-            TextBlock time = Digits("HH:mm", look.Text, 60, 50);
+            TextBlock time = Digits(settings.TwelveHours ? "h:mm" : "HH:mm", look.Text, 60, 50);
             var clock = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-look.U(1), look.U(4), 0, look.U(-4)), Children = { time } };
             if (settings.Shows("seconds"))
             {
                 TextBlock seconds = Digits("ss", look.Dim, 24, 28);
                 seconds.Margin = new Thickness(look.U(7), 0, 0, look.Below(look.U(50)) - look.Below(look.U(28)));
                 clock.Children.Add(seconds);
+            }
+            if (settings.TwelveHours)
+            {
+                TextBlock half = Txt(() => Format.Half(data.Now, settings.Language), look.Dim, 24, line: 28);
+                (half.FontWeight, half.VerticalAlignment, half.Margin) = (FontWeights.Light, VerticalAlignment.Bottom, new Thickness(look.U(7), 0, 0, look.Below(look.U(50)) - look.Below(look.U(28))));
+                clock.Children.Add(half);
             }
             left.Children.Add(clock);
         }
@@ -474,7 +501,7 @@ internal sealed class PanelView
             case IssueKind.NoSensors: return T(i.Subject == "service" ? "No sensor data. The sensor service does not run" : "No sensor data. Open AIDA64");
             case IssueKind.Health: return string.Format(T(i.Level == Level.Red ? "Drive {0} reports a failure" : "Drive {0} is wearing out"), i.Subject);
             case IssueKind.Temperature:
-                double over = Format.Degrees(i.Value, settings.Fahrenheit) - Format.Degrees(i.Limit, settings.Fahrenheit);
+                double over = Format.Degrees(i.Value, settings.PcFahrenheit) - Format.Degrees(i.Limit, settings.PcFahrenheit);
                 // A warning stays for a few degrees under the limit, so that it does not flicker.
                 return string.Format(T(over > 0 ? "{0} {1}, {2}° above the limit" : over < 0 ? "{0} {1}, {2}° below the limit" : "{0} {1}, at the limit"), Subject(i), Temp(i.Value), Math.Abs(over));
             default:
@@ -498,9 +525,11 @@ internal sealed class PanelView
         _ => null,
     };
 
+    /// <summary>A warning opens what its card opens; a card that opens nothing has no click there either.</summary>
     private Action ActionFor(Issue i) => i.Kind switch
     {
-        IssueKind.Vpn => actions.Network, IssueKind.NoSensors => i.Subject == "service" ? actions.Service : actions.Aida, _ when i.Subject == "gpu" => actions.Gpu, _ when i.Subject.Length == 1 => () => actions.Drive(i.Subject), _ => actions.Tasks,
+        IssueKind.Vpn => actions.Network, IssueKind.NoSensors => i.Subject == "service" ? actions.Service : actions.Aida,
+        _ => (i.Subject.Length == 1 ? Target("disk", i.Subject) : Target(i.Subject is "vram" ? "gpu" : i.Subject)).Run ?? (() => { }),
     };
 
     /// <summary>The button that hides the first warning of a drive until it gets worse. A failure has none.</summary>
@@ -623,7 +652,9 @@ internal sealed class PanelView
         }
         if (w.Report is null)
         {
-            FrameworkElement line = Row(10, 1, Icon("weather", look.Dim), Small(() => !w.Failed ? T("Loading the weather") : w.Tried is DateTimeOffset at ? string.Format(T("Weather is not available, last try {0}"), at.LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture)) : T("Weather is not available"), look.Dim));
+            FrameworkElement line = Row(10, 1, Icon("weather", look.Dim), Small(() => !w.Failed ? T("Loading the weather") : w.Tried is DateTimeOffset at ? string.Format(T("Weather is not available, last try {0}"), Time(at.LocalDateTime)) : T("Weather is not available"), look.Dim));
+            (string does, Action? open) = Target("weather", c: c);
+            line = Click(line, does, open);
             if (!With("weather")) return Card(count > 1 ? Row(10, 0, line, Place()) : line, topAndBottom: 11);
             return Card(count > 1 ? Column(At(tabs, bottom: 8), line) : line);
         }
@@ -633,7 +664,7 @@ internal sealed class PanelView
         string When()
         {
             if (weather(c) is not { Report: WeatherReport r } s) return "";
-            string at = r.Fetched.LocalDateTime.ToString(r.Fetched.LocalDateTime.Date == data.Now.Date ? "HH:mm" : "d.M. HH:mm", CultureInfo.InvariantCulture);
+            string at = r.Fetched.LocalDateTime.Date == data.Now.Date ? Time(r.Fetched.LocalDateTime) : Format.DayTime(r.Fetched.LocalDateTime, settings.TwelveHours, settings.Language);
             return s.Failed ? string.Format(T("Offline, {0}"), at) : count > 2 ? at : string.Format(T("Updated {0}"), at);
         }
         bool row = !With("weather");
@@ -645,13 +676,13 @@ internal sealed class PanelView
         {
             DayForecast? Day() => OpenMeteo.Upcoming(Now(), Today(c), 1).FirstOrDefault();
             holder.Margin = new Thickness(0, look.U(-3), 0, look.U(-3));
-            FrameworkElement sky = Click(Row(8, 2, holder, Txt(() => Deg(Now().Now), size: 18, bold: true, line: 20), Opens(Name(() => SkyName(Now().Sky, Now().Night), look.Text, 15)), Row(4, -1, Small(() => Deg(Day()?.High ?? Now().Now), bold: true), Small(() => Day() is DayForecast d ? Deg(d.Low) : "", look.Dim))), T("Open the detailed forecast"), () => actions.Forecast(c));
+            FrameworkElement sky = Click(Row(8, 2, holder, Txt(() => Deg(Now().Now), size: 18, bold: true, line: 20), Opens(Name(() => SkyName(Now().Sky, Now().Night), look.Text, 15), "weather"), Row(4, -1, Small(() => Deg(Day()?.High ?? Now().Now), bold: true), Small(() => Day() is DayForecast d ? Deg(d.Low) : "", look.Dim))), Target("weather", c: c).Does, Target("weather", c: c).Run);
             return Card(Row(10, 0, sky, Place()), topAndBottom: 11);
         }
         // A long temperature leaves less room beside it.
         string Feels() => Now().Sunset is not TimeOnly sunset ? string.Format(T("Feels like {0}"), Deg(Now().FeelsLike))
-            : string.Format(T(Deg(Now().Now).Length > 3 ? "Feels like {0}, set {1}" : "Feels like {0}, sunset {1}"), Deg(Now().FeelsLike), sunset.ToString("HH:mm", CultureInfo.InvariantCulture));
-        StackPanel words = At(Column(Opens(Name(() => SkyName(Now().Sky, Now().Night), look.Text, 15, true)), settings.Shows("wxfeels") ? Small(Feels, look.Dim) : null), left: 4);
+            : string.Format(T(Deg(Now().Now).Length > 3 ? "Feels like {0}, set {1}" : "Feels like {0}, sunset {1}"), Deg(Now().FeelsLike), Time(DateTime.Today + sunset.ToTimeSpan()));
+        StackPanel words = At(Column(Opens(Name(() => SkyName(Now().Sky, Now().Night), look.Text, 15, true), "weather"), settings.Shows("wxfeels") ? Small(Feels, look.Dim) : null), left: 4);
         words.VerticalAlignment = VerticalAlignment.Center;
         FrameworkElement degrees = Big(() => Deg(Now().Now), "", 36, 36);
         degrees.VerticalAlignment = VerticalAlignment.Center;
@@ -659,7 +690,7 @@ internal sealed class PanelView
         if (settings.Shows("wxair") && With("forecast"))
         {
             var air = new Grid();
-            (string, Func<string>)[] items = [("Humidity", () => Format.Percent(Now().Humidity)), ("Wind", () => Format.Number(Now().Wind) + T(" km/h")), ("Rain today", () => Now().RainToday.ToString(Now().RainToday < 10 ? "0.#" : "0", CultureInfo.CurrentCulture) + " mm")];
+            (string, Func<string>)[] items = [("Humidity", () => Format.Percent(Now().Humidity)), ("Wind", () => Format.Wind(Now().Wind, settings.Fahrenheit) + T(settings.Fahrenheit ? " mph" : " km/h")), ("Rain today", () => Format.Rain(Now().RainToday, settings.Fahrenheit) + (settings.Fahrenheit ? T(" in") : " mm"))];
             for (int i = 0; i < items.Length; i++)
             {
                 (string name, Func<string> value) = items[i];
@@ -688,7 +719,7 @@ internal sealed class PanelView
             }
             all.Children.Add(At(days, top: 12));
         }
-        return Card(Column(top, Click(all, T("Open the detailed forecast"), () => actions.Forecast(c))));
+        return Card(Column(top, Click(all, Target("weather", c: c).Does, Target("weather", c: c).Run)));
     }
 
     // ---- processor and graphics
@@ -708,9 +739,9 @@ internal sealed class PanelView
         return two;
     }
 
-    private FrameworkElement Chip(string id, string name, Func<double?> load, Func<double?> temperature, History history, Action open, string tip, List<FrameworkElement> facts, FrameworkElement? extra)
+    private FrameworkElement Chip(string id, string name, Func<double?> load, Func<double?> temperature, History history, List<FrameworkElement> facts, FrameworkElement? extra)
     {
-        FrameworkElement title = Row(8, 1, Icon(id, look.Icon), Opens(Title(name)));
+        FrameworkElement title = Row(8, 1, Icon(id, look.Icon), Opens(Title(name), id));
         FrameworkElement numbers;
         if (Absent(id + "temp")) numbers = Big(() => Format.Number(load()), "%", 36, 36);
         else
@@ -742,7 +773,7 @@ internal sealed class PanelView
             for (int i = 0; i < facts.Count; i += 2) lines.Children.Add(Row(8, 0, facts[i], i + 1 < facts.Count ? facts[i + 1] : Space()));
             if (graph is null) At(lines, top: 8);
         }
-        return Card(Column(title, At(numbers, top: 10), graph, lines, extra), tip, open);
+        return Card(Column(title, At(numbers, top: 10), graph, lines, extra), Target(id));
     }
 
     /// <summary>When two do not fit beside each other, the word gets shorter and never the number.</summary>
@@ -777,7 +808,7 @@ internal sealed class PanelView
     public static string ValueOf(string id, Snapshot data, Settings settings) => id switch
     {
         "cpuclock" => Fact(data.CpuClock, " GHz", "0.00", 0.001), "gpuclock" => Fact(data.GpuClock, " GHz", "0.00", 0.001), "cpufan" => Fact(data.CpuFan, ""), "gpufan" => Fact(data.GpuFan, ""), "cpupower" => Fact(data.CpuPower, " W"), "gpupw" => Fact(data.GpuPower, " W"),
-        "gpusoc" => Format.ShortTemperature(data.GpuSecondTemperature, settings.Fahrenheit), CardValues.Memory => data.VideoTotal is null ? data.VideoUsed is long u ? Format.Gigabytes(u) + " GB" : Format.None : Format.Percent(Snapshot.Percent(data.VideoUsed, data.VideoTotal)),
+        "gpusoc" => Format.ShortTemperature(data.GpuSecondTemperature, settings.PcFahrenheit), CardValues.Memory => data.VideoTotal is null ? data.VideoUsed is long u ? Format.Gigabytes(u) + " GB" : Format.None : Format.Percent(Snapshot.Percent(data.VideoUsed, data.VideoTotal)),
         // Details says more, such as when the highest temperature was.
         _ => data.Details.GetValueOrDefault(id)?.Split(" · ")[0].Replace(" MHz", "") ?? Format.None,
     };
@@ -791,10 +822,10 @@ internal sealed class PanelView
             List<FrameworkElement> all = Facts("cpu", !With("cpulist")), few = [.. all.Take(2)];
             FitRow? others = null;
             if (all.Count > 2) { others = new FitRow { Gap = look.U(14) }; foreach (FrameworkElement f in all.Skip(2)) others.Children.Add(f); At(others, bottom: programs ? 6 : 0); }
-            FrameworkElement head = Row(8, 2 + few.Count, [Icon("cpu", look.Icon), Opens(Title(T("Processor"))), .. few.Select(f => At(f, left: 4)), Space(), Head(() => Format.Number(data.CpuLoad), "%")]);
+            FrameworkElement head = Row(8, 2 + few.Count, [Icon("cpu", look.Icon), Opens(Title(T("Processor")), "cpu"), .. few.Select(f => At(f, left: 4)), Space(), Head(() => Format.Number(data.CpuLoad), "%")]);
             Graph? graph = settings.Shows("cpugraph") && With("cpugraph") ? At(new Graph(look, settings.GraphStyle, data.CpuHistory, () => (History.Length, Level.Ok), i => Format.Percent(data.CpuHistory.Values[i]), () => string.Format(T("Peak {0}"), Format.Percent(data.CpuHistory.Peak))) { Height = GraphHeight }, 0, 8, 0, 8) : null;
             if (graph is not null) On(graph.Refresh);
-            return Card(Column(head, graph, others, programs ? Side(() => data.TopCpu, settings.TopCpu, Format.Percent1) : null), T("Open Task Manager"), actions.Tasks);
+            return Card(Column(head, graph, others, programs ? Side(() => data.TopCpu, settings.TopCpu, Format.Percent1) : null), Target("cpu"));
         }
         FrameworkElement? extra = null;
         if (programs)
@@ -808,7 +839,7 @@ internal sealed class PanelView
             }
             extra = At(rows, top: 8);
         }
-        return Chip("cpu", T("Processor"), () => data.CpuLoad, () => data.CpuTemperature, data.CpuHistory, actions.Tasks, T("Open Task Manager"), Facts("cpu", !With("cpulist")), extra);
+        return Chip("cpu", T("Processor"), () => data.CpuLoad, () => data.CpuTemperature, data.CpuHistory, Facts("cpu", !With("cpulist")), extra);
     }
 
     /// <summary>Programs side by side, three in a line.</summary>
@@ -847,7 +878,7 @@ internal sealed class PanelView
                 extra = Column(label, At(bar, top: 6, bottom: 5), Row(8, 0, Small(() => data.VideoUsed is long u && data.VideoTotal is long t ? string.Format(T("{0} / {1} GB"), Format.Gigabytes(u), Format.Gigabytes(t)) : Format.None), percent));
             }
         }
-        return Chip("gpu", T("Graphics"), () => data.GpuLoad, () => data.GpuTemperature, data.GpuHistory, actions.Gpu, T("Open the graphics software"), Facts("gpu", !With("gpulist")), extra);
+        return Chip("gpu", T("Graphics"), () => data.GpuLoad, () => data.GpuTemperature, data.GpuHistory, Facts("gpu", !With("gpulist")), extra);
     }
 
     // ---- memory
@@ -858,7 +889,7 @@ internal sealed class PanelView
     {
         if (!settings.Shows("ram")) return null;
         double? Share() => Snapshot.Percent(data.MemoryUsed, data.MemoryTotal);
-        FrameworkElement head = Row(8, 1, Icon("mem", look.Icon), Opens(Title(T("Memory"))), Small(() => data.MemoryTotal > 0 ? string.Format(T("{0} / {1} GB"), Format.Gigabytes(data.MemoryUsed), Format.Gigabytes(data.MemoryTotal)) : "", look.Dim),
+        FrameworkElement head = Row(8, 1, Icon("mem", look.Icon), Opens(Title(T("Memory")), "mem"), Small(() => data.MemoryTotal > 0 ? string.Format(T("{0} / {1} GB"), Format.Gigabytes(data.MemoryUsed), Format.Gigabytes(data.MemoryTotal)) : "", look.Dim),
             At(Head(() => Format.Number(Share()), "%", () => look.For(state["mem"], look.Text)), left: 6));
         Brush[] colors = [look.Fill, look.Plot, look.Soft];
         bool programs = settings.Shows("memapps") && data.TopMemory.Count > 0;
@@ -885,7 +916,7 @@ internal sealed class PanelView
             TextBlock percent = Txt(() => Format.Percent(Share()), bold: true);
             (percent.MinWidth, percent.TextAlignment) = (look.U(34), TextAlignment.Right);
             On(() => percent.Foreground = look.For(state["mem"], look.Text));
-            return Card(Row(8, 2, Icon("mem", look.Icon), Opens(Title(T("Memory"))), bar, Small(() => data.MemoryTotal > 0 ? Format.Gigabytes(data.MemoryUsed) + " GB" : Format.None, look.Dim), percent), T("Open Task Manager"), actions.Tasks, 11);
+            return Card(Row(8, 2, Icon("mem", look.Icon), Opens(Title(T("Memory")), "mem"), bar, Small(() => data.MemoryTotal > 0 ? Format.Gigabytes(data.MemoryUsed) + " GB" : Format.None, look.Dim), percent), Target("mem"), 11);
         }
         FitRow? names = null;
         if (programs && With("memlist"))
@@ -900,7 +931,7 @@ internal sealed class PanelView
                 names.Children.Add(one);
             }
         }
-        return Card(Column(head, At(bar, top: 6, bottom: names is null ? 2 : 7), names), T("Open Task Manager"), actions.Tasks);
+        return Card(Column(head, At(bar, top: 6, bottom: names is null ? 2 : 7), names), Target("mem"));
     }
 
     // ---- power
@@ -920,7 +951,7 @@ internal sealed class PanelView
         if (split) parts.Add(("Rest", () => data.Power.Rest, data.RestPowerHistory, look.Track));
 
         bool low = !With("power");
-        Grid head = Row(8, 1, Icon("power", look.Icon), Opens(Title(T(OnlyGraphics ? "Graphics power" : "Power"))), Small(() => settings.Shows("pwtoday") ? string.Format(T("Today {0} kWh"), data.EnergyToday.ToString("0.00", CultureInfo.CurrentCulture)) : "", look.Dim), At(Head(() => Format.Number(data.Power.Total), "W"), left: 6));
+        Grid head = Row(8, 1, Icon("power", look.Icon), Opens(Title(T(OnlyGraphics ? "Graphics power" : "Power")), "power"), Small(() => settings.Shows("pwtoday") ? string.Format(T("Today {0} kWh"), data.EnergyToday.ToString("0.00", CultureInfo.CurrentCulture)) : "", look.Dim), At(Head(() => Format.Number(data.Power.Total), "W"), left: 6));
         PartsGraph? graph = null;
         if (settings.Shows("powergraph") && parts.Count > 0)
         {
@@ -933,15 +964,15 @@ internal sealed class PanelView
         {
             TextBlock watts = Txt(() => Fact(data.Power.Total, " W"), bold: true);
             (watts.MinWidth, watts.TextAlignment) = (look.U(40), TextAlignment.Right);
-            var row = new List<UIElement> { Icon("power", look.Icon), Opens(Title(T(OnlyGraphics ? "Graphics power" : "Power"))) };
+            var row = new List<UIElement> { Icon("power", look.Icon), Opens(Title(T(OnlyGraphics ? "Graphics power" : "Power")), "power") };
             // The long title and the energy of today leave no room for the graph in a panel of the usual width.
             if (graph is not null && (!OnlyGraphics || !settings.Shows("pwtoday") || width >= look.U(460))) { graph.Width = look.U(72); graph.VerticalAlignment = VerticalAlignment.Center; row.Add(graph); }
             row.AddRange([Space(), Small(() => settings.Shows("pwtoday") ? string.Format(T("Today {0} kWh"), data.EnergyToday.ToString("0.00", CultureInfo.CurrentCulture)) : "", look.Dim), watts]);
-            return Card(Told(Row(8, row.Count - 3, [.. row])), T("Open Task Manager"), actions.Tasks, 11);
+            return Card(Told(Row(8, row.Count - 3, [.. row])), Target("power"), 11);
         }
         var key = new FitRow { Gap = look.U(14) };
         foreach (var p in parts) key.Children.Add(Row(5, -1, Mark(p.Color), Small(() => T(p.Name), look.Dim), Small(() => Fact(p.Value(), ""))));
-        return Card(Column(Told(head), graph, parts.Count > 1 ? key : null), T("Open Task Manager"), actions.Tasks);
+        return Card(Column(Told(head), graph, parts.Count > 1 ? key : null), Target("power"));
     }
 
     /// <summary>The tool tip of the title says what the energy of today counts.</summary>
@@ -951,7 +982,7 @@ internal sealed class PanelView
         Tell(head, () =>
         {
             var measured = TimeSpan.FromSeconds(data.EnergySeconds);
-            return string.Format(T(OnlyGraphics ? "Now only the graphics card: the power of the processor is not known. Measured today for {0} h {1} m." : "Processor and graphics, measured for {0} h {1} m. Not the whole PC."), (int)measured.TotalHours, measured.Minutes);
+            return string.Format(T(data.CardRests ? "On battery without the separate graphics card, which is not read. Measured today for {0} h {1} m." : OnlyGraphics ? "Now only the graphics card: the power of the processor is not known. Measured today for {0} h {1} m." : "Processor and graphics, measured for {0} h {1} m. Not the whole PC."), (int)measured.TotalHours, measured.Minutes);
         });
         return head;
     }
@@ -970,30 +1001,30 @@ internal sealed class PanelView
         // A fixed width: the numbers beside do not move when one gets a digit more.
         TextBlock Rate(string arrow, Func<double?> value, Brush color, double size, bool bold)
         {
-            TextBlock t = Txt(() => arrow + " " + Format.Rate(value()), color, size, bold);
+            TextBlock t = Txt(() => arrow + " " + Speed(value()), color, size, bold);
             (t.MinWidth, t.TextAlignment) = (look.U(size * 2.95), TextAlignment.Right);
             return t;
         }
         var all = new StackPanel();
         if (main is AdapterInfo m)
         {
-            if (!m.Connected) all.Children.Add(Row(8, 1, Icon(m.Id, look.Icon), Opens(Name(() => m.Name, look.Text, 15, true)), Txt(() => T("Disconnected"), look.Dim)));
+            if (!m.Connected) all.Children.Add(Row(8, 1, Icon(m.Id, look.Icon), Opens(Name(() => m.Name, look.Text, 15, true), "net"), Txt(() => T("Disconnected"), look.Dim)));
             else
             {
                 bool low = !With("net");
-                NetGraph? graph = !settings.Shows("netgraph") ? null : new NetGraph(look, settings.GraphStyle, m.UpHistory, m.DownHistory, i => $"↓ {Format.Rate(m.DownHistory.Values[i])}  ↑ {Format.Rate(m.UpHistory.Values[i])}", () => "") { Height = look.U(low ? 18 : Math.Round(settings.GraphHeight * 62 / 48.0)) };
+                NetGraph? graph = !settings.Shows("netgraph") ? null : new NetGraph(look, settings.GraphStyle, m.UpHistory, m.DownHistory, i => $"↓ {Speed(m.DownHistory.Values[i])}  ↑ {Speed(m.UpHistory.Values[i])}", () => "") { Height = look.U(low ? 18 : Math.Round(settings.GraphHeight * 62 / 48.0)) };
                 if (graph is not null)
                 {
                     AutomationProperties.SetName(graph, m.Name);
                     On(graph.Refresh);
                     if (low) (graph.Width, graph.VerticalAlignment) = (look.U(60), VerticalAlignment.Center);
                 }
-                all.Children.Add(Row(8, 1, Icon(m.Id, look.Icon), Opens(Name(() => m.Name, look.Text, 15, true)), low && graph is not null ? graph : Space(), Rate("↓", () => A(m).Down, look.Down, 15, true), At(Rate("↑", () => A(m).Up, look.Up, 15, true), left: 4), Small(() => T("MB/s"), look.Dim)));
+                all.Children.Add(Row(8, 1, Icon(m.Id, look.Icon), Opens(Name(() => m.Name, look.Text, 15, true), "net"), low && graph is not null ? graph : Space(), Rate("↓", () => A(m).Down, look.Down, 15, true), At(Rate("↑", () => A(m).Up, look.Up, 15, true), left: 4), Small(() => SpeedUnit, look.Dim)));
                 if (!low && graph is not null) all.Children.Add(At(graph, top: 8, bottom: 6));
                 if (!low)
                 {
                     string Note() => string.Join(", ", new[] { settings.Shows("netip") ? A(m).Address ?? "" : "", m.Id == carrier && vpnUp ? T("includes VPN") : "" }.Where(s => s.Length > 0));
-                    FrameworkElement peak = settings.Shows("netgraph") ? Row(7, -1, Small(() => T("Peak"), look.Dim), Small(() => Format.Peak(m.DownHistory.Peak), look.Down), Small(() => Format.Peak(m.UpHistory.Peak), look.Up)) : Space();
+                    FrameworkElement peak = settings.Shows("netgraph") ? Row(7, -1, Small(() => T("Peak"), look.Dim), Small(() => Format.Peak(m.DownHistory.Peak, settings.Megabits), look.Down), Small(() => Format.Peak(m.UpHistory.Peak, settings.Megabits), look.Up)) : Space();
                     all.Children.Add(Row(8, 0, Small(Note, look.Dim), peak));
                 }
             }
@@ -1009,7 +1040,7 @@ internal sealed class PanelView
             if (all.Children.Count == 0) { all.Children.Add(row); continue; }
             all.Children.Add(new Border { BorderBrush = look.Track, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, look.U(9), 0, 0), Padding = new Thickness(0, look.U(8), 0, 0), Child = row });
         }
-        return Card(all, T("Open Network and Sharing Center"), actions.Network, With("net") ? 12 : 11);
+        return Card(all, Target("net"), With("net") ? 12 : 11);
     }
 
     // ---- drives
@@ -1069,16 +1100,16 @@ internal sealed class PanelView
                 bool has = first.HasSensor && !first.Kind.IsFar();
                 TextBlock heat = End(Txt(() => has ? Temp(D().Temperature) : "", bold: true));
                 On(() => heat.Foreground = D().Temperature is null ? look.Dim : look.For(Hot(), look.Text));
-                Cell(settings.Fahrenheit ? 34 : 28, heat, true);
+                Cell(settings.PcFahrenheit ? 34 : 28, heat, true);
             }
-            Hit hit = Click(row, "", () => actions.Drive(letter));
-            hit.Does = string.Format(T("Open {0} in Explorer"), letter + ":");
+            (string does, Action? open) = Target("disk", letter);
+            Hit hit = Click(row, does, open);
             string kind = KindName(first.Kind), told = "";
             string About() => $"{letter}: {first.Label} ({kind})" + (D().Activity?.Last is double busy ? ", " + string.Format(T("{0} active"), Format.Percent(busy)) : "");
             Tell(hit, About);
             On(() =>
             {
-                string about = string.Format(T("{0}, open in Explorer"), About());
+                string about = does.Length > 0 ? About() + ", " + does : About();
                 if (about != told) AutomationProperties.SetName(hit, told = about);
             });
             if (!two) { list.Children.Add(hit); continue; }
@@ -1153,7 +1184,7 @@ internal sealed class PanelView
         Action[] texts = [];
         var graphs = new List<HourGraph>();
         // The panel is built once before the first reading: then there is no time yet.
-        string Clock(int point) => data.CpuHour.Load.TimeOf(point) is DateTime t ? t.ToLocalTime().ToString("HH:mm") : "";
+        string Clock(int point) => data.CpuHour.Load.TimeOf(point) is DateTime t ? Time(t.ToLocalTime()) : "";
         StackPanel rows = Column(Row(8, 2, Icon("head", look.Icon), Title(T("Last hour")), Right(Small(() => T(data.CpuHour is { Temperature.Highest: null, Load.Highest: not null } && data.GpuHour.Temperature.Highest is null ? "load" : "line temperature, area load"), look.Dim))));
         void Part(string id, string name, Func<Hour> hour)
         {

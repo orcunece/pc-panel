@@ -50,6 +50,9 @@ public sealed class MachineReader : IDisposable
     public MachineReader(Action<string> log) => this.log = log;
 
     public IReadOnlyList<Card> Cards => known;
+    /// <summary>On battery: there is a separate card, and it is left alone.</summary>
+    public bool Resting => resting;
+    private volatile bool resting;
 
     public Processor? LatestProcessor(TimeSpan now) => processor is Processor p && now - p.At < TooOld ? p : null;
     public Graphics? LatestGraphics(TimeSpan now) => graphics is Graphics g && now - g.At < TooOld ? g : null;
@@ -57,7 +60,7 @@ public sealed class MachineReader : IDisposable
 
     /// <summary>Starts the next readings; one that still runs is not started twice.</summary>
     /// <param name="more">Details can be seen: also what only stands there.</param>
-    public void Refresh(TimeSpan now, string chosen, bool more)
+    public void Refresh(TimeSpan now, string chosen, bool more, bool battery = false, OnBattery rule = OnBattery.Inside)
     {
         if (Interlocked.Exchange(ref counting, 1) == 0)
             Task.Run(() =>
@@ -68,7 +71,7 @@ public sealed class MachineReader : IDisposable
         if (Interlocked.Exchange(ref busy, 1) == 1) return;
         Task.Run(() =>
         {
-            try { lock (gate) if (!closed) graphics = ReadGraphics(now, chosen, more); }
+            try { lock (gate) if (!closed) graphics = ReadGraphics(now, chosen, more, battery, rule); }
             catch (Exception e)
             {
                 // The graphics driver can be replaced or restarted at any time: start over after a minute.
@@ -94,11 +97,12 @@ public sealed class MachineReader : IDisposable
         return new Processor(now, chip, cores, inside, mhz > 0 && fastest > 0 ? mhz * fastest / 100 : null) { Clocks = clocks };
     }
 
-    private Graphics? ReadGraphics(TimeSpan now, string chosen, bool more)
+    private Graphics? ReadGraphics(TimeSpan now, string chosen, bool more, bool battery, OnBattery rule)
     {
         if (computer is null && (openedAt == TimeSpan.MinValue || now - openedAt >= Again)) { openedAt = now; Open(); }
         // Only the shown card is asked: reading a second one would keep it awake.
-        int? at = GraphicsPicker.Pick([.. cards.Select(c => (c.Card.Name, c.Card.Kind))], chosen);
+        int? at = GraphicsPicker.Pick([.. cards.Select(c => (c.Card.Name, c.Card.Kind))], chosen, battery, rule);
+        resting = battery && at != GraphicsPicker.Pick([.. cards.Select(c => (c.Card.Name, c.Card.Kind))], chosen);
         Graphics? g = at is int i ? ReadCard(now, cards[i], more) : null;
         broken = false;
         return g;
