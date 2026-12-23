@@ -503,9 +503,13 @@ internal sealed class SettingsWindow : Window
         string title = PanelView.SectionName(id);
         TextBlock about = Quiet(Summary(id));
         (about.TextWrapping, about.TextTrimming, about.MaxWidth) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis, 300);
-        DockPanel.SetDock(about, Dock.Right);
+        (about.HorizontalAlignment, about.Margin) = (HorizontalAlignment.Right, new Thickness(12, 0, 0, 0));
+        // The same arrow as on the row Details of the panel: down opens, up closes.
+        Glyph arrow = new Glyph(14, 14, 14, 14, 1.7).Add(open.Contains(id) ? Icons.ChevronUp : Icons.ChevronDown, null, () => Dim);
+        (arrow.Margin, arrow.VerticalAlignment) = (new Thickness(10, 0, 0, 0), VerticalAlignment.Center);
         Button name = Push("", () => { if (!open.Remove(id)) open.Add(id); Build(); }, "Quiet");
-        name.Content = new DockPanel { Children = { about, Label(title, 15, true) } };
+        // The title keeps its place; a long summary is cut instead.
+        name.Content = Row(Widths(0, -1, 0), Label(title, 15, true), about, arrow);
         (name.HorizontalAlignment, name.HorizontalContentAlignment, name.Margin) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, new Thickness(-8, 0, 6, 0));
         AutomationProperties.SetName(name, string.Format(T("Options of {0}"), title));
         AutomationProperties.SetItemStatus(name, open.Contains(id) ? "open" : "closed");

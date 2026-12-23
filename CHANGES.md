@@ -2,6 +2,9 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.8.1 (2026-12-23)
+- An arrow on the page Sections shows which rows open.
+
 ## 0.8.0 (2026-12-23)
 - The settings have seven pages and follow the theme of the panel.
 - Hardware shows the value read now beside each sensor, so the right one is easy to find.

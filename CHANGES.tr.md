@@ -2,6 +2,9 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.8.1 (2026-12-23)
+- Bölümler sayfasında bir ok, satırların açıldığını gösteriyor.
+
 ## 0.8.0 (2026-12-23)
 - Ayarlar yedi sayfa oldu ve panelin temasına uyuyor.
 - Donanım sayfasında her sensörün yanında şu an okunan değer yazıyor, doğru sensörü bulmak kolaylaştı.
