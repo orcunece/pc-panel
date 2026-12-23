@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- The version of the panel, the sensor service and the setup program. -->
-    <Version>0.7.0</Version>
+    <Version>0.7.1</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
@@ -11,4 +11,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- Bytes of new objects before .NET cleans up. Without it the size follows the cache of the processor and can be many times larger. -->
+    <RuntimeHostConfigurationOption Include="System.GC.Gen0MaxBudget" Value="4194304" />
+  </ItemGroup>
 </Project>

@@ -84,6 +84,7 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
         {
             h.Update();
             foreach (IHardware sub in h.SubHardware) sub.Update();
+            KeepNoHistory(h);
             parts[id] = (0, 0);
             return true;
         }
@@ -95,6 +96,16 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
             parts[id] = (rest ? 0 : failures + 1, rest ? now + Pause : 0);
             return false;
         }
+    }
+
+    /// <summary>
+    /// The library keeps every value of the last 24 hours for each sensor, tens of megabytes after a day. Nobody reads
+    /// them here. Done after each update, because hardware can add sensors later.
+    /// </summary>
+    private static void KeepNoHistory(IHardware h)
+    {
+        foreach (ISensor s in h.Sensors) if (s.ValuesTimeWindow != TimeSpan.Zero) s.ValuesTimeWindow = TimeSpan.Zero;
+        foreach (IHardware sub in h.SubHardware) KeepNoHistory(sub);
     }
 
     private static IEnumerable<SensorValue> Values(IHardware h, string part, int? disk)
