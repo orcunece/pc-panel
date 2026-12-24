@@ -2,7 +2,7 @@
 
 If `local/AGENTS.md` exists, read it first: private notes of the owner, never published.
 
-Remote: `git@github.com:orcunece/pc-panel.git` (private). Read `README.md` before changing anything.
+Remote: `git@github.com:orcunece/pc-panel.git`. Read `README.md` before changing anything.
 
 - This repository must fit anyone's PC. No names of people or PCs, no addresses, disk models or
   measurements of one machine; tests and pictures use sample values.
