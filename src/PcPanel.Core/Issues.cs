@@ -154,8 +154,8 @@ public sealed class Assessor
             DriveHealth settled = health.Update(key, d.Health, now, stays);
             if (settled == DriveHealth.Good) settings.ForgetSeen(key);
             // The number is noted at the first look after the click; an older file has none yet.
-            else if (d.Sectors is double sectors && settings.SeenHealth.Contains(key) && sectors > settings.SeenSectors.GetValueOrDefault(key, double.MaxValue)) settings.ForgetSeen(key);
-            else if (d.Sectors is double first && settings.SeenHealth.Contains(key)) settings.SeenSectors.TryAdd(key, first);
+            else if (d.Sectors is double sectors && settings.SeenHealth.Contains(key) && sectors > settings.SeenCounts.GetValueOrDefault(key, double.MaxValue)) settings.ForgetSeen(key);
+            else if (d.Sectors is double first && settings.SeenHealth.Contains(key)) settings.SeenCounts.TryAdd(key, first);
             Level level = settled switch { DriveHealth.Bad => Level.Red, DriveHealth.Caution => Level.Amber, _ => Level.Ok };
             levels["health:" + d.Letter] = level;
             if (level == Level.Ok || !settings.WarnHealth || (level == Level.Amber && settings.SeenHealth.Contains(key))) continue;

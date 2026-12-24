@@ -17,7 +17,10 @@ public static class DriveRecord
 
     /// <summary>The bad sectors of a hard disk by the line that counts them. What the disk does not count (all bits set) is missing.</summary>
     public static IReadOnlyDictionary<byte, uint> Sectors(IEnumerable<RecordLine> lines) =>
-        lines.Where(l => l.Id is Reallocated or Pending or Uncorrectable && l.Raw != uint.MaxValue).DistinctBy(l => l.Id).ToDictionary(l => l.Id, l => l.Raw);
+        lines.Where(l => l.Id is Reallocated or Pending or Uncorrectable && l.Raw != uint.MaxValue).DistinctBy(l => l.Id).ToDictionary(l => l.Id, Count);
+
+    /// <summary>Some makers pack two numbers into the line of the replaced sectors: the sectors below, and above them how often it happened.</summary>
+    private static uint Count(RecordLine l) => l.Id == Reallocated && (l.Raw & 0xFFFF) is > 0 and uint sectors ? sectors : l.Raw;
 
     /// <summary>Lines of a hard disk whose threshold means a failure. Temperatures are not among them: they have a warning of their own.</summary>
     private static bool Tells(byte id) => id is (>= 0x01 and <= 0x0D) or 0x16 or (>= 0xBB and <= 0xBD) or (>= 0xBF and <= 0xC1) or (>= 0xC3 and <= 0xD1) or 0xD3 or 0xD4 or (>= 0xDC and <= 0xE4) or 0xE6 or 0xE7 or 0xF0 or 0xFA or 0xFE;

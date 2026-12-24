@@ -87,8 +87,8 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
             state.Health.Add(reading);
             // An unknown one is no new reading of the record, or no record at all.
             if (reading != DriveHealth.Unknown && !disk.Storage.IsNVMe && !disk.Storage.IsSSD && state.Sectors.Add(DriveRecord.Sectors(Lines(state.Record))))
-                log($"{SensorMessage.Clean(disk.Name)}: more bad sectors{Counted(disk)}");
-            if (state.Health.Settled != before) log($"{SensorMessage.Clean(disk.Name)}: health {state.Health.Settled}{Counted(disk)}");
+                log($"{SensorMessage.Clean(disk.Name)}: more bad sectors{Counted(state.Record)}");
+            if (state.Health.Settled != before) log($"{SensorMessage.Clean(disk.Name)}: health {state.Health.Settled}{Counted(state.Record)}");
         }
         if (read.Any(v => v is { Kind: "temperature", Value: > 0, Name: "Composite Temperature" or "Temperature" }))
         {
@@ -106,10 +106,11 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
         [.. (record.Disk.Storage.Smart?.SmartAttributes.ToArray() ?? []).Select(a => new RecordLine(a.Info.ID, a.Attribute.CurrentValue, record.Thresholds.GetValueOrDefault(a.Info.ID), a.Attribute.RawValueUInt))];
 
     /// <summary>The numbers behind the health of a hard disk, for the log.</summary>
-    private static string Counted(StorageDevice disk)
+    private static string Counted(Record record)
     {
-        if (disk.Storage.IsNVMe || disk.Storage.IsSSD) return "";
-        string Of(byte id) => disk.Storage.Smart?.SmartAttributes.ToArray().FirstOrDefault(a => a.Info.ID == id)?.Attribute.RawValueUInt.ToString() ?? "not counted";
+        if (record.Disk.Storage.IsNVMe || record.Disk.Storage.IsSSD) return "";
+        IReadOnlyDictionary<byte, uint> sectors = DriveRecord.Sectors(Lines(record));
+        string Of(byte id) => sectors.TryGetValue(id, out uint count) ? count.ToString() : "not counted";
         return $" (sectors reallocated: {Of(DriveRecord.Reallocated)}, pending: {Of(DriveRecord.Pending)}, uncorrectable: {Of(DriveRecord.Uncorrectable)})";
     }
 

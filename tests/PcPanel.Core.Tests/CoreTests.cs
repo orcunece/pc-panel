@@ -268,7 +268,7 @@ public class SettingsTests
         Theme = "Dusk", Colors = new() { ["up"] = "#ff00ff" }, Background = "#112233", GraphHeight = 60, Opacity = 80, Spacing = 10, Corner = 6, Font = "Verdana",
         GraphStyle = GraphStyle.Solid, Icons = false, TooTall = WhenTooTall.Scroll, PerDisplay = false, Edge = ScreenEdge.Left, Fahrenheit = true, RefreshSeconds = 2,
         Layer = PanelLayer.AlwaysOnTop, Language = "tr", ForecastDays = 3, Cities = [new() { Name = "Paris", Short = "PAR", Latitude = 48.8, Longitude = 2.3, TimeZone = "Europe/Paris" }],
-        StartWithWindows = false, LookForUpdates = false, LockPosition = false, Clicks = false, WarnVpn = true, WarnHealth = false, SeenHealth = ["a1"], SeenSectors = new() { ["a1"] = 16 }, WarningStays = 10,
+        StartWithWindows = false, LookForUpdates = false, LockPosition = false, Clicks = false, WarnVpn = true, WarnHealth = false, SeenHealth = ["a1"], SeenCounts = new() { ["a1"] = 16 }, WarningStays = 10,
         TopCpu = 5, TopMemory = 1, DetailsOpen = true, Hidden = ["cpu", "nic:wifi", "drv:D"], Order = ["mem", "weather", "cpu", "gpu", "power", "net", "disk", "more"],
         AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi", "wwan"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", VpnUsed = true, DriveOrder = ["D", "C"],
         DriveKinds = new() { ["D"] = DriveKind.Hdd }, DriveSensors = new() { ["D"] = "Sample disk" }, CpuSensor = "/cpu/0", FanSensor = "/fan/1", GraphicsCard = "Sample card",
@@ -284,7 +284,7 @@ public class SettingsTests
     {
         Dictionary<string, string> before = Values(Changed()), usual = Values(new Settings()), after = Values(Changed().Reset());
         Assert.DoesNotContain(before.Keys, k => before[k] == usual[k]);
-        string[] kept = ["Language", "Fahrenheit", "PcFahrenheit", "TwelveHours", "Megabits", "Display", "OnBattery", "Opens", "Cities", "DetailsOpen", "SeenHealth", "SeenSectors", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "VpnUsed", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
+        string[] kept = ["Language", "Fahrenheit", "PcFahrenheit", "TwelveHours", "Megabits", "Display", "OnBattery", "Opens", "Cities", "DetailsOpen", "SeenHealth", "SeenCounts", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "VpnUsed", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
         foreach (string k in before.Keys.Where(k => k != "Hidden")) Assert.Equal((k, kept.Contains(k) ? before[k] : usual[k]), (k, after[k]));
         // Hidden networks and drives stay hidden, hidden sections and rows come back.
         Assert.Equal(["drv:D", "extip", "nic:wifi", "seconds"], Changed().Reset().Hidden.Order(StringComparer.Ordinal));
@@ -1064,15 +1064,15 @@ public class HealthTests
         var a = new Assessor(); var s = new Settings();
         int Issues(double? sectors, double at) => a.Assess(With(Drive(DriveHealth.Caution) with { Sectors = sectors }), s, S(at)).Issues.Count;
         Assert.Equal(1, Issues(16, 0));
-        Assert.Empty(s.SeenSectors);
+        Assert.Empty(s.SeenCounts);
         s.SeenHealth.Add("u1");
         Assert.Equal((0, 0), (Issues(null, 1), Issues(16, 2)));
         s = Settings.FromJson(s.ToJson());
-        Assert.Equal(16, s.SeenSectors["u1"]);
+        Assert.Equal(16, s.SeenCounts["u1"]);
         // Fewer are possible, a pending one can be read again: the number of the click stays.
         Assert.Equal((0, 0, 0), (Issues(12, 3), Issues(16, 4), Issues(null, 5)));
         Assert.Equal((1, 1), (Issues(17, 6), Issues(17, 7)));
-        Assert.Equal((0, 0), (s.SeenHealth.Count, s.SeenSectors.Count));
+        Assert.Equal((0, 0), (s.SeenHealth.Count, s.SeenCounts.Count));
         // Seen once more: from now on 17 is known.
         s.SeenHealth.Add("u1");
         Assert.Equal((0, 0, 1), (Issues(17, 8), Issues(17, 9), Issues(18, 10)));
@@ -1137,6 +1137,10 @@ public class DriveRecordTests
         Assert.Equal((false, 20u), Read(19));
         Assert.Equal((false, 19u), Read(18));
     }
+
+    [Theory] [InlineData(16, 16)] [InlineData(0x20010, 16)] [InlineData(0, 0)] [InlineData(0x20000, 0x20000)]
+    public void Two_numbers_in_the_line_of_replaced_sectors_are_told_apart(uint raw, uint sectors) =>
+        Assert.Equal((sectors, sectors > 0 ? DriveHealth.Caution : DriveHealth.Good), (DriveRecord.Sectors(Disk(reallocated: raw))[DriveRecord.Reallocated], DriveRecord.Judge(Disk(reallocated: raw), false)));
 
     [Fact]
     public void Sectors_the_disk_does_not_count_are_missing() =>
