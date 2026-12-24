@@ -175,6 +175,9 @@ internal static class Demo
         Page("small-window-fine", "Appearance", "tr", height: 700, width: 844, open: ["fine"]);
         foreach ((UpdateState state, string name) in ((UpdateState, string)[])[(UpdateState.Current, "current"), (UpdateState.Newer, "newer"), (UpdateState.NothingToSee, "nothing"), (UpdateState.NoAnswer, "no-answer"), (UpdateState.Asking, "asking")])
             Page("about-" + name, SettingsWindow.About, name is "newer" or "no-answer" ? "tr" : "en", height: 520, update: state);
+        foreach (UpdateStep step in Enum.GetValues<UpdateStep>().Where(s => s != UpdateStep.None))
+            foreach (string language in (string[])["en", "tr"])
+                Page($"about-step-{step.ToString().ToLowerInvariant()}-{language}", SettingsWindow.About, language, height: 400, update: UpdateState.Newer, more: p => (p.Updates.Step, p.Updates.Percent) = (step, 42));
     }
 
     /// <summary>One page of the settings with sample values.</summary>
@@ -194,7 +197,7 @@ internal static class Demo
         var panel = new PanelWindow(settings) { Latest = (values ?? (s => s))(Sample()) };
         panel.Collector.UseSample([new("C", "SYSTEM", DriveKind.Ssd, 100, 72), new("D", "DATA", DriveKind.Ssd, 100, 34), new("E", "BACKUP", DriveKind.Hdd, 100, 64), new("G", "Google Drive", DriveKind.Cloud, 100, 83)], ["Example NVMe 2TB", "Example SSD 1TB", "Example HDD 8TB"], ["Bluetooth Network Connection", "Ethernet", "VPN", "Tailscale", "Wi-Fi 2"]);
         if (service is not null) panel.Collector.SampleService = service.Value;
-        (panel.Updates.State, panel.Updates.Asked, panel.Updates.Found) = (update, DateTime.Today.AddHours(9.5), update == UpdateState.Newer ? "9.0.0" : null);
+        (panel.Updates.State, panel.Updates.Asked, panel.Updates.Found, panel.Updates.CanInstall) = (update, DateTime.Today.AddHours(9.5), update == UpdateState.Newer ? "9.0.0" : null, true);
         more?.Invoke(panel);
         var window = new SettingsWindow(panel);
         Save(window.Picture(page, open ?? []), width, height, Path.Combine(folder, name + ".png"));

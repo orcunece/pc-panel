@@ -76,7 +76,7 @@ Right-click the panel, or its icon next to the Windows clock, and choose **Setti
 | Warnings | Set the limits for yellow and red, and how long a warning stays after the value is fine again |
 | Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options: the size of its card, what a click on it opens, and for processor and graphics the values on it and their order |
 | General | Language, start with Windows, the screen and edge of the panel, units: 12 or 24 hours, °C or °F, MB/s or Mbit/s |
-| About | Look for a new version, and see what changed in each version |
+| About | Look for a new version, install it, and see what changed in each version |
 
 "Reset to defaults" brings back the looks, sections, warnings and general choices. Your language, units, screen, cities, sensors, networks and drives stay, and what a click opens.
 
@@ -84,8 +84,11 @@ Values your PC does not have, such as a missing fan sensor, are left out on thei
 
 ## Update
 
-The panel says at its bottom when a new version exists. Download the new setup file and start it: it replaces the old version, and
-your settings stay. After an update from 0.6.0 or before, the settings of the old look are kept as `settings.json.before-0.7`. It also replaces a version that was installed with `install.ps1`.
+The panel says at its bottom when a new version exists. Click it, then **Update now**: the panel downloads the new version, checks our
+signature and installs it. Windows asks once for your permission, for `PcPanel.Sensors.exe`. The panel closes and comes back, your settings stay.
+If the panel says that the file does not carry our signature, do not install that version by hand either.
+
+Up to version 0.14.6 the panel cannot do this: download the new setup file and start it, it replaces the old version. After an update from 0.6.0 or before, the settings of the old look are kept as `settings.json.before-0.7`. It also replaces a version that was installed with `install.ps1`.
 
 ## Remove
 
@@ -124,7 +127,7 @@ Everything stays on your PC, with these exceptions:
   type into the city search. Without weather nothing is sent. A click on the weather
   opens the forecast for the same coordinates on [yr.no](https://www.yr.no) in your browser; you can change that in Sections.
 - New versions: once a day the panel opens the page of the newest release on GitHub. It sends nothing about your PC. You can
-  turn this off in the settings, About.
+  turn this off in the settings, About. The new version itself is downloaded from GitHub only when you click **Update now**.
 - PawnIO is downloaded from GitHub once, when you install the sensor part and it is missing.
 
 Like every page you open, these services see your IP address. Open-Meteo [writes](https://open-meteo.com/en/terms) that its logs can contain
@@ -144,7 +147,10 @@ Settings and log are in `%LOCALAPPDATA%\PcPanel`.
 - `src/PcPanel.Core`: all rules without Windows code, with tests
 - `src/PcPanel.Desktop`: reads Windows, the graphics driver, AIDA64 and the weather; keeps the window above the desktop
 - `src/PcPanel.Sensors`: the sensor service, the only part with administrator rights. `--install` and `--remove` set it up; they
-  work only from Program Files, so that nobody can change the files before an administrator starts them
+  work only from Program Files, so that nobody can change the files before an administrator starts them. `--update` checks a
+  downloaded version there again and starts its setup program, `--start-panel` opens the panel afterwards without these rights
+- `src/PcPanel.Core/update-key.pem`: the public key for updates. A release needs the file `PcPanel-Setup-….exe.sig` beside the setup
+  file, see `UpdateNote.cs`. For a version of your own, put your own key and address into `PcPanel.Core.csproj`
 - `src/PcPanel`: the panel, the settings window and the tray icon
 - `CHANGES.md` and `CHANGES.tr.md`: what changed in each version, shown in the settings. A new version needs its entry in both
 - `setup/PcPanel.iss`: the setup program

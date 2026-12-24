@@ -2,6 +2,10 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.15.0 (2026-12-24)
+- The panel can update itself from the next version on: "Update now" in About downloads the new version, checks it and installs it. Windows asks once for your permission, then the panel comes back. Nothing is downloaded before you click.
+- Each version now carries a signature of its own. The panel installs only a file that has it and that is newer.
+
 ## 0.14.6 (2026-12-24)
 - A warning about a hard disk that you marked as seen comes back when the disk counts more bad sectors than before. Until now it came back only when the disk reported a failure.
 - "Copy diagnostics" names the bad sectors of hard disks.

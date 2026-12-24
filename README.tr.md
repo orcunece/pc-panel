@@ -76,7 +76,7 @@ Panele veya Windows saatinin yanındaki simgesine sağ tıkla ve **Ayarlar**'ı 
 | Uyarılar | Sarı ve kırmızı sınırlarını ve değer düzeldikten sonra uyarının ne kadar kalacağını ayarla |
 | Bölümler | İstemediklerini kapat, kalanları sürükleyerek sırala. Bir bölüme tıklayınca kendi seçenekleri açılır: kartın boyu, tıklayınca ne açılacağı, işlemci ve ekran kartında ayrıca karttaki değerler ve sıraları |
 | Genel | Dil, Windows ile başlatma, panelin ekranı ve kenarı, birimler: 12 veya 24 saat, °C veya °F, MB/sn veya Mbit/sn |
-| Hakkında | Yeni sürüme bak ve her sürümde neyin değiştiğini gör |
+| Hakkında | Yeni sürüme bak, onu kur ve her sürümde neyin değiştiğini gör |
 
 "Varsayılana dön" görünümü, bölümleri, uyarıları ve genel seçimleri ilk hâline getirir. Dilin, birimlerin, ekranın, şehirlerin, sensörlerin, ağların, disklerin ve tıklayınca açılanlar kalır.
 
@@ -84,8 +84,11 @@ Bilgisayarında olmayan değerler, örneğin eksik bir fan sensörü, kendiliği
 
 ## Güncelleme
 
-Yeni bir sürüm çıkınca panel bunu en altta söyler. Yeni kurulum dosyasını indirip başlat: eskisinin yerine geçer,
-ayarların kalır. 0.6.0 veya daha eski bir sürümden güncellersen eski görünümün ayarları `settings.json.before-0.7` olarak saklanır. `install.ps1` ile kurulmuş bir sürümün de yerine geçer.
+Yeni bir sürüm çıkınca panel bunu en altta söyler. Ona, sonra **Şimdi güncelle** düğmesine tıkla: panel yeni sürümü indirir, imzamızı
+kontrol eder ve kurar. Windows bir kez `PcPanel.Sensors.exe` için izin ister. Panel kapanıp geri gelir, ayarların kalır.
+Panel dosyada imzamızın olmadığını söylerse o sürümü elle de kurma.
+
+0.14.6 ve öncesi bunu yapamaz: yeni kurulum dosyasını indirip başlat, eskisinin yerine geçer. 0.6.0 veya daha eski bir sürümden güncellersen eski görünümün ayarları `settings.json.before-0.7` olarak saklanır. `install.ps1` ile kurulmuş bir sürümün de yerine geçer.
 
 ## Kaldırma
 
@@ -124,7 +127,7 @@ Her şey bilgisayarında kalır, şunlar dışında:
   gönderir. Hava durumu kapalıysa hiçbir şey gönderilmez. Hava durumuna tıklayınca aynı koordinatların tahmini tarayıcında
   [yr.no](https://www.yr.no) sitesinde açılır; bunu Bölümler'de değiştirebilirsin.
 - Yeni sürüm: panel günde bir kez GitHub'daki en yeni sürümün sayfasını açar. Bilgisayarın hakkında bilgi göndermez. Bunu
-  ayarlarda Hakkında sayfasından kapatabilirsin.
+  ayarlarda Hakkında sayfasından kapatabilirsin. Yeni sürümün kendisi ancak **Şimdi güncelle** düğmesine tıklayınca GitHub'dan indirilir.
 - PawnIO, sensör parçasını kurarken bilgisayarda yoksa bir kez GitHub'dan indirilir.
 
 Açtığın her sayfada olduğu gibi bu servisler de IP adresini görür. Open-Meteo, kayıtlarında koordinat bulunabileceğini ve kayıtların 90 gün sonra silindiğini

@@ -15,6 +15,7 @@ This is a project of one person in their free time, so there is no promised time
 - `PcPanel.Sensors.exe`, the sensor service: it runs with the rights of the system
 - its pipe `PcPanel.Sensors`, which signed-in people of the same PC can read
 - the setup program, and the download and check of the driver PawnIO
+- the update: the signed file beside each version, its check in the panel and again in `PcPanel.Sensors.exe`, and the start of the setup program
 - the answers of the weather service and of the page with new versions, which the panel reads
 
 Problems in PawnIO itself belong to [its own project](https://github.com/namazso/PawnIO), and those in reading the sensors to

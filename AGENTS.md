@@ -11,7 +11,7 @@ Remote: `git@github.com:orcunece/pc-panel.git`. Read `README.md` before changing
 - A missing value is null and shows "No data" or a dash, never 0.
 - Every text on screen goes through `Texts.T` and needs a Turkish entry in `Texts.cs`.
 - What an administrator starts lies in Program Files and nowhere else. `PcPanel.Sensors.exe --install` is the only place that
-  sets up the service and PawnIO; the setup program and the settings call it. Exit codes: `SensorSetup.cs`, also used in
+  sets up the service and PawnIO; the setup program and the settings call it. An update goes the same way: `--update` checks the signed note again (`UpdateFiles.Take`). Exit codes: `SensorSetup.cs`, also used in
   `setup/PcPanel.iss`.
 - Sizes in the panel are those of the design at font size 15 and go through `Look.U`. Numbers are never cut, only names (`Name`).
 - Settings, menus and tool tips take their colors from `Skin` through the resources in `Styles.cs`; no fixed colors there.

@@ -47,10 +47,11 @@ internal sealed class SettingsWindow : Window
         frame.Children.Add(content);
         Build();
         panel.Updates.Changed += OnUpdates;
+        panel.Updates.Progressed += OnProgress;
         panel.Fresh += OnFresh;
         // A number that is being typed counts, also when the window closes.
         Closing += (_, _) => Keyboard.ClearFocus();
-        Closed += (_, _) => { panel.Updates.Changed -= OnUpdates; panel.Fresh -= OnFresh; panel.Collector.Choosing = false; closed = true; };
+        Closed += (_, _) => { panel.Updates.Changed -= OnUpdates; panel.Updates.Progressed -= OnProgress; panel.Fresh -= OnFresh; panel.Collector.Choosing = false; closed = true; };
     }
 
     /// <summary>One page without the window, for pictures.</summary>
@@ -151,7 +152,7 @@ internal sealed class SettingsWindow : Window
         railFoot.Children.Clear();
         if (panel.Updates.Newer is string newer && page != About)
         {
-            Button get = Push(string.Format(T("Get version {0}"), newer), Opener.NewVersion, "Primary");
+            Button get = Push(panel.NewVersionWords(newer), panel.GetNewVersion, "Primary");
             get.Margin = new Thickness(0, 0, 0, 12);
             railFoot.Children.Add(get);
         }
@@ -160,6 +161,9 @@ internal sealed class SettingsWindow : Window
 
     /// <summary>Only what shows the version is built again: typed text on another page stays.</summary>
     private void OnUpdates() { if (page == About) Build(); else RailFoot(); }
+
+    /// <summary>Only the number changes, many times: the page is not built again for it.</summary>
+    private void OnProgress() { if (page == About && updateSays is not null) updateSays.Text = UpdateSays(); }
 
     private void OnFresh()
     {
@@ -1150,11 +1154,24 @@ internal sealed class SettingsWindow : Window
 
     // ---------------------------------------------------------------- about
 
-    private StackPanel AboutPage()
+    private TextBlock? updateSays;
+
+    private string UpdateSays() => panel.Updates.Step switch
     {
-        UpdateService u = panel.Updates;
+        UpdateStep.Loading => string.Format(T("Downloading, {0}%"), panel.Updates.Percent),
+        UpdateStep.Allowing => T("Windows asks for your permission for PcPanel.Sensors.exe."),
+        UpdateStep.Installing => T("Installing. The panel closes and comes back by itself."),
+        UpdateStep.NoDownload => T("The download did not work. Try again later."),
+        UpdateStep.NotTrusted => T("The file does not carry our signature. It was not installed. Do not install it by hand either."),
+        UpdateStep.NotAllowed => T("Not installed: Windows did not get your permission."),
+        UpdateStep.NotInstalled => T("The update was not installed. Try again."),
+        _ => LookSays(panel.Updates),
+    };
+
+    private string LookSays(UpdateService u)
+    {
         string when = u.Asked.Date == DateTime.Today ? string.Format(T("today {0}"), u.Asked.ToString("t")) : u.Asked.ToString("g");
-        string state = u.State switch
+        return u.State switch
         {
             UpdateState.Asking => T("Looking ..."),
             UpdateState.Newer => string.Format(T("Version {0} is available"), u.Found),
@@ -1163,12 +1180,18 @@ internal sealed class SettingsWindow : Window
             UpdateState.NoAnswer => string.Format(T("No answer. Check the connection ({0})"), when),
             _ => T("Not checked yet"),
         };
-        Button look = Push(T("Check now"), () => _ = u.Look());
-        Button? get = u.Found is not null ? Push(string.Format(T("Get version {0}"), u.Found), Opener.NewVersion, "Primary") : null;
+    }
+
+    private StackPanel AboutPage()
+    {
+        UpdateService u = panel.Updates;
+        updateSays = Side(Label(UpdateSays()));
+        Button? get = u.Found is not null && !u.Busy && u.Step != UpdateStep.NotTrusted ? Push(u.CanInstall ? T("Update now") : panel.NewVersionWords(u.Found), panel.GetNewVersion, "Primary") : null;
         if (get is not null) get.Margin = new Thickness(0, 0, 8, 0);
-        look.IsEnabled = u.State != UpdateState.Asking;
+        Button? look = u.Step == UpdateStep.Loading ? Push(T("Cancel"), u.Cancel) : u.Busy ? null : Push(T("Check now"), () => { u.Step = UpdateStep.None; _ = u.Look(); });
+        if (look is not null) look.IsEnabled = u.State != UpdateState.Asking;
         StackPanel all = Page("PC Panel " + Program.Version, T("Shows on the desktop how your PC is doing."),
-            Field(T("Update"), Row(Widths(-1, 0, 0), Side(Label(state)), get, look)),
+            Field(T("Update"), Row(Widths(-1, 0, 0), updateSays, get, look)),
             Check(T("Tell me about new versions"), S.LookForUpdates, v => { S.LookForUpdates = v; Changed(); }),
             Field(T("Settings and log"), Push(T("Open the folder"), Opener.OwnFolder)),
             Copying(),

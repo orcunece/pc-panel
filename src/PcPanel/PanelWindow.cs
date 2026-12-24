@@ -16,7 +16,7 @@ internal sealed class PanelWindow : Window
     private readonly DesktopLayer layer;
     private readonly Collector collector = new(Store.LoadEnergy(), Store.Log);
     private readonly WeatherService weather = new();
-    private readonly UpdateService updates = new(Program.Version);
+    private readonly UpdateService updates = new(Program.Version, System.IO.Path.Combine(Store.Folder, "update"), SensorPart.Possible ? SensorPart.Update : null, Store.Log);
     private readonly Assessor assessor = new();
     private readonly PanelView view;
     private readonly DispatcherTimer tick = new(DispatcherPriority.Background), save = new() { Interval = TimeSpan.FromMilliseconds(600) };
@@ -78,7 +78,7 @@ internal sealed class PanelWindow : Window
         ContextMenuOpening += (_, e) => NameTheClick(e.OriginalSource as DependencyObject);
         PreviewMouseMove += Drag;
         PreviewMouseLeftButtonUp += EndDrag;
-        SourceInitialized += (_, _) => { ApplySettings(false); Tick(); tick.Start(); };
+        SourceInitialized += (_, _) => { updates.LookBack(); ApplySettings(false); Tick(); tick.Start(); };
         Closed += (_, _) =>
         {
             tick.Stop();
@@ -214,6 +214,16 @@ internal sealed class PanelWindow : Window
 
     private void OpenSettings() => OpenSettings("");
 
+    public string NewVersionWords(string version) => string.Format(T(updates.CanInstall ? "Update to {0}" : "Get version {0}"), version);
+
+    /// <summary>Installs the newer version, with the page that shows how far it is. A copy outside of Program Files opens the page of the release.</summary>
+    public void GetNewVersion()
+    {
+        if (!updates.CanInstall) { Opener.NewVersion(); return; }
+        OpenSettings(SettingsWindow.About);
+        _ = updates.Update();
+    }
+
     /// <param name="page">Empty: the page that is open, or the first one.</param>
     private void OpenSettings(string page)
     {
@@ -272,17 +282,17 @@ internal sealed class PanelWindow : Window
             i.Click += (_, _) => run();
             menu.Items.Add(i);
         }
-        string? newer = updates.Newer is string version ? string.Format(T("Get version {0}"), version) : null;
+        string? newer = updates.Newer is string version ? NewVersionWords(version) : null;
         if (newer is not null)
         {
             var get = new MenuItem { Header = newer };
-            get.Click += (_, _) => Opener.NewVersion();
+            get.Click += (_, _) => GetNewVersion();
             menu.Items.Insert(0, get);
         }
         ContextMenu = menu;
         action = twin = null;
         var strip = new System.Windows.Forms.ContextMenuStrip { Renderer = new Styles.TrayMenu(), ForeColor = Styles.TrayMenu.Of(Styles.Now.Ink), ShowImageMargin = false };
-        if (newer is not null) strip.Items.Add(newer, null, (_, _) => Opener.NewVersion());
+        if (newer is not null) strip.Items.Add(newer, null, (_, _) => GetNewVersion());
         strip.Items.Add(T("Show or hide"), null, (_, _) => ToggleVisible());
         strip.Items.Add(T("Settings"), null, (_, _) => OpenSettings());
         strip.Items.Add(T("Exit"), null, (_, _) => Close());

@@ -119,6 +119,8 @@ Filename: "{app}\PcPanel.exe"; Description: "{cm:Start}"; Flags: postinstall now
 
 [UninstallDelete]
 Type: files; Name: "{app}\install.log"
+Type: files; Name: "{app}\update.log"
+Type: filesandordirs; Name: "{app}\update"
 Type: filesandordirs; Name: "{app}\pawnio"
 ; The folder may be older than this setup program.
 Type: dirifempty; Name: "{app}"
@@ -135,7 +137,7 @@ const
   RestartFirst = 3010;
 
 var
-  Restart: Boolean;
+  Restart, Closed: Boolean;
 
 function HasService: Boolean;
 begin
@@ -155,11 +157,18 @@ begin
   Result := Pos('/SPAWNWND=', Uppercase(GetCmdTail)) > 0;
 end;
 
+// Started by the panel through PcPanel.Sensors.exe --update: nobody is asked anything, and the panel comes back at the end.
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:PANELUPDATE|0}') = '1';
+end;
+
 // Asks the panels to close, so that they save, and ends those that do not.
 procedure ClosePanels;
 var
   I, Code: Integer;
 begin
+  Closed := True;
   for I := 1 to 12 do
   begin
     // 128: no such program runs.
@@ -329,6 +338,16 @@ begin
   // Until 0.5.2 the service had a folder of its own.
   if (Code = 0) or (Code = NoDownload) or (Code = WrongFile) or (Code = DriverFailed) or (Code = RestartFirst) then
     DelTree(ExpandConstant('{app}\Sensors'), True, True, True);
+end;
+
+// Also after an update that failed: then the panel that is still there comes back.
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if not IsUpdate or not Closed then Exit;
+  ForgetDotNetVariables;
+  if not Exec(ExpandConstant('{commonpf64}\PC Panel\PcPanel.Sensors.exe'), '--start-panel', ExpandConstant('{commonpf64}\PC Panel'), SW_HIDE, ewNoWait, Code) then Log('The panel was not started');
 end;
 
 function NeedRestart: Boolean;

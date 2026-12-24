@@ -13,14 +13,21 @@ namespace PcPanel.Sensors;
 /// </summary>
 internal static class Installer
 {
-    private static readonly string Folder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), LogFile = Path.Combine(Folder, "install.log");
+    public static readonly string Folder = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+    private static readonly string LogFile = Path.Combine(Folder, "install.log");
+
+    /// <summary>Null: started by an administrator, from Program Files.</summary>
+    public static SensorSetup? NotAllowed()
+    {
+        using (WindowsIdentity me = WindowsIdentity.GetCurrent())
+            if (!new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator)) return SensorSetup.NoAdministrator;
+        string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar;
+        return Folder.StartsWith(programs, StringComparison.OrdinalIgnoreCase) ? null : SensorSetup.WrongFolder;
+    }
 
     public static int Run(bool install)
     {
-        using (WindowsIdentity me = WindowsIdentity.GetCurrent())
-            if (!new WindowsPrincipal(me).IsInRole(WindowsBuiltInRole.Administrator)) return (int)SensorSetup.NoAdministrator;
-        string programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) + Path.DirectorySeparatorChar;
-        if (!Folder.StartsWith(programs, StringComparison.OrdinalIgnoreCase)) return (int)SensorSetup.WrongFolder;
+        if (NotAllowed() is SensorSetup no) return (int)no;
         Log(install ? "--- install" : "--- remove");
         SensorSetup result;
         try { result = install ? Install() : Remove(); }
@@ -96,7 +103,7 @@ internal static class Installer
         }
     }
 
-    private static void Log(string text)
+    public static void Log(string text)
     {
         try { File.AppendAllText(LogFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

@@ -1,3 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- Where updates come from and whose signature they need. Other values are only for trying the update out. -->
+    <UpdateRoot Condition="'$(UpdateRoot)' == ''">https://github.com/orcunece/pc-panel/releases</UpdateRoot>
+    <UpdateKey Condition="'$(UpdateKey)' == ''">update-key.pem</UpdateKey>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="UpdateRoot" Value="$(UpdateRoot)" />
+    <EmbeddedResource Include="$(UpdateKey)" LogicalName="update-key.pem" />
+  </ItemGroup>
 </Project>
