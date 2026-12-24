@@ -1,5 +1,6 @@
 # Runs the tests and builds the setup program, as a file of the run. It publishes nothing and needs no secrets.
-# The same commit gives the same bytes on another PC: same versions below, times of the files from the commit, see PathMap in Directory.Build.props.
+# The same commit gives the same files on another PC: same versions below, times of the files from the commit, see PathMap in Directory.Build.props.
+# Only the .json files differ between Windows and Linux (line ends, version numbers of some files of .NET), so they are kept beside the setup program.
 name: Build
 
 on:
@@ -69,6 +70,11 @@ jobs:
           $time = [DateTimeOffset]::Parse((git log -1 --format=%cI)).UtcDateTime
           Get-ChildItem out/app, setup, LICENSE, THIRD-PARTY.md -Recurse -File | ForEach-Object { $_.LastWriteTimeUtc = $time }
           & "$env:RUNNER_TEMP\inno\ISCC.exe" /Q setup\PcPanel.iss
+          $version = ([xml](Get-Content Directory.Build.props)).SelectSingleNode("//Version").InnerText
+          foreach ($file in Get-Item out/app/PcPanel*.exe, out/app/PcPanel*.dll, out/PcPanel-Setup-*.exe) {
+            $names = $file.VersionInfo
+            if ($names.ProductName.Trim() -ne "PC Panel" -or $names.ProductVersion.Trim() -ne $version) { throw "$($file.Name): $($names.ProductName), $($names.ProductVersion)" }
+          }
 
       - name: Write the SHA-256 of all files
         run: |
@@ -85,5 +91,6 @@ jobs:
           path: |
             out/PcPanel-Setup-*.exe
             out/SHA256SUMS
+            out/app/PcPanel*.json
           if-no-files-found: error
           retention-days: 14

@@ -18,6 +18,7 @@ AppPublisher=PC Panel
 AppPublisherURL=https://github.com/orcunece/pc-panel
 AppCopyright=Copyright (c) 2026 orcunece, MIT license
 VersionInfoVersion={#Version}
+VersionInfoProductTextVersion={#Version}
 ; Always Program Files: the sensor service has the rights of the system, so no normal user may change its files.
 DefaultDirName={autopf}\PC Panel
 DisableDirPage=yes
@@ -71,6 +72,13 @@ en.Sensors=Processor temperature, fan and temperature of all disks
 tr.Sensors=İşlemci sıcaklığı, fan ve bütün disklerin sıcaklığı
 en.Terms=By installing you accept the <a>license terms</a>.
 tr.Terms=Kurarak <a>lisans koşullarını</a> kabul edersiniz.
+en.Privacy=The panel uses the internet only for weather and new versions. <a>Privacy</a>
+tr.Privacy=Panel interneti yalnız hava durumu ve yeni sürüm için kullanır. <a>Gizlilik</a>
+en.PrivacyTitle=Privacy
+tr.PrivacyTitle=Gizlilik
+; The same as "Privacy" in README.md.
+en.PrivacyText=PC Panel keeps everything on your PC. It has no account, no advertising and no statistics. Only these use the internet:%n%nWeather: the panel asks Open-Meteo (open-meteo.com) with the coordinates of the cities you choose, and with the text you type into the city search. You can go on without weather at the first start. A click on the weather opens the forecast on yr.no in your browser.%n%nNew versions: once a day the panel opens the page of the newest release on GitHub. It sends nothing about your PC. You can turn this off at the first start. A new version is downloaded only when you click "Update now".%n%nPawnIO: this setup program downloads the driver from GitHub, only when you want the sensor part and your PC does not have it.%n%nLike every page you open, these services see your IP address. You can change all of this later in the settings of the panel.%n%nMore: https://github.com/orcunece/pc-panel#privacy
+tr.PrivacyText=PC Panel her şeyi bilgisayarınızda tutar. Hesap, reklam ve istatistik yoktur. İnterneti yalnız şunlar kullanır:%n%nHava durumu: panel, seçtiğiniz şehirlerin koordinatlarını ve şehir aramasına yazdığınız metni Open-Meteo (open-meteo.com) servisine gönderir. İlk açılışta hava durumu olmadan devam edebilirsiniz. Hava durumuna tıklayınca tahmin tarayıcında yr.no sitesinde açılır.%n%nYeni sürüm: panel günde bir kez GitHub'daki en yeni sürümün sayfasını açar. Bilgisayarınız hakkında bilgi göndermez. Bunu ilk açılışta kapatabilirsiniz. Yeni sürüm ancak "Şimdi güncelle" düğmesine tıklayınca indirilir.%n%nPawnIO: bu kurulum programı sürücüyü GitHub'dan indirir; yalnız sensör parçasını isterseniz ve bilgisayarınızda yoksa.%n%nAçtığınız her sayfada olduğu gibi bu servisler de IP adresinizi görür. Bunların hepsini daha sonra panelin ayarlarından değiştirebilirsiniz.%n%nDaha fazlası: https://github.com/orcunece/pc-panel/blob/main/README.tr.md
 en.TermsTitle=License terms
 tr.TermsTitle=Lisans koşulları
 en.TermsText=PC Panel is free and open source (MIT license). It comes without a warranty.%n%nThe setup program also contains parts of others. After the installation their list and all licenses are in the folder of the program: THIRD-PARTY.md and "licenses".%n%nFive files of .NET are not open source, they come under terms of Microsoft: coreclr.dll, PresentationNative_cor3.dll, vcruntime140_cor3.dll and wpfgfx_cor3.dll under the .NET Library License, D3DCompiler_47_cor3.dll under the Windows SDK License. You may use them only as a part of PC Panel. These terms apply to you too.%n%nThe texts follow.
@@ -231,17 +239,15 @@ begin
   StringChangeEx(Result, #10, #13#10, True);
 end;
 
-procedure ShowTerms(Sender: TObject; const Link: String; LinkType: TSysLinkType);
+procedure ShowText(const Title, Text: String);
 var
   Form: TSetupForm;
   Memo: TNewMemo;
   Close: TNewButton;
-  Line: String;
 begin
-  Line := #13#10#13#10 + StringOfChar('_', 40) + #13#10#13#10;
   Form := CreateCustomForm(ScaleX(560), ScaleY(400), False, True);
   try
-    Form.Caption := CustomMessage('TermsTitle');
+    Form.Caption := Title;
     Close := TNewButton.Create(Form);
     Close.Parent := Form;
     Close.Caption := SetupMessage(msgButtonOK);
@@ -258,7 +264,7 @@ begin
     Memo.ScrollBars := ssVertical;
     Memo.ReadOnly := True;
     Memo.WantReturns := False;
-    Memo.Text := CustomMessage('TermsText') + Line + TextOf('LICENSE') + Line + TextOf('dotnet-library-LICENSE.txt') + Line + TextOf('windows-sdk-LICENSE.txt');
+    Memo.Text := Text;
     Form.ActiveControl := Close;
     Form.ShowModal;
   finally
@@ -266,19 +272,42 @@ begin
   end;
 end;
 
+procedure ShowTerms(Sender: TObject; const Link: String; LinkType: TSysLinkType);
+var
+  Line: String;
+begin
+  Line := #13#10#13#10 + StringOfChar('_', 40) + #13#10#13#10;
+  ShowText(CustomMessage('TermsTitle'), CustomMessage('TermsText') + Line + TextOf('LICENSE') + Line + TextOf('dotnet-library-LICENSE.txt') + Line + TextOf('windows-sdk-LICENSE.txt'));
+end;
+
+procedure ShowPrivacy(Sender: TObject; const Link: String; LinkType: TSysLinkType);
+begin
+  ShowText(CustomMessage('PrivacyTitle'), CustomMessage('PrivacyText'));
+end;
+
+// A line with a link at the bottom of the only page, above what is there already. Returns its top.
+function LinkLine(const Name: String; Bottom: Integer; Click: TSysLinkEvent): Integer;
+var
+  Line: TNewLinkLabel;
+begin
+  Line := TNewLinkLabel.Create(WizardForm);
+  Line.Parent := WizardForm.SelectTasksPage;
+  Line.Caption := CustomMessage(Name);
+  Line.UseVisualStyle := True;
+  Line.OnLinkClick := Click;
+  Line.Left := WizardForm.TasksList.Left;
+  Line.Top := Bottom - Line.Height;
+  Line.Anchors := [akLeft, akBottom];
+  Result := Line.Top;
+end;
+
 procedure InitializeWizard;
 var
-  Terms: TNewLinkLabel;
+  Top: Integer;
 begin
-  Terms := TNewLinkLabel.Create(WizardForm);
-  Terms.Parent := WizardForm.SelectTasksPage;
-  Terms.Caption := CustomMessage('Terms');
-  Terms.UseVisualStyle := True;
-  Terms.OnLinkClick := @ShowTerms;
-  Terms.Left := WizardForm.TasksList.Left;
-  Terms.Top := WizardForm.SelectTasksPage.ClientHeight - Terms.Height;
-  Terms.Anchors := [akLeft, akBottom];
-  WizardForm.TasksList.Height := Terms.Top - ScaleY(8) - WizardForm.TasksList.Top;
+  Top := LinkLine('Terms', WizardForm.SelectTasksPage.ClientHeight, @ShowTerms);
+  Top := LinkLine('Privacy', Top - ScaleY(4), @ShowPrivacy);
+  WizardForm.TasksList.Height := Top - ScaleY(8) - WizardForm.TasksList.Top;
 end;
 
 // This is the only page before the installation.

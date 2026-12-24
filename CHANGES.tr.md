@@ -2,6 +2,11 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.15.1 (2026-12-24)
+- Kurulum programı interneti neyin kullandığını söylüyor. Metin, sayfasındaki "Gizlilik" bağlantısında.
+- İlk pencerede yeni sürümün haber verilmesi için bir anahtar var. Önceden bunu yalnız ayarlardan kapatabiliyordun.
+- Windows iki programın adını "PC Panel" ve "PC Panel sensor service" olarak gösteriyor, örneğin Görev Yöneticisi'nde. Önceden dosya adlarını gösteriyordu.
+
 ## 0.15.0 (2026-12-24)
 - Panel bir sonraki sürümden itibaren kendini güncelleyebilir: Hakkında sayfasındaki "Şimdi güncelle" yeni sürümü indirir, kontrol eder ve kurar. Windows bir kez izin ister, sonra panel geri gelir. Sen tıklamadan hiçbir şey indirilmez.
 - Artık her sürümün kendine ait bir imzası var. Panel yalnız bu imzayı taşıyan ve daha yeni olan dosyayı kurar.

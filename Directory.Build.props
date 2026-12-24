@@ -1,7 +1,10 @@
 <Project>
   <PropertyGroup>
     <!-- The version of the panel, the sensor service and the setup program. -->
-    <Version>0.15.0</Version>
+    <Version>0.15.1</Version>
+    <!-- The same name and version in all files of our own: what signs them checks both. Their own name is in AssemblyTitle. -->
+    <Product>PC Panel</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Copyright>Copyright (c) 2026 orcunece, MIT license</Copyright>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

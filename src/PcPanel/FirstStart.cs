@@ -9,7 +9,7 @@ using static PcPanel.Texts;
 
 namespace PcPanel;
 
-/// <summary>The first start on this account: language, city or no weather, start with Windows.</summary>
+/// <summary>The first start on this account: language, city or no weather, start with Windows, look for new versions.</summary>
 internal sealed class FirstStart : Window
 {
     private readonly WeatherService weather = new();
@@ -40,7 +40,7 @@ internal sealed class FirstStart : Window
         Title = "PC Panel";
         FrameworkElement chosen = city is City c
             ? new DockPanel { LastChildFill = false, Children = { Label(c.Name, 15, true), Gap(Push(T("Choose another city"), () => { city = null; Build(); }), left: 14) } }
-            : Stack(8, Quiet(T("Search for your city and choose it, or go on without weather.")), CitySearch(weather, settings.Language, T("Name of the city"), found => { city = found; Build(); }, Math.Max(80, SystemParameters.WorkArea.Height - 460)));
+            : Stack(8, Quiet(T("Search for your city and choose it, or go on without weather.")), CitySearch(weather, settings.Language, T("Name of the city"), found => { city = found; Build(); }, Math.Max(80, SystemParameters.WorkArea.Height - 500)));
         Button show = Push(T("Show the panel"), () => Finish(true), "Primary");
         show.IsEnabled = city is not null;
         DockPanel.SetDock(show, Dock.Right);
@@ -50,7 +50,9 @@ internal sealed class FirstStart : Window
             Quiet(T("Two choices, then the panel is ready. Everything can be changed later in the settings.")),
             Choice(T("Language"), settings.Language, [("en", "English"), ("tr", "Türkçe")], v => { settings.Language = Texts.Language = v; Build(); }),
             Stack(8, Label(T("City for the weather"), 15, true), chosen),
-            Check(T("Start with Windows"), settings.StartWithWindows, v => settings.StartWithWindows = v),
+            Stack(0,
+                Check(T("Start with Windows"), settings.StartWithWindows, v => settings.StartWithWindows = v),
+                Check(T("Tell me about new versions"), settings.LookForUpdates, v => settings.LookForUpdates = v)),
             Gap(buttons, 8));
     }
 

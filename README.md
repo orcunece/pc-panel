@@ -127,8 +127,10 @@ Everything stays on your PC, with these exceptions:
   type into the city search. Without weather nothing is sent. A click on the weather
   opens the forecast for the same coordinates on [yr.no](https://www.yr.no) in your browser; you can change that in Sections.
 - New versions: once a day the panel opens the page of the newest release on GitHub. It sends nothing about your PC. You can
-  turn this off in the settings, About. The new version itself is downloaded from GitHub only when you click **Update now**.
+  turn this off at the first start and in the settings, About. The new version itself is downloaded from GitHub only when you click **Update now**.
 - PawnIO is downloaded from GitHub once, when you install the sensor part and it is missing.
+
+The setup program shows this too, behind **Privacy**.
 
 Like every page you open, these services see your IP address. Open-Meteo [writes](https://open-meteo.com/en/terms) that its logs can contain
 coordinates and are deleted after 90 days. When a program crashes, Windows itself may send a report to Microsoft; you choose that in the settings of Windows.
@@ -169,8 +171,9 @@ out\app\PcPanel.exe --pictures out\pictures
 out\app\PcPanel.exe --pictures out\pictures theme warning
 ```
 
-GitHub runs the tests and builds the setup program for each change (`.github/workflows/build.yml`). The same commit gives the same bytes, when the
-versions of .NET and Inno Setup and the times of the files are those of that file.
+GitHub runs the tests and builds the setup program for each change (`.github/workflows/build.yml`). The same commit gives the same
+files, when the versions of .NET and Inno Setup and the times of the files are those of that file. Only `PcPanel*.json` differ between Windows and
+Linux, in line ends and in the version numbers written there for some files of .NET.
 
 Both parts go into one folder and share .NET; the panel must be published last. The last commands draw the panel and its
 windows in many states with sample values, all of them or only those whose names start with the given words. `DesktopLayer.cs` keeps the panel above the desktop and below all windows, also

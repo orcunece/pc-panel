@@ -4,7 +4,9 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
-    <Product>PC Panel sensor service</Product>
+    <!-- The one .NET takes by itself has other line ends on Windows than on Linux. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyTitle>PC Panel sensor service</AssemblyTitle>
     <TieredPGO>false</TieredPGO>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>

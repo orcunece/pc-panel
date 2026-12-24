@@ -9,7 +9,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>panel.ico</ApplicationIcon>
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
-    <Product>PC Panel</Product>
+    <AssemblyTitle>PC Panel</AssemblyTitle>
     <TieredPGO>false</TieredPGO>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>

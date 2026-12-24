@@ -2,6 +2,11 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.15.1 (2026-12-24)
+- The setup program says what uses the internet. The text is behind "Privacy" on its page.
+- The first window has a switch for being told about new versions. Before, you could turn this off only in the settings.
+- Windows shows "PC Panel" and "PC Panel sensor service" as the names of the two programs, for example in Task Manager. Before, it showed the names of their files.
+
 ## 0.15.0 (2026-12-24)
 - The panel can update itself from the next version on: "Update now" in About downloads the new version, checks it and installs it. Windows asks once for your permission, then the panel comes back. Nothing is downloaded before you click.
 - Each version now carries a signature of its own. The panel installs only a file that has it and that is newer.

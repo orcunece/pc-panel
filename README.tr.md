@@ -127,8 +127,10 @@ Her şey bilgisayarında kalır, şunlar dışında:
   gönderir. Hava durumu kapalıysa hiçbir şey gönderilmez. Hava durumuna tıklayınca aynı koordinatların tahmini tarayıcında
   [yr.no](https://www.yr.no) sitesinde açılır; bunu Bölümler'de değiştirebilirsin.
 - Yeni sürüm: panel günde bir kez GitHub'daki en yeni sürümün sayfasını açar. Bilgisayarın hakkında bilgi göndermez. Bunu
-  ayarlarda Hakkında sayfasından kapatabilirsin. Yeni sürümün kendisi ancak **Şimdi güncelle** düğmesine tıklayınca GitHub'dan indirilir.
+  ilk açılışta ve ayarlarda Hakkında sayfasından kapatabilirsin. Yeni sürümün kendisi ancak **Şimdi güncelle** düğmesine tıklayınca GitHub'dan indirilir.
 - PawnIO, sensör parçasını kurarken bilgisayarda yoksa bir kez GitHub'dan indirilir.
+
+Kurulum programı da bunu **Gizlilik** bağlantısında gösterir.
 
 Açtığın her sayfada olduğu gibi bu servisler de IP adresini görür. Open-Meteo, kayıtlarında koordinat bulunabileceğini ve kayıtların 90 gün sonra silindiğini
 [yazıyor](https://open-meteo.com/en/terms). Bir program çökerse Windows'un kendisi Microsoft'a rapor gönderebilir; bunu Windows ayarlarında sen seçersin.
