@@ -2,6 +2,12 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.14.5 (2026-12-24)
+- A warning about a hard disk that you marked as seen comes back when the disk counts more bad sectors than before. Until now it came back only when the disk reported a failure.
+- "Copy diagnostics" names the bad sectors of hard disks.
+- The voltage of NVIDIA cards is shown.
+- The card of the memory has one switch in Sections. Before, there were two that did the same.
+
 ## 0.14.4 (2026-12-24)
 - Graphics of Intel are found now, inside the processor and as a separate card. Before, the panel had no graphics on such a PC, and a laptop with a second card could not change to them on battery.
 - "Copy diagnostics" names the cards Windows sees and says whether the PC runs on battery.

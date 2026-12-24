@@ -21,7 +21,7 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
     {
         public object? Last;
     }
-    private sealed class DiskState(Record record) { public readonly Record Record = record; public List<SensorValue> Values = []; public long Next, Good; public int Misses; public bool Ever; public readonly HealthReadings Health = new(); public string? Unit; }
+    private sealed class DiskState(Record record) { public readonly Record Record = record; public List<SensorValue> Values = []; public long Next, Good; public int Misses; public bool Ever; public readonly HealthReadings Health = new(); public readonly SectorReadings Sectors = new(); public string? Unit; }
     private readonly Dictionary<string, DiskState> disks = [];
     private readonly DiskSearch search = new();
     private Computer? computer;
@@ -44,6 +44,7 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
                 if (now >= next && now >= state.Next) ReadDisk(disk, id, state, failures, now);
                 values.Add(new SensorValue(id, "disk", "present", "Disk", 1, SensorMessage.Clean(h.Name), disk.Storage.DriveNumber));
                 values.AddRange(state.Values);
+                values.AddRange(state.Sectors.Settled.Select(s => new SensorValue($"{id}/sectors/{s.Key:x2}", "disk", "sectors", s.Key switch { DriveRecord.Reallocated => "Reallocated sectors", DriveRecord.Pending => "Pending sectors", _ => "Uncorrectable sectors" }, s.Value, SensorMessage.Clean(h.Name), disk.Storage.DriveNumber)));
                 if (state.Health.Settled != DriveHealth.Unknown)
                     values.Add(new SensorValue(id + ServicePicker.HealthPart + (state.Unit ??= HealthReadings.Unit(disk.Storage.SerialNumber, disk.Storage.Model ?? h.Name)), "disk", "health", "Health", (int)state.Health.Settled, SensorMessage.Clean(h.Name), disk.Storage.DriveNumber));
             }
@@ -82,7 +83,11 @@ internal sealed class SensorReader(Action<string> log) : IDisposable
         if (answered)
         {
             DriveHealth before = state.Health.Settled;
-            state.Health.Add(Health(state.Record));
+            DriveHealth reading = Health(state.Record);
+            state.Health.Add(reading);
+            // An unknown one is no new reading of the record, or no record at all.
+            if (reading != DriveHealth.Unknown && !disk.Storage.IsNVMe && !disk.Storage.IsSSD && state.Sectors.Add(DriveRecord.Sectors(Lines(state.Record))))
+                log($"{SensorMessage.Clean(disk.Name)}: more bad sectors{Counted(disk)}");
             if (state.Health.Settled != before) log($"{SensorMessage.Clean(disk.Name)}: health {state.Health.Settled}{Counted(disk)}");
         }
         if (read.Any(v => v is { Kind: "temperature", Value: > 0, Name: "Composite Temperature" or "Temperature" }))

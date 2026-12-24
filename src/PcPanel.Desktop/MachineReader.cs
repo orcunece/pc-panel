@@ -181,7 +181,7 @@ public sealed class MachineReader : IDisposable
             // The fans of a card may stand still; graphics inside the processor has none, but can say 0.
             Fan = c.Card.Kind == GpuKind.Separate ? turns : Real(turns),
             More = !more ? null : new Extra(c.Hardware.Sensors.Where(s => s.SensorType == SensorType.Load && s.Name.StartsWith("D3D Video Decode", StringComparison.Ordinal)).Select(s => (double?)s.Value).Max(),
-                Real(Get(SensorType.Clock, "GPU Memory")), Real(Get(SensorType.Voltage, "GPU Core"))),
+                Real(Get(SensorType.Clock, "GPU Memory")), Real(Get(SensorType.Voltage, "GPU Core", "GPU Core Voltage"))),
         };
     }
 

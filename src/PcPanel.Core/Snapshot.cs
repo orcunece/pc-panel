@@ -38,6 +38,8 @@ public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, 
     public bool Asked { get; init; }
     /// <summary>Percent of its life an SSD has left.</summary>
     public double? Life { get; init; }
+    /// <summary>Bad sectors of a hard disk; null when nobody counts them.</summary>
+    public double? Sectors { get; init; }
     /// <summary>Which drive it is, from <see cref="HealthReadings.Unit"/>: two letters can be on one.</summary>
     public string Unit { get; init; } = "";
     public string Model { get; init; } = "";

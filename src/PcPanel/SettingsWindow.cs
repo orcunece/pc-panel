@@ -476,7 +476,7 @@ internal sealed class SettingsWindow : Window
         ["cpu"] = [("cpugraph", "Graph")],
         ["gpu"] = [("gpugraph", "Graph")],
         ["power"] = [("powergraph", "Graph"), ("pwtoday", "Energy today")],
-        ["mem"] = [("ram", "Memory")],
+        ["mem"] = [],
         ["net"] = [("netgraph", "Graph"), ("netip", "Address")],
         ["disk"] = [("diskfree", "Free space"), ("disktemp", "Temperatures"), ("diskactive", "Activity")],
     };

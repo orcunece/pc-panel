@@ -2,6 +2,12 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.14.5 (2026-12-24)
+- "Gördüm" dediğin sabit disk uyarısı, diskteki bozuk sektör sayısı artınca yeniden geliyor. Önceden ancak disk arıza bildirince geliyordu.
+- "Tanı bilgisini kopyala" sabit disklerin bozuk sektörlerini de yazıyor.
+- NVIDIA kartlarının voltajı gösteriliyor.
+- Bellek kartının Bölümler'de tek düğmesi var. Önceden aynı işi yapan iki düğme vardı.
+
 ## 0.14.4 (2026-12-24)
 - Intel ekran kartları artık bulunuyor, işlemcinin içindeki de ayrı kart da. Önceden böyle bir bilgisayarda panelde ekran kartı görünmüyordu ve iki kartlı dizüstü pilde işlemcidekine geçemiyordu.
 - "Tanı bilgisini kopyala" Windows'un gördüğü ekran kartlarını yazıyor ve bilgisayarın pilde olup olmadığını söylüyor.

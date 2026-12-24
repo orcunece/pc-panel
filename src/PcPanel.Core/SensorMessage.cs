@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace PcPanel.Core;
 
 /// <param name="Part">cpu, board or disk.</param>
-/// <param name="Kind">temperature, fan, voltage, power (watts of the whole processor), life (percent left of an SSD), health (a number of <see cref="DriveHealth"/>) or present (a disk, also while it sleeps).</param>
+/// <param name="Kind">temperature, fan, voltage, power (watts of the whole processor), life (percent left of an SSD), sectors (bad ones of a hard disk, by kind), health (a number of <see cref="DriveHealth"/>) or present (a disk, also while it sleeps).</param>
 /// <param name="Disk">Number Windows gives the physical disk.</param>
 public sealed record SensorValue(string Id, string Part, string Kind, string Name, double Value, string Hardware = "", int? Disk = null);
 
@@ -120,6 +120,13 @@ public static class ServicePicker
         SensorValue? health = Of("health");
         string unit = health?.Id.LastIndexOf(HealthPart, StringComparison.Ordinal) is >= 0 and int at ? health.Id[(at + HealthPart.Length)..] : "";
         return (health?.Value is 1 or 2 or 3 ? (DriveHealth)(int)health.Value : DriveHealth.Unknown, Of("life")?.Value is >= 0 and <= 100 and double life ? life : null, unit);
+    }
+
+    /// <summary>All bad sectors of a hard disk together: one that waited and was replaced is no new one. Null when nobody counts them.</summary>
+    public static double? Sectors(IReadOnlyList<SensorValue> all, int? disk)
+    {
+        double[] counts = disk is null ? [] : [.. all.Where(s => s is { Part: "disk", Kind: "sectors", Value: >= 0 } && s.Disk == disk).Select(s => s.Value)];
+        return counts.Length > 0 ? counts.Sum() : null;
     }
 
     /// <summary>The service sees this disk, whether or not it says how it is.</summary>

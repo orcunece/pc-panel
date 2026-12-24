@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- The version of the panel, the sensor service and the setup program. -->
-    <Version>0.14.4</Version>
+    <Version>0.14.5</Version>
     <Copyright>Copyright (c) 2026 orcunece, MIT license</Copyright>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

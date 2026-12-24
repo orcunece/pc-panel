@@ -100,6 +100,10 @@ public sealed class Settings
     public bool WarnHealth { get; set; } = true;
     /// <summary>Drives whose first warning the person has seen: it comes back only when the drive gets worse.</summary>
     public HashSet<string> SeenHealth { get; set; } = [];
+    /// <summary>How many bad sectors such a drive had when its warning was seen. More of them mean that it got worse.</summary>
+    public Dictionary<string, double> SeenSectors { get; set; } = [];
+
+    public void ForgetSeen(string drive) { SeenHealth.Remove(drive); SeenSectors.Remove(drive); }
     /// <summary>Seconds a value must be below its limit without a break before its warning goes.</summary>
     public int WarningStays { get; set; } = 60;
     public int TopCpu { get; set; } = 3;
@@ -268,7 +272,7 @@ public sealed class Settings
         Settings mine = Clone();
         var s = new Settings
         {
-            Language = mine.Language, Fahrenheit = mine.Fahrenheit, PcFahrenheit = mine.PcFahrenheit, TwelveHours = mine.TwelveHours, Megabits = mine.Megabits, Display = mine.Display, OnBattery = mine.OnBattery, Opens = mine.Opens, Cities = mine.Cities, DetailsOpen = mine.DetailsOpen && mine.Shows("more"), SeenHealth = mine.SeenHealth,
+            Language = mine.Language, Fahrenheit = mine.Fahrenheit, PcFahrenheit = mine.PcFahrenheit, TwelveHours = mine.TwelveHours, Megabits = mine.Megabits, Display = mine.Display, OnBattery = mine.OnBattery, Opens = mine.Opens, Cities = mine.Cities, DetailsOpen = mine.DetailsOpen && mine.Shows("more"), SeenHealth = mine.SeenHealth, SeenSectors = mine.SeenSectors,
             CpuSensor = mine.CpuSensor, FanSensor = mine.FanSensor, GraphicsCard = mine.GraphicsCard, GpuNumber = mine.GpuNumber, UseAida = mine.UseAida, KnownAida = mine.KnownAida,
             MainAdapter = mine.MainAdapter, VpnAdapter = mine.VpnAdapter, KnownVpn = mine.KnownVpn, VpnUsed = mine.VpnUsed, AdapterOrder = mine.AdapterOrder,
             DriveOrder = mine.DriveOrder, DriveKinds = mine.DriveKinds, DriveSensors = mine.DriveSensors,
@@ -303,7 +307,10 @@ public sealed class Settings
         if (!Enum.IsDefined(OnBattery)) OnBattery = PcPanel.Core.OnBattery.Inside;
         Opens = new((Opens ?? []).Where(o => ClickTargets.Valid(o.Key, o.Value)));
         Hidden = [.. (Hidden ?? []).Where(id => id is not null)];
-        SeenHealth ??= [];
+        // The memory had two switches for its card: the one of the section stays.
+        if (Hidden.Remove("ram")) Hidden.Add("mem");
+        SeenHealth = [.. (SeenHealth ?? []).Where(id => id is not null)];
+        SeenSectors = new((SeenSectors ?? []).Where(s => SeenHealth.Contains(s.Key) && s.Value >= 0));
         Order = Complete(Order, SectionIds);
         AdapterOrder = Complete(AdapterOrder, AdapterIds);
         CpuOrder = Complete(CpuOrder, CardValues.Cpu);

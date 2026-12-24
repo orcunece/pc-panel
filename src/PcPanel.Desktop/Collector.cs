@@ -279,7 +279,7 @@ public sealed class Collector : IDisposable
         DriveInfoLine Well(Drives.Volume v, DriveInfoLine line)
         {
             (DriveHealth health, double? life, string unit) = ServicePicker.Health(measured, v.Disk);
-            return line with { Health = health, Asked = ServicePicker.Sees(measured, v.Disk), Life = v.Kind == DriveKind.Ssd ? life : null, Unit = unit, Model = v.Model };
+            return line with { Health = health, Asked = ServicePicker.Sees(measured, v.Disk), Life = v.Kind == DriveKind.Ssd ? life : null, Sectors = ServicePicker.Sectors(measured, v.Disk), Unit = unit, Model = v.Model };
         }
 
         static string? Own(OwnUse.Part? p) => p is OwnUse.Part use ? (use.Cpu is double share ? Format.Percent2(share) : Format.None) + " · " + (use.Bytes is long bytes ? Format.Number(bytes / 1048576.0) + " MB" : Format.None) : null;

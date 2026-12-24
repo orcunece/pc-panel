@@ -886,7 +886,6 @@ internal sealed class PanelView
 
     private FrameworkElement? Memory()
     {
-        if (!settings.Shows("ram")) return null;
         double? Share() => Snapshot.Percent(data.MemoryUsed, data.MemoryTotal);
         FrameworkElement head = Row(8, 1, Icon("mem", look.Icon), Opens(Title(T("Memory")), "mem"), Small(() => data.MemoryTotal > 0 ? string.Format(T("{0} / {1} GB"), Format.Gigabytes(data.MemoryUsed), Format.Gigabytes(data.MemoryTotal)) : "", look.Dim),
             At(Head(() => Format.Number(Share()), "%", () => look.For(state["mem"], look.Text)), left: 6));

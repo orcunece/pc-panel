@@ -138,7 +138,7 @@ public sealed class Assessor
 
         if (settings.Shows("cpu")) Check("cpu", IssueKind.Temperature, "cpu", s.CpuTemperature, "cpu", 3);
         if (settings.Shows("gpu")) Check("gpu", IssueKind.Temperature, "gpu", s.GpuTemperature, "gpu", 3);
-        if (settings.Shows("mem") && settings.Shows("ram")) Check("mem", IssueKind.Space, "mem", Snapshot.Percent(s.MemoryUsed, s.MemoryTotal), "mem", 1);
+        if (settings.Shows("mem")) Check("mem", IssueKind.Space, "mem", Snapshot.Percent(s.MemoryUsed, s.MemoryTotal), "mem", 1);
         if (settings.Shows("gpu") && settings.Shows("vram")) Check("vram", IssueKind.Space, "vram", Snapshot.Percent(s.VideoUsed, s.VideoTotal), "mem", 1);
         var warned = new HashSet<string>();
         foreach (DriveInfoLine d in s.Drives)
@@ -152,7 +152,10 @@ public sealed class Assessor
             // Someone who hides a drive from the panel still wants to know that it fails.
             string key = HealthKey(d);
             DriveHealth settled = health.Update(key, d.Health, now, stays);
-            if (settled == DriveHealth.Good) settings.SeenHealth.Remove(key);
+            if (settled == DriveHealth.Good) settings.ForgetSeen(key);
+            // The number is noted at the first look after the click; an older file has none yet.
+            else if (d.Sectors is double sectors && settings.SeenHealth.Contains(key) && sectors > settings.SeenSectors.GetValueOrDefault(key, double.MaxValue)) settings.ForgetSeen(key);
+            else if (d.Sectors is double first && settings.SeenHealth.Contains(key)) settings.SeenSectors.TryAdd(key, first);
             Level level = settled switch { DriveHealth.Bad => Level.Red, DriveHealth.Caution => Level.Amber, _ => Level.Ok };
             levels["health:" + d.Letter] = level;
             if (level == Level.Ok || !settings.WarnHealth || (level == Level.Amber && settings.SeenHealth.Contains(key))) continue;

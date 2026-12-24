@@ -15,6 +15,10 @@ public static class DriveRecord
 {
     public const byte Reallocated = 0x05, Pending = 0xC5, Uncorrectable = 0xC6;
 
+    /// <summary>The bad sectors of a hard disk by the line that counts them. What the disk does not count (all bits set) is missing.</summary>
+    public static IReadOnlyDictionary<byte, uint> Sectors(IEnumerable<RecordLine> lines) =>
+        lines.Where(l => l.Id is Reallocated or Pending or Uncorrectable && l.Raw != uint.MaxValue).DistinctBy(l => l.Id).ToDictionary(l => l.Id, l => l.Raw);
+
     /// <summary>Lines of a hard disk whose threshold means a failure. Temperatures are not among them: they have a warning of their own.</summary>
     private static bool Tells(byte id) => id is (>= 0x01 and <= 0x0D) or 0x16 or (>= 0xBB and <= 0xBD) or (>= 0xBF and <= 0xC1) or (>= 0xC3 and <= 0xD1) or 0xD3 or 0xD4 or (>= 0xDC and <= 0xE4) or 0xE6 or 0xE7 or 0xF0 or 0xFA or 0xFE;
 
@@ -38,8 +42,32 @@ public static class DriveRecord
         if (judged.Any(l => l.Value < l.Threshold)) return DriveHealth.Bad;
         // What an SSD counts there differs from maker to maker: only its thresholds are clear.
         if (ssd) return judged.Length > 0 ? DriveHealth.Good : DriveHealth.Unknown;
-        // All bits set: the disk does not count this.
-        RecordLine[] sectors = [.. lines.Where(l => l.Id is Reallocated or Pending or Uncorrectable && l.Raw != uint.MaxValue)];
-        return sectors.Length == 0 ? DriveHealth.Unknown : sectors.Any(l => l.Raw > 0) ? DriveHealth.Caution : DriveHealth.Good;
+        IReadOnlyDictionary<byte, uint> sectors = Sectors(lines);
+        return sectors.Count == 0 ? DriveHealth.Unknown : sectors.Values.Any(n => n > 0) ? DriveHealth.Caution : DriveHealth.Good;
+    }
+}
+
+/// <summary>Settles the counts of bad sectors in the service: another number counts after two new readings in a row on the same side of the old one, so one wrong reading, too high or too low, warns nobody.</summary>
+public sealed class SectorReadings
+{
+    private IReadOnlyDictionary<byte, uint> last = new Dictionary<byte, uint>();
+
+    public IReadOnlyDictionary<byte, uint> Settled { get; private set; } = new Dictionary<byte, uint>();
+
+    /// <returns>Whether a count that was known before is higher now.</returns>
+    public bool Add(IReadOnlyDictionary<byte, uint> reading)
+    {
+        var now = new Dictionary<byte, uint>(Settled);
+        bool more = false;
+        foreach ((byte id, uint count) in reading)
+        {
+            if (!last.TryGetValue(id, out uint one)) continue;
+            (uint low, uint high) = (Math.Min(one, count), Math.Max(one, count));
+            if (!now.TryGetValue(id, out uint before)) now[id] = low;
+            else if (low > before) (now[id], more) = (low, true);
+            else if (high < before) now[id] = high;
+        }
+        (last, Settled) = (reading, now);
+        return more;
     }
 }

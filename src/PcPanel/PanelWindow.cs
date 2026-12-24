@@ -159,10 +159,10 @@ internal sealed class PanelWindow : Window
     private void Redraw()
     {
         // Warnings count the time also while nobody looks.
-        int seenDrives = Settings.SeenHealth.Count;
+        (int, int) seenDrives = (Settings.SeenHealth.Count, Settings.SeenSectors.Count);
         Assessment state = assessor.Assess(snapshot, Settings, collector.Elapsed);
-        // A drive that is fine again is taken off the list of those the person has seen.
-        if (Settings.SeenHealth.Count != seenDrives) SaveSoon();
+        // A drive that is fine again or got worse is taken off the list of those the person has seen.
+        if ((Settings.SeenHealth.Count, Settings.SeenSectors.Count) != seenDrives) SaveSoon();
         NoteWarnings(state);
         if (seen && view.Show(snapshot, state)) layer.Place();
     }

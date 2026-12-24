@@ -268,7 +268,7 @@ public class SettingsTests
         Theme = "Dusk", Colors = new() { ["up"] = "#ff00ff" }, Background = "#112233", GraphHeight = 60, Opacity = 80, Spacing = 10, Corner = 6, Font = "Verdana",
         GraphStyle = GraphStyle.Solid, Icons = false, TooTall = WhenTooTall.Scroll, PerDisplay = false, Edge = ScreenEdge.Left, Fahrenheit = true, RefreshSeconds = 2,
         Layer = PanelLayer.AlwaysOnTop, Language = "tr", ForecastDays = 3, Cities = [new() { Name = "Paris", Short = "PAR", Latitude = 48.8, Longitude = 2.3, TimeZone = "Europe/Paris" }],
-        StartWithWindows = false, LookForUpdates = false, LockPosition = false, Clicks = false, WarnVpn = true, WarnHealth = false, SeenHealth = ["a1"], WarningStays = 10,
+        StartWithWindows = false, LookForUpdates = false, LockPosition = false, Clicks = false, WarnVpn = true, WarnHealth = false, SeenHealth = ["a1"], SeenSectors = new() { ["a1"] = 16 }, WarningStays = 10,
         TopCpu = 5, TopMemory = 1, DetailsOpen = true, Hidden = ["cpu", "nic:wifi", "drv:D"], Order = ["mem", "weather", "cpu", "gpu", "power", "net", "disk", "more"],
         AdapterOrder = ["vpn", "eth", "ts", "wsl", "wifi", "wwan"], MainAdapter = "Ethernet 2", VpnAdapter = "Tunnel", KnownVpn = "Tunnel", VpnUsed = true, DriveOrder = ["D", "C"],
         DriveKinds = new() { ["D"] = DriveKind.Hdd }, DriveSensors = new() { ["D"] = "Sample disk" }, CpuSensor = "/cpu/0", FanSensor = "/fan/1", GraphicsCard = "Sample card",
@@ -284,7 +284,7 @@ public class SettingsTests
     {
         Dictionary<string, string> before = Values(Changed()), usual = Values(new Settings()), after = Values(Changed().Reset());
         Assert.DoesNotContain(before.Keys, k => before[k] == usual[k]);
-        string[] kept = ["Language", "Fahrenheit", "PcFahrenheit", "TwelveHours", "Megabits", "Display", "OnBattery", "Opens", "Cities", "DetailsOpen", "SeenHealth", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "VpnUsed", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
+        string[] kept = ["Language", "Fahrenheit", "PcFahrenheit", "TwelveHours", "Megabits", "Display", "OnBattery", "Opens", "Cities", "DetailsOpen", "SeenHealth", "SeenSectors", "CpuSensor", "FanSensor", "GraphicsCard", "GpuNumber", "UseAida", "KnownAida", "MainAdapter", "VpnAdapter", "KnownVpn", "VpnUsed", "AdapterOrder", "DriveOrder", "DriveKinds", "DriveSensors"];
         foreach (string k in before.Keys.Where(k => k != "Hidden")) Assert.Equal((k, kept.Contains(k) ? before[k] : usual[k]), (k, after[k]));
         // Hidden networks and drives stay hidden, hidden sections and rows come back.
         Assert.Equal(["drv:D", "extip", "nic:wifi", "seconds"], Changed().Reset().Hidden.Order(StringComparer.Ordinal));
@@ -1059,6 +1059,40 @@ public class HealthTests
     }
 
     [Fact]
+    public void More_bad_sectors_bring_a_seen_warning_back()
+    {
+        var a = new Assessor(); var s = new Settings();
+        int Issues(double? sectors, double at) => a.Assess(With(Drive(DriveHealth.Caution) with { Sectors = sectors }), s, S(at)).Issues.Count;
+        Assert.Equal(1, Issues(16, 0));
+        Assert.Empty(s.SeenSectors);
+        s.SeenHealth.Add("u1");
+        Assert.Equal((0, 0), (Issues(null, 1), Issues(16, 2)));
+        s = Settings.FromJson(s.ToJson());
+        Assert.Equal(16, s.SeenSectors["u1"]);
+        // Fewer are possible, a pending one can be read again: the number of the click stays.
+        Assert.Equal((0, 0, 0), (Issues(12, 3), Issues(16, 4), Issues(null, 5)));
+        Assert.Equal((1, 1), (Issues(17, 6), Issues(17, 7)));
+        Assert.Equal((0, 0), (s.SeenHealth.Count, s.SeenSectors.Count));
+        // Seen once more: from now on 17 is known.
+        s.SeenHealth.Add("u1");
+        Assert.Equal((0, 0, 1), (Issues(17, 8), Issues(17, 9), Issues(18, 10)));
+    }
+
+    [Fact]
+    public void Sectors_come_from_the_service()
+    {
+        SensorMessage m = SensorMessage.FromJson(new SensorMessage("1", null, [new("/h/0/sectors/05", "disk", "sectors", "Reallocated sectors", 16, "Example", 1), new("/h/0/sectors/c5", "disk", "sectors", "Pending sectors", 2, "Example", 1), new("/n/0/l", "disk", "life", "Life", 98, "Example", 2)]).ToJson())!;
+        Assert.Equal((18.0, null, null), (ServicePicker.Sectors(m.Sensors, 1), ServicePicker.Sectors(m.Sensors, 2), ServicePicker.Sectors(m.Sensors, null)));
+    }
+
+    [Theory] [InlineData("[\"ram\"]", false)] [InlineData("[]", true)] [InlineData("[\"mem\"]", false)]
+    public void The_old_second_switch_of_the_memory_hides_its_section(string hidden, bool shown)
+    {
+        Settings s = Settings.FromJson($$"""{"Look":2,"Hidden":{{hidden}}}""");
+        Assert.Equal((shown, true), (s.Shows("mem"), s.Shows("ram")));
+    }
+
+    [Fact]
     public void The_serial_number_is_not_told()
     {
         string unit = HealthReadings.Unit("S6B0NL0T9", "Example SSD");
@@ -1083,6 +1117,30 @@ public class DriveRecordTests
     // A healthy hard disk: errors, spin-up, reallocated, hours, temperature of the air, temperature, pending, uncorrectable.
     static RecordLine[] Disk(uint reallocated = 0, uint pending = 0, uint uncorrectable = 0, byte value = 200) =>
         [new(0x01, 200, 51, 0), new(0x03, 180, 21, 7900), new(0x05, value, 140, reallocated), new(0x09, 45, 0, 40000), new(0xBE, 40, 45, 60), new(0xC2, 30, 45, 50), new(0xC5, 200, 0, pending), new(0xC6, 100, 0, uncorrectable)];
+
+    [Fact]
+    public void A_count_of_sectors_needs_two_readings()
+    {
+        var r = new SectorReadings();
+        (bool, uint?) Read(uint n) => (r.Add(DriveRecord.Sectors(Disk(reallocated: n))), r.Settled.TryGetValue(DriveRecord.Reallocated, out uint now) ? now : null);
+        Assert.Equal((false, null), Read(16));
+        Assert.Equal((false, 16u), Read(16));
+        // One wrong reading changes nothing, a number that keeps growing is followed.
+        Assert.Equal((false, 16u), Read(9000));
+        Assert.Equal((false, 16u), Read(16));
+        Assert.Equal((false, 16u), Read(17));
+        Assert.Equal((true, 17u), Read(20));
+        Assert.Equal((true, 20u), Read(20));
+        // One that is too low neither: otherwise the right number after it would look like more.
+        Assert.Equal((false, 20u), Read(2));
+        Assert.Equal((false, 20u), Read(20));
+        Assert.Equal((false, 20u), Read(19));
+        Assert.Equal((false, 19u), Read(18));
+    }
+
+    [Fact]
+    public void Sectors_the_disk_does_not_count_are_missing() =>
+        Assert.Equal([DriveRecord.Pending], DriveRecord.Sectors([new(0x05, 100, 0, uint.MaxValue), new(0xC5, 100, 0, 3), new(0x09, 1, 0, 86000)]).Keys);
 
     [Fact]
     public void Bad_sectors_are_a_caution_and_a_threshold_a_failure()
