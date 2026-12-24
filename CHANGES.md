@@ -2,6 +2,10 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.14.4 (2026-12-24)
+- Graphics of Intel are found now, inside the processor and as a separate card. Before, the panel had no graphics on such a PC, and a laptop with a second card could not change to them on battery.
+- "Copy diagnostics" names the cards Windows sees and says whether the PC runs on battery.
+
 ## 0.14.3 (2026-12-23)
 - The lists in the settings open again after a visit to the page Weather. Before, they stayed shut until the window was closed.
 - A disk that gives no answer at the start is looked for again. Before, it had no temperature until the sensor service started anew.

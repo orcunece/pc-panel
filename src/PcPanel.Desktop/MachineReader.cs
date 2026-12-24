@@ -39,7 +39,7 @@ public sealed class MachineReader : IDisposable
     private GraphicsKernel? kernel;
     private Computer? computer;
     private (IHardware Hardware, Card Card, string WindowsName)[] cards = [];
-    private volatile IReadOnlyList<Card> known = [];
+    private volatile IReadOnlyList<Card> known = [], named = [];
     private volatile Processor? processor;
     private volatile Graphics? graphics;
     private TimeSpan openedAt = TimeSpan.MinValue;
@@ -50,6 +50,8 @@ public sealed class MachineReader : IDisposable
     public MachineReader(Action<string> log) => this.log = log;
 
     public IReadOnlyList<Card> Cards => known;
+    /// <summary>What Windows itself names, also cards the sensor library does not find.</summary>
+    public IReadOnlyList<Card> WindowsCards => named;
     /// <summary>On battery: there is a separate card, and it is left alone.</summary>
     public bool Resting => resting;
     private volatile bool resting;
@@ -113,11 +115,22 @@ public sealed class MachineReader : IDisposable
         // Without the help of Windows the driver of the card still gives most values.
         try { kernel = new GraphicsKernel(); }
         catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException) { log("Windows gives no graphics values: " + e.Message); }
+        named = [.. (kernel?.Cards ?? []).Select(c => new Card(c.Name, c.Kind))];
         computer = new Computer();
         computer.Open();
         // Graphics only: this part of the library works through the driver of the card and needs no rights.
-        computer.IsGpuEnabled = true;
-        IHardware[] found = [.. computer.Hardware];
+        // Cards of Intel are found only while the processor part is on. Its values come from elsewhere, so it goes again at once.
+        bool processorPart = GraphicsPicker.NeedsProcessor((kernel?.Cards ?? []).Select(c => c.Maker));
+        if (processorPart)
+            try { computer.IsCpuEnabled = true; }
+            catch (Exception e) { log("no graphics of Intel, the processor part does not start: " + e.Message); }
+        try { computer.IsGpuEnabled = true; }
+        // The part of Intel comes last: when it fails, the cards found before stay. With none at all the caller tries again later.
+        catch (Exception e) when (processorPart && computer.Hardware.Any(IsGraphics)) { log("no graphics of Intel: " + e.Message); }
+        if (processorPart)
+            try { computer.IsCpuEnabled = false; }
+            catch (Exception e) { log("processor part not closed: " + e.Message); }
+        IHardware[] found = [.. computer.Hardware.Where(IsGraphics)];
         string[] names = GraphicsPicker.Names(found.Select(h => h.Name.Trim()));
         cards = [.. found.Select((h, i) =>
         {
@@ -129,6 +142,8 @@ public sealed class MachineReader : IDisposable
         known = [.. cards.Select(c => c.Card)];
         log("graphics: " + (known.Count == 0 ? "none" : string.Join(", ", known.Select(c => $"{c.Name} ({c.Kind})"))));
     }
+
+    private static bool IsGraphics(IHardware h) => h.HardwareType is HardwareType.GpuAmd or HardwareType.GpuNvidia or HardwareType.GpuIntel;
 
     private static bool SameName(string a, string b) => a.Trim().Length > 0 && (a.Contains(b.Trim(), StringComparison.OrdinalIgnoreCase) || b.Contains(a.Trim(), StringComparison.OrdinalIgnoreCase));
 

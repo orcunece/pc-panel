@@ -80,6 +80,8 @@ public sealed class Collector : IDisposable
 
     /// <summary>Names of the cards; without a graphics driver that answers, the numbers of AIDA64.</summary>
     public IReadOnlyList<string> GraphicsCards => sample is null ? [.. machine.Cards.Select(c => c.Name)] : ["Example Graphics"];
+    /// <summary>For the diagnostics: the cards Windows names, and whether each sits inside the processor.</summary>
+    public IReadOnlyList<MachineReader.Card> WindowsCards => sample is null ? machine.WindowsCards : [new("Example Graphics", GpuKind.Separate)];
     /// <summary>The graphics inside the processor of a laptop that also has a separate card; null on every other PC.</summary>
     public string? CardInside => sample is not null ? SampleInside : SystemInfo.Battery().Has && machine.Cards.Any(c => c.Kind == GpuKind.Separate) ? machine.Cards.FirstOrDefault(c => c.Kind == GpuKind.Integrated)?.Name : null;
     public string? SampleInside { get; set; }

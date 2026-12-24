@@ -2,6 +2,10 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.14.4 (2026-12-24)
+- Intel ekran kartları artık bulunuyor, işlemcinin içindeki de ayrı kart da. Önceden böyle bir bilgisayarda panelde ekran kartı görünmüyordu ve iki kartlı dizüstü pilde işlemcidekine geçemiyordu.
+- "Tanı bilgisini kopyala" Windows'un gördüğü ekran kartlarını yazıyor ve bilgisayarın pilde olup olmadığını söylüyor.
+
 ## 0.14.3 (2026-12-23)
 - Ayarlardaki açılır listeler Hava durumu sayfasına girdikten sonra da açılıyor. Önceden pencere kapanana kadar açılmıyordu.
 - Başlangıçta yanıt vermeyen disk yeniden aranıyor. Önceden sensör servisi yeniden başlayana kadar sıcaklığı görünmüyordu.

@@ -120,6 +120,13 @@ public sealed class EnergyDay
 
 public static class GraphicsPicker
 {
+    /// <summary>
+    /// The sensor library looks for graphics of Intel, also separate cards, only while its processor part is on.
+    /// It costs a moment at the start, so it is turned on only where Windows sees such a card.
+    /// </summary>
+    /// <param name="makers">PCI numbers of the makers of all cards.</param>
+    public static bool NeedsProcessor(IEnumerable<uint> makers) => makers.Contains(0x8086u);
+
     /// <summary>Two cards of the same model get a number.</summary>
     public static string[] Names(IEnumerable<string> names)
     {

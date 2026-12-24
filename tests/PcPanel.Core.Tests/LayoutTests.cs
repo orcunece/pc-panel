@@ -233,6 +233,15 @@ public class HabitTests
     }
 
     [Fact]
+    public void Only_a_card_of_Intel_needs_the_processor_part()
+    {
+        Assert.True(GraphicsPicker.NeedsProcessor([0x8086]));
+        Assert.True(GraphicsPicker.NeedsProcessor([0x10DE, 0x8086]));
+        Assert.False(GraphicsPicker.NeedsProcessor([0x1002, 0x10DE]));
+        Assert.False(GraphicsPicker.NeedsProcessor([]));
+    }
+
+    [Fact]
     public void On_battery_the_separate_card_rests()
     {
         (string, GpuKind)[] laptop = [("Iris Xe", GpuKind.Integrated), ("RTX", GpuKind.Separate)], desktop = [("RTX", GpuKind.Separate)];

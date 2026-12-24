@@ -22,7 +22,8 @@ public sealed unsafe class GraphicsKernel : IDisposable
     [DllImport("dxgi.dll")] private static extern int CreateDXGIFactory1(Guid* id, nint* factory);
     [DllImport("d3d11.dll")] private static extern int D3D11CreateDevice(nint adapter, int driver, nint software, uint flags, int* levels, uint count, uint sdk, nint* device, int* level, nint* context);
 
-    public sealed record Card(string Name, GpuKind Kind);
+    /// <param name="Maker">PCI number of the maker.</param>
+    public sealed record Card(string Name, GpuKind Kind, uint Maker);
 
     private readonly List<(uint Handle, string Name)> adapters = [];
     private readonly Dictionary<uint, uint> nodeSizes = [];
@@ -63,7 +64,7 @@ public sealed unsafe class GraphicsKernel : IDisposable
             bool described = ((delegate* unmanaged<nint, Description*, int>)Slot(adapter, 10))(adapter, &d) >= 0;
             const uint SoftwareCard = 2;
             if (described && (d.Flags & SoftwareCard) == 0 && names.TryAdd(Luid(d.LuidLow, d.LuidHigh), new string(d.Name)))
-                cards.Add(new Card(new string(d.Name), KindOf(adapter)));
+                cards.Add(new Card(new string(d.Name), KindOf(adapter), d.Vendor));
             Release(adapter);
         }
         Release(factory);
