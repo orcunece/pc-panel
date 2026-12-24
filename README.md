@@ -169,6 +169,9 @@ out\app\PcPanel.exe --pictures out\pictures
 out\app\PcPanel.exe --pictures out\pictures theme warning
 ```
 
+GitHub runs the tests and builds the setup program for each change (`.github/workflows/build.yml`). The same commit gives the same bytes, when the
+versions of .NET and Inno Setup and the times of the files are those of that file.
+
 Both parts go into one folder and share .NET; the panel must be published last. The last commands draw the panel and its
 windows in many states with sample values, all of them or only those whose names start with the given words. `DesktopLayer.cs` keeps the panel above the desktop and below all windows, also
 after Win+D.

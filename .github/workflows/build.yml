@@ -1,0 +1,89 @@
+# Runs the tests and builds the setup program, as a file of the run. It publishes nothing and needs no secrets.
+# The same commit gives the same bytes on another PC: same versions below, times of the files from the commit, see PathMap in Directory.Build.props.
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+  DOTNET_SDK: 10.0.116
+  INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+  INNO_SHA256: 8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # In a folder of its own: otherwise the newest SDK of the machine is used, with another .NET inside.
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: ${{ env.DOTNET_SDK }}
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}\dotnet
+
+      - name: Test
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ((dotnet --version) -ne $env:DOTNET_SDK) { throw "Wrong SDK: $(dotnet --version)" }
+          dotnet test tests/PcPanel.Core.Tests
+
+      # The panel last: files that both have come from it.
+      - name: Publish
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet publish src/PcPanel.Sensors -c Release --self-contained true -o out/app
+          dotnet publish src/PcPanel -c Release --self-contained true -o out/app
+
+      - name: Install Inno Setup
+        run: |
+          $file = "$env:RUNNER_TEMP\innosetup.exe"
+          Invoke-WebRequest $env:INNO_URL -OutFile $file
+          if ((Get-FileHash $file).Hash -ne $env:INNO_SHA256) { throw "Inno Setup is not the expected file" }
+          $setup = Start-Process $file "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$env:RUNNER_TEMP\inno`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Inno Setup: exit code $($setup.ExitCode)" }
+
+      - name: Build the setup program
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $time = [DateTimeOffset]::Parse((git log -1 --format=%cI)).UtcDateTime
+          Get-ChildItem out/app, setup, LICENSE, THIRD-PARTY.md -Recurse -File | ForEach-Object { $_.LastWriteTimeUtc = $time }
+          & "$env:RUNNER_TEMP\inno\ISCC.exe" /Q setup\PcPanel.iss
+
+      - name: Write the SHA-256 of all files
+        run: |
+          $root = (Resolve-Path out).Path
+          $sums = Get-ChildItem out -Recurse -File | ForEach-Object {
+            (Get-FileHash $_.FullName).Hash.ToLower() + "  " + [IO.Path]::GetRelativePath($root, $_.FullName).Replace("\", "/")
+          }
+          $sums | Set-Content out/SHA256SUMS
+          $sums | Select-String "PcPanel-Setup" -Raw | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PcPanel-Setup
+          path: |
+            out/PcPanel-Setup-*.exe
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14

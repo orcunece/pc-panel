@@ -11,6 +11,8 @@
     <DebugType>none</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <InvariantGlobalization>false</InvariantGlobalization>
+    <!-- The folder of the build must not get into the files: the same commit gives the same files on every PC. -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <!-- A variable of the person (DOTNET_STARTUP_HOOKS) must not load code into the part that runs as administrator. -->
     <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
