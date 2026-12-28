@@ -25,6 +25,7 @@ internal sealed class PanelView
         ("hour", "hour", "Last hour"),
         ("busiest", "cpu", "Busiest core"), ("cpumax", "cpu", "Highest temperature"), ("threads", "cpu", "Cores, threads"), ("cpuboard", "cpu", "Board sensor"), ("mult", "cpu", "Multiplier"), ("fsb", "cpu", "FSB"), ("vcore", "cpu", "Core voltage"), ("vid", "cpu", "VID"), ("board", "cpu", "Motherboard"), ("aux", "cpu", "Aux"),
         ("gpumax", "gpu", "Highest temperature"), ("gpu2", "gpu", "Second temperature"), ("gpuvideo", "gpu", "Video playback"), ("gpumclk", "gpu", "Memory clock"), ("gpuvolt", "gpu", "Voltage"), ("gpudyn", "gpu", "Shared memory"), ("driver", "gpu", "Driver"),
+        ("bathealth", "battery", "Health"), ("batcycles", "battery", "Charge cycles"),
         ("week", "week", "Energy, last 7 days"),
         ("mspd", "mem", "Type"), ("memmods", "mem", "Modules"), ("free", "mem", "Free memory"), ("virt", "mem", "Virtual memory"), ("mclk", "mem", "Speed"), ("ratio", "mem", "DRAM:FSB ratio"), ("tim", "mem", "Timings"),
         ("link", "net", "Link speed"), ("vpnip", "net", "VPN address"), ("extip", "net", "External IP"),
@@ -34,7 +35,7 @@ internal sealed class PanelView
 
     public static string SectionName(string id) => id switch
     {
-        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "own" => "PC Panel", "hour" => T("Last hour"), "week" => T("Energy, last 7 days"), _ => T("Details"),
+        "head" => T("Clock and mascot"), "weather" => T("Weather"), "cpu" => T("Processor"), "gpu" => T("Graphics"), "mem" => T("Memory"), "net" => T("Network"), "disk" => T("Drives"), "power" => T("Power"), "battery" => T("Battery"), "own" => "PC Panel", "hour" => T("Last hour"), "week" => T("Energy, last 7 days"), _ => T("Details"),
     };
 
     private readonly PanelActions actions;
@@ -180,7 +181,7 @@ internal sealed class PanelView
 
     /// <summary>Everything that changes which parts exist.</summary>
     private string Key() => string.Join('|', LayoutKey(), issuesOpen, state.Issues.Count switch { 0 => 0, 1 => 1, _ => 2 }, state.Issues.FirstOrDefault()?.Kind, state.Issues.FirstOrDefault() is { Kind: IssueKind.Health } ill ? ill.Level + ill.Subject : "",
-        issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject + (i.Kind == IssueKind.Health ? i.Level : null))) : "", settings.DetailsOpen, HealthKey(data.Drives), data.Details.GetValueOrDefault("memmods"), HasWeek);
+        issuesOpen ? string.Join(',', state.Issues.Select(i => i.Kind + i.Subject + (i.Kind == IssueKind.Health ? i.Level : null))) : "", settings.DetailsOpen, data.Battery is { State: not BatteryState.Draining }, HealthKey(data.Drives), data.Details.GetValueOrDefault("memmods"), HasWeek);
 
     /// <summary>The health of the drives has colors and rows of its own.</summary>
     private string HealthKey(IReadOnlyList<DriveInfoLine> all) => string.Join(',', Shown(all).Select(d => $"{state["health:" + d.Letter]}" + (d.Health != DriveHealth.Unknown) + d.Asked));
@@ -190,7 +191,7 @@ internal sealed class PanelView
     {
         // Hidden weather is not asked for either.
         WeatherService.State w = settings.Shows("weather") ? weather(settings.Cities[city]) : new(null, false);
-        return string.Join('|', revision, data.NewVersion,
+        return string.Join('|', revision, data.NewVersion, data.Battery is null,
             string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name + a.Route + a.Best)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null))), data.CpuName, data.GpuName,
             string.Join(',', data.Absent.Order()), data.GpuSecondName, data.VideoTotal is null, data.TopCpu.Count > 0, Math.Min(data.TopMemory.Count, settings.TopMemory), city, w.Report?.Fetched.UtcTicks, w.Failed, w.Report is null ? w.Tried : null, Today(settings.Cities[city]));
     }
@@ -399,7 +400,7 @@ internal sealed class PanelView
             FrameworkElement? row = ids switch
             {
                 ["cpu", "gpu"] or ["gpu", "cpu"] => Pair(ids[0] == "gpu"),
-                ["weather"] => Weather(), ["cpu"] => Cpu(true), ["gpu"] => Gpu(true), ["mem"] => Memory(), ["power"] => PowerPart(), ["net"] => Network(), ["disk"] => DriveList(), _ => null,
+                ["weather"] => Weather(), ["cpu"] => Cpu(true), ["gpu"] => Gpu(true), ["mem"] => Memory(), ["battery"] => Battery(), ["power"] => PowerPart(), ["net"] => Network(), ["disk"] => DriveList(), _ => null,
             };
             if (row is null) continue;
             list.Children.Add(At(row, top: list.Children.Count > 0 ? settings.Spacing : 0));
@@ -498,6 +499,7 @@ internal sealed class PanelView
         {
             case IssueKind.Vpn: return string.Format(T("{0} is disconnected"), data.Adapters.FirstOrDefault(a => a.Id == "vpn")?.Name ?? "VPN");
             case IssueKind.NoSensors: return T(i.Subject == "service" ? "No sensor data. The sensor service does not run" : "No sensor data. Open AIDA64");
+            case IssueKind.Battery: return string.Join(", ", new[] { string.Format(T("Battery {0}"), Format.Percent(i.Value)), data.Battery?.Left is TimeSpan left ? string.Format(T("{0} left"), Span(left)) : null }.OfType<string>());
             case IssueKind.Health: return string.Format(T(i.Level == Level.Red ? "Drive {0} reports a failure" : "Drive {0} is wearing out"), i.Subject);
             case IssueKind.Temperature:
                 double over = Format.Degrees(i.Value, settings.PcFahrenheit) - Format.Degrees(i.Limit, settings.PcFahrenheit);
@@ -511,6 +513,7 @@ internal sealed class PanelView
     private static string Lasting(Issue i)
     {
         if (i.Kind == IssueKind.Health) return T(i.Level == Level.Red ? "Back up your files now and replace it." : "It reports problems. Back up what matters.");
+        if (i.Kind == IssueKind.Battery) return T("Plug in the charger.");
         if (i.Calm) return T("Below the limit again.");
         (int h, int m, int s) = Layout.Lasting(i.Lasting);
         return h > 0 && m > 0 ? string.Format(T("For {0} h {1} min."), h, m) : h > 0 ? string.Format(T("For {0} h."), h) : m > 0 ? string.Format(T("For {0} min."), m) : string.Format(T("For {0} seconds."), s);
@@ -740,7 +743,7 @@ internal sealed class PanelView
 
     private FrameworkElement Chip(string id, string name, Func<double?> load, Func<double?> temperature, History history, List<FrameworkElement> facts, FrameworkElement? extra)
     {
-        FrameworkElement title = Row(8, 1, Icon(id, look.Icon), Opens(Title(name), id));
+        FrameworkElement title = Row(8, 1, [Icon(id, look.Icon), Opens(Title(name), id), .. id == "gpu" ? new UIElement[] { Instead() } : []]);
         FrameworkElement numbers;
         if (Absent(id + "temp")) numbers = Big(() => Format.Number(load()), "%", 36, 36);
         else
@@ -773,6 +776,15 @@ internal sealed class PanelView
             if (graph is null) At(lines, top: 8);
         }
         return Card(Column(title, At(numbers, top: 10), graph, lines, extra), Target(id));
+    }
+
+    /// <summary>On battery another card than usual is shown: its maker, and the reason in the tool tip.</summary>
+    private TextBlock Instead()
+    {
+        bool Other() => data is { CardRests: true, GpuLoad: not null };
+        TextBlock maker = Small(() => Other() ? HardwareName.MakerOf(data.GpuFullName) : "", look.Dim);
+        Tell(maker, () => Other() ? string.Format(T("On battery: {0}. The separate card is not read."), data.GpuName) : null);
+        return maker;
     }
 
     /// <summary>When two do not fit beside each other, the word gets shorter and never the number.</summary>
@@ -933,6 +945,39 @@ internal sealed class PanelView
             }
         }
         return Card(Column(head, At(bar, top: 6, bottom: names is null ? 2 : 7), names), Target("mem"));
+    }
+
+    // ---- battery
+
+    private static string Span(TimeSpan t) => t.TotalMinutes < 60 ? string.Format(T("{0} min"), (int)t.TotalMinutes) : string.Format(T("{0}h {1}m"), (int)t.TotalHours, t.Minutes);
+
+    private FrameworkElement? Battery()
+    {
+        if (data.Battery is not BatteryInfo first) return null;
+        BatteryInfo Now() => data.Battery ?? first;
+        // Without a time a word says what the battery does.
+        string Word() => T(Now().State switch { BatteryState.Draining => "on battery", BatteryState.Charging => "charging", BatteryState.Full => "full", _ => "plugged in" });
+        UIElement icon = Icon(first.State == BatteryState.Draining ? "battery" : "plugged", look.Icon);
+        FrameworkElement title = Opens(Title(T("Battery")), "battery");
+        bool low = !With("battery");
+        var bar = new Bar(look, look.U(low ? 8 : 6));
+        On(() => bar.Set(Now().Percent, look.For(state["battery"], look.Fill)));
+        Hit card;
+        if (low)
+        {
+            TextBlock percent = Txt(() => Format.Percent(Now().Percent), bold: true);
+            (percent.MinWidth, percent.TextAlignment) = (look.U(34), TextAlignment.Right);
+            On(() => percent.Foreground = look.For(state["battery"], look.Text));
+            card = Card(Row(8, 2, icon, title, bar, Small(() => Now().Left is TimeSpan t ? Span(t) : Word(), look.Dim), percent), Target("battery"), 11);
+        }
+        else
+        {
+            string About() => (Now().Left is TimeSpan t ? string.Format(T(Now().State == BatteryState.Charging ? "full in {0}" : "{0} left"), Span(t)) : Word()) + (Now().Watts is double w ? ", " + (w < 9.95 ? w.ToString("0.0", CultureInfo.CurrentCulture) : Format.Number(w)) + " W" : "");
+            Grid head = Row(8, 1, icon, title, Small(About, look.Dim), At(Head(() => Format.Number(Now().Percent), "%", () => look.For(state["battery"], look.Text)), left: 6));
+            card = Card(Column(head, At(bar, top: 7, bottom: 3)), Target("battery"));
+        }
+        Tell(card, () => Now() is { State: BatteryState.Draining, Watts: not null } ? T("The watts are those of the whole PC. \"Power\" counts only processor and graphics.") : null);
+        return card;
     }
 
     // ---- power
@@ -1131,7 +1176,7 @@ internal sealed class PanelView
     private StackPanel Details()
     {
         var list = new StackPanel();
-        foreach (var group in DetailRows.Where(r => settings.Shows(r.Id) && !Absent(r.Id) && !onCards.Contains(r.Id)).GroupBy(r => r.Group))
+        foreach (var group in DetailRows.Where(r => (r.Group != "battery" || data.Battery is not null) && settings.Shows(r.Id) && !Absent(r.Id) && !onCards.Contains(r.Id)).GroupBy(r => r.Group))
         {
             if (group.Key is "hour" or "week")
             {

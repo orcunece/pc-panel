@@ -481,6 +481,7 @@ internal sealed class SettingsWindow : Window
         ["gpu"] = [("gpugraph", "Graph")],
         ["power"] = [("powergraph", "Graph"), ("pwtoday", "Energy today")],
         ["mem"] = [],
+        ["battery"] = [],
         ["net"] = [("netgraph", "Graph"), ("netip", "Address")],
         ["disk"] = [("diskfree", "Free space"), ("disktemp", "Temperatures"), ("diskactive", "Activity")],
     };
@@ -493,7 +494,7 @@ internal sealed class SettingsWindow : Window
     };
 
     /// <summary>The rows of Details this PC can fill.</summary>
-    private IEnumerable<(string Id, string Group, string Label)> DetailRows() => PanelView.DetailRows.Where(r => S is { UseAida: true, KnownAida: true } || !SensorPicker.OnlyAida.Contains(r.Id));
+    private IEnumerable<(string Id, string Group, string Label)> DetailRows() => PanelView.DetailRows.Where(r => SectionHere(r.Group) && (S is { UseAida: true, KnownAida: true } || !SensorPicker.OnlyAida.Contains(r.Id)));
 
     /// <summary>This PC has the network, or had it, or the person chose it.</summary>
     private bool Here(string id) => id == "vpn" ? AdapterPicker.ShowsVpn(S, Now.Adapters) : Now.Adapters.Any(a => a.Id == id && a.Exists) || id switch
@@ -504,19 +505,22 @@ internal sealed class SettingsWindow : Window
         _ => false,
     };
 
+    /// <summary>A PC without a battery is not asked about one.</summary>
+    private bool SectionHere(string id) => id != "battery" || Now.Battery is not null;
+
     private void Set(string id, bool visible) { if (visible) S.Hidden.Remove(id); else S.Hidden.Add(id); Changed(true); }
 
     private string listed = "";
 
     /// <summary>What the page Sections offers depends on what the PC has now.</summary>
-    private string Listed() => string.Join('|', [.. S.AdapterOrder.Where(Here), .. panel.Collector.Volumes.Select(v => v.Letter + v.Label), .. ValueNames.Keys.Where(Now.Absent.Contains), S.KnownAida.ToString()]);
+    private string Listed() => string.Join('|', [.. S.AdapterOrder.Where(Here), .. panel.Collector.Volumes.Select(v => v.Letter + v.Label), .. ValueNames.Keys.Where(Now.Absent.Contains), S.KnownAida.ToString(), SectionHere("battery").ToString()]);
 
     private StackPanel Sections()
     {
         listed = Listed();
         StackPanel all = Page(T("Sections"), T("Drag to change the order, or press Alt with an arrow key on the dots. Click a section for its own options."));
         // Details has its fixed place at the bottom of the panel.
-        foreach (string id in S.Order.Where(o => o != "more").Prepend("head").Append("more")) all.Children.Add(Section(id));
+        foreach (string id in S.Order.Where(o => o != "more" && SectionHere(o)).Prepend("head").Append("more")) all.Children.Add(Section(id));
         return all;
     }
 
@@ -552,7 +556,7 @@ internal sealed class SettingsWindow : Window
         (name.HorizontalAlignment, name.HorizontalContentAlignment, name.Margin) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, new Thickness(-8, 0, 6, 0));
         AutomationProperties.SetName(name, string.Format(T("Options of {0}"), title));
         AutomationProperties.SetItemStatus(name, open.Contains(id) ? "open" : "closed");
-        FrameworkElement? handle = id is "head" or "more" ? null : Handle(S.Order, S.Order.IndexOf(id), title);
+        FrameworkElement? handle = id is "head" or "more" ? null : Handle(S.Order, S.Order.IndexOf(id), title, SectionHere);
         FrameworkElement head = Line(Row(Widths(22, 30, -1, 38), handle, Mark(id switch { "net" => "eth", "disk" => "ssd", _ => id }), name, Switch(title, on, v => Set(id, v))), 42);
         StackPanel all = Stack(0, head);
         if (open.Contains(id)) foreach (FrameworkElement row in Options(id, title, on)) all.Children.Add(row);
@@ -742,7 +746,7 @@ internal sealed class SettingsWindow : Window
     private static string DetailName(string section, string id, string name)
     {
         string group = section == "more" ? PanelView.DetailRows.First(r => r.Id == id).Group : "";
-        return group is "cpu" or "gpu" or "own" ? PanelView.SectionName(group) + ": " + T(name) : id is "mclk" or "mspd" or "memmods" or "tim" ? T("Memory") + ": " + T(name) : T(name);
+        return group is "cpu" or "gpu" or "own" or "battery" ? PanelView.SectionName(group) + ": " + T(name) : id is "mclk" or "mspd" or "memmods" or "tim" ? T("Memory") + ": " + T(name) : T(name);
     }
 
     private List<string> DriveLetters()
@@ -894,7 +898,8 @@ internal sealed class SettingsWindow : Window
             Limits("mem", "mem", T("Memory and video memory"), false, () => Highest([Snapshot.Percent(Now.MemoryUsed, Now.MemoryTotal), Snapshot.Percent(Now.VideoUsed, Now.VideoTotal)], Format.Percent)),
             Gap(Line(Row(Widths(-1, 0), Label(T("Warning stays after the value is fine again")), Stays())), 12),
             Line(Row(Widths(-1, 38), Label(T("Warn if the VPN is lost")), Switch(T("Warn if the VPN is lost"), S.WarnVpn, v => { S.WarnVpn = v; Changed(); }))),
-            Line(Row(Widths(-1, 38), Label(T("Warn when a drive wears out or fails")), Switch(T("Warn when a drive wears out or fails"), S.WarnHealth, v => { S.WarnHealth = v; Changed(); }))));
+            Line(Row(Widths(-1, 38), Label(T("Warn when a drive wears out or fails")), Switch(T("Warn when a drive wears out or fails"), S.WarnHealth, v => { S.WarnHealth = v; Changed(); }))),
+            Now.Battery is null ? new FrameworkElement() : Line(Row(Widths(-1, 38), Label(T("Warn when the battery is low")), Switch(T("Warn when the battery is low"), S.WarnBattery, v => { S.WarnBattery = v; Changed(); }))));
     }
 
     /// <summary>Names the drives that warn at their own limits and not at the numbers above.</summary>

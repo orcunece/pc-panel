@@ -50,6 +50,29 @@ internal static class Demo
         // A PC without AIDA64, as most are.
         Snapshot Usual(Snapshot s) => s with { Absent = new HashSet<string> { "cpuboard", "mult", "fsb", "vid", "gpufan", "gpuvolt", "mclk", "ratio", "tim", "aux", "extip" } };
         Draw("hour-usual", s => s.DetailsOpen = true, Usual);
+        // A laptop with two cards. On battery the one inside the processor is shown, which has no temperature.
+        BatteryInfo Charge(BatteryState state, double percent, int? minutes, double? watts) => new(state, percent, minutes is int m ? TimeSpan.FromMinutes(m) : null, watts, 56.4, 60, 38);
+        Snapshot WithBattery(Snapshot s, BatteryInfo b) => s with
+        {
+            Battery = b, Machine = "LAPTOP", Drives = [s.Drives[0]], Adapters = [s.Adapters[0] with { Id = "wifi", Name = "Wi-Fi" }],
+            Absent = new HashSet<string>(Usual(s).Absent) { "cpufan", "gpusoc", "gpu2", "vpnip", "d2", "board" },
+            Details = new Dictionary<string, string?>(s.Details) { ["bathealth"] = Format.Percent(94) + ", " + 56.4.ToString("0.0") + " / " + 60.0.ToString("0.0") + " Wh", ["batcycles"] = "38" },
+        };
+        Snapshot Away(Snapshot s, BatteryInfo b) => WithBattery(s, b) with { CardRests = true, GpuName = "UHD Graphics", GpuFullName = "Intel(R) UHD Graphics", GpuLoad = 3, GpuTemperature = null, GpuClock = 700, Absent = new HashSet<string>(WithBattery(s, b).Absent) { "gputemp", "gpumax", "vram" } };
+        foreach (string language in (string[])["en", "tr"])
+        {
+            string end = language == "tr" ? "-turkish" : "";
+            Draw("battery-drains" + end, s => s.Language = language, s => Away(s, Charge(BatteryState.Draining, 62, 220, 14.2)));
+            Draw("battery-low" + end, s => s.Language = language, s => Away(s, Charge(BatteryState.Draining, 14, 32, 21)));
+            Draw("battery-details" + end, s => (s.Language, s.DetailsOpen) = (language, true), s => Away(s, Charge(BatteryState.Draining, 62, 220, 14.2)));
+        }
+        Draw("battery-loads", _ => { }, s => WithBattery(s, Charge(BatteryState.Charging, 62, 50, 38)));
+        Draw("battery-empty", s => s.Theme = "Daylight", s => Away(s, Charge(BatteryState.Draining, 6, 11, 19)));
+        Draw("battery-full-small", s => s.Sizes["battery"] = CardSize.Small, s => WithBattery(s, Charge(BatteryState.Full, 100, null, null)));
+        Draw("battery-held-english", s => s.Language = "en", s => WithBattery(s, Charge(BatteryState.Held, 80, null, null)));
+        Draw("battery-new-time-dusk", s => s.Theme = "Dusk", s => Away(s, Charge(BatteryState.Draining, 98, null, 9.6)));
+        Draw("battery-small", s => s.Sizes["battery"] = CardSize.Small, s => Away(s, Charge(BatteryState.Draining, 62, 220, 14.2)));
+        Draw("battery-large-letters", _ => { }, s => Away(s, Charge(BatteryState.Draining, 100, 1085, 112)), fontSize: 20);
         // A card of NVIDIA that rests gives 0 for its clocks and its voltage.
         Snapshot Resting(Snapshot s) => s with { GpuLoad = 0, GpuClock = null, GpuIdle = new HashSet<string> { "gpuclock", "gpuvolt", "gpumclk" }, Details = new Dictionary<string, string?>(s.Details) { ["gpuvolt"] = null, ["gpumclk"] = null } };
         Draw("graphics-idle", _ => { }, Resting);
@@ -163,6 +186,10 @@ internal static class Demo
         Snapshot Named(Snapshot s) => s with { Drives = [.. s.Drives.Select(d => d.Letter switch { "C" => d with { Warns = 85 }, "D" => d with { Warns = 82 }, _ => d })] };
         Page("warnings-drives", "Warnings", "en", values: Named);
         Page("warnings-drives-turkish", "Warnings", "tr", values: Named);
+        Snapshot Laptop(Snapshot s) => s with { Battery = new(BatteryState.Draining, 62, TimeSpan.FromMinutes(220), 14.2, 56.4, 60, 38) };
+        Page("warnings-battery", "Warnings", "en", values: Laptop);
+        Page("sections-battery", "Sections", "en", values: Laptop, height: 1000, open: ["battery"]);
+        Page("sections-battery-turkish", "Sections", "tr", values: Laptop, height: 1000, open: ["battery"]);
         Page("hardware-long", "Hardware", "tr", s => (s.MainAdapter, s.VpnAdapter, s.CpuSensor) = ("Hyper-V Virtual Ethernet Adapter #2", "Cisco AnyConnect Secure Mobility Client", "/gone/temperature/0"), Worst);
         ScreenInfo[] two = [new("left", 1, true, new DisplayInfo(new PixelRect(0, 0, 3440, 1440), new PixelRect(0, 0, 3440, 1392), 1)), new("right", 2, false, new DisplayInfo(new PixelRect(3440, 0, 7280, 2160), new PixelRect(3440, 0, 7280, 2088), 1.5))];
         Page("general-displays", "General", "en", s => s.Display = "right", height: 1150, more: p => (p.SampleScreens, p.DisplayId) = (two, "right"));

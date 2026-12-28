@@ -8,7 +8,7 @@ public static class ClickTargets
     /// <summary>Tools for each card, the usual one first.</summary>
     private static readonly Dictionary<string, string[]> Tools = new()
     {
-        ["cpu"] = ["taskmgr", "resmon"], ["mem"] = ["taskmgr", "resmon"], ["gpu"] = ["maker", "taskmgr", "display"], ["power"] = ["taskmgr", "powersettings"],
+        ["cpu"] = ["taskmgr", "resmon"], ["mem"] = ["taskmgr", "resmon"], ["gpu"] = ["maker", "taskmgr", "display"], ["power"] = ["taskmgr", "powersettings"], ["battery"] = ["powersettings", "taskmgr"],
         ["net"] = ["netcenter", "netsettings", "taskmgr", "resmon"], ["disk"] = ["explorer", "storage", "taskmgr"], ["weather"] = ["forecast"],
     };
 

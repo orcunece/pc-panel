@@ -75,6 +75,15 @@ public sealed class SystemInfo
         return GetSystemPowerStatus(out PowerStatus s) && s.Battery != Unknown && (s.Battery & NoBattery) == 0 ? (true, s.Line == 0) : (false, false);
     }
 
+    /// <summary>The percent Windows itself shows.</summary>
+    public static double? BatteryPercent() => GetSystemPowerStatus(out PowerStatus s) && s.Percent <= 100 ? s.Percent : null;
+
+    public static bool BatteryCharging()
+    {
+        const byte Charging = 8, Unknown = 255;
+        return GetSystemPowerStatus(out PowerStatus s) && s.Battery != Unknown && (s.Battery & Charging) != 0;
+    }
+
     public static (long Used, long Total, double CommitPercent) Memory()
     {
         var m = new MEMORYSTATUSEX { length = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };

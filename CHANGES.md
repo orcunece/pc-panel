@@ -2,6 +2,13 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.16.0 (2026-12-28)
+- Laptops have a card for the battery: percent, the time that is left or until it is full, and the watts of the whole PC. Details shows its health and charge cycles.
+- A warning when the battery is low: yellow from 15%, red from 7%, only while the PC runs from it. You can turn it off in Warnings.
+- On battery the card of the graphics names the maker of the one it shows, when the separate card is not read. Without a temperature there is no dash any more, and the highest temperature of the other card does not stay.
+- An NVMe drive that names its own temperature for a warning gets that one as red, and yellow 10° below. Before, all drives had 60° and 70°. Limits you chose yourself stay.
+- A card of NVIDIA that rests shows "idle" for its speed and voltage. Before, there was a dash.
+
 ## 0.15.1 (2026-12-24)
 - The setup program says what uses the internet. The text is behind "Privacy" on its page.
 - The first window has a switch for being told about new versions. Before, you could turn this off only in the settings.

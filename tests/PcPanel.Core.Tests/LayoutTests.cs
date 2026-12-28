@@ -8,7 +8,7 @@ public class LayoutTests
     [Fact]
     public void Processor_and_graphics_share_a_row()
     {
-        Assert.Equal("weather cpu+gpu mem power net disk", Show(Settings.SectionIds));
+        Assert.Equal("weather cpu+gpu mem battery power net disk", Show(Settings.SectionIds));
         Assert.Equal("weather cpu+gpu mem power", Show(["weather", "cpu", "mem", "gpu", "power", "more"]));
         Assert.Equal("gpu+cpu mem", Show(["gpu", "mem", "cpu"]));
     }
@@ -52,15 +52,23 @@ public class LayoutTests
 public class CardTests
 {
     // How much lower the panel gets without each part. With everything it is 1211 units high, as on a PC with a graphics card.
-    static readonly Dictionary<string, int> Saves = new() { ["cpulist"] = 0, ["gpulist"] = 85, ["memlist"] = 26, ["power"] = 89, ["drives"] = 52, ["forecast"] = 107, ["net"] = 95, ["mem"] = 28, ["head"] = 76, ["weather"] = 52, ["cpugraph"] = 0, ["gpugraph"] = 70 };
+    static readonly Dictionary<string, int> Saves = new() { ["cpulist"] = 0, ["gpulist"] = 85, ["memlist"] = 26, ["power"] = 89, ["battery"] = 0, ["drives"] = 52, ["forecast"] = 107, ["net"] = 95, ["mem"] = 28, ["head"] = 76, ["weather"] = 52, ["cpugraph"] = 0, ["gpugraph"] = 70 };
 
     static string Without(double room, bool shrink = true, params (string Section, CardSize Size)[] sizes) => string.Join(" ",
         CardSizes.Fit(id => sizes.FirstOrDefault(s => s.Section == id).Size, shrink, w => 1211 - w.Sum(p => Saves[p]) + CardSizes.Warning(8) <= room).Order(StringComparer.Ordinal));
 
     [Theory]
     [InlineData(1368, "")] [InlineData(1008, "cpulist forecast gpulist memlist power")] [InlineData(800, "cpulist drives forecast gpulist mem memlist net power")]
-    [InlineData(300, "cpugraph cpulist drives forecast gpugraph gpulist head mem memlist net power weather")]
+    [InlineData(300, "battery cpugraph cpulist drives forecast gpugraph gpulist head mem memlist net power weather")]
     public void Cards_get_smaller_in_a_fixed_order(double room, string without) => Assert.Equal(without, Without(room));
+
+    [Fact]
+    public void The_battery_gets_small_after_the_power()
+    {
+        string With(double room) => string.Join(" ", CardSizes.Fit(_ => CardSize.Auto, true, w => 1284 - w.Sum(p => p == "battery" ? 29 : Saves[p]) + CardSizes.Warning(8) <= room).Order(StringComparer.Ordinal));
+        Assert.Equal("cpulist gpulist memlist power", With(1151));
+        Assert.Equal("battery cpulist gpulist memlist power", With(1122));
+    }
 
     [Fact]
     public void A_later_step_brings_an_earlier_part_back()

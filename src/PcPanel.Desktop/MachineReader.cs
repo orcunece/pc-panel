@@ -175,7 +175,7 @@ public sealed class MachineReader : IDisposable
         double? turns = c.Hardware.Sensors.Where(s => s.SensorType == SensorType.Fan).Select(s => (double?)s.Value).Max();
         // Intel graphics inside the processor has no memory of its own worth a bar.
         bool own = !(c.Hardware.HardwareType == HardwareType.GpuIntel && c.Card.Kind != GpuKind.Separate);
-        (string Id, double? Value)[] sleepy = c.Hardware.HardwareType == HardwareType.GpuNvidia
+        (string Id, double? Value)[] sleepy = c.Hardware.HardwareType == HardwareType.GpuNvidia && GraphicsPicker.Rests(Get(SensorType.Clock, "GPU Core"), load)
             ? [("gpuclock", Get(SensorType.Clock, "GPU Core")), ("gpumclk", Get(SensorType.Clock, "GPU Memory")), ("gpuvolt", Get(SensorType.Voltage, "GPU Core", "GPU Core Voltage"))] : [];
         return new Graphics(now, c.Card.Name, c.Card.Kind, load, Real(Get(SensorType.Temperature, "GPU Core")) ?? temperature, hot ?? soc, hot is null ? "SoC" : "Hot spot",
             Real(Get(SensorType.Clock, "GPU Core")) ?? clock, power,

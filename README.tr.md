@@ -2,7 +2,7 @@
 
 [English](README.md) | **Türkçe**
 
-Windows masaüstü için bir panel: saat, hava durumu, işlemci, ekran kartı, güç, bellek, ağlar ve diskler. Küçük bir maskot da
+Windows masaüstü için bir panel: saat, hava durumu, işlemci, ekran kartı, güç, bellek, pil, ağlar ve diskler. Küçük bir maskot da
 bilgisayarın nasıl olduğunu gösterir. Panel ekranın kenarında, pencerelerin arkasında durur.
 
 ![Panel ve ayarları](docs/panel.png)
@@ -11,6 +11,8 @@ bilgisayarın nasıl olduğunu gösterir. Panel ekranın kenarında, pencereleri
 - **Güç** hangi parçanın ne kadar harcadığını gösterir: işlemci çekirdekleri, ekran kartı ve çipin kalanı. "Bugün" değeri panel
   çalıştığı sürece bunları toplar. Bu, bütün bilgisayarın tüketimi değildir: diskler, fanlar ve ekran harcadıkları gücü
   bildirmez.
+- Dizüstünde **Pil** kalan süreyi ve bütün bilgisayarın watt değerini gösterir, azalınca uyarır. Pildeyken panel ayrı ekran kartına
+  dokunmaz ve işlemcinin içindekini gösterir; bunu Donanım'da değiştirebilirsin.
 - Dört tema var: Grafit, Alacakaranlık, Antrasit ve Gün ışığı. Renklerin anlamı var: sarı ve kırmızı aşılan bir sınırı, mavi ve
   yeşil indirme ile yüklemeyi gösterir.
 - Uyarı neyin, ne kadar süredir sorunlu olduğunu ve en çok hangi programın kullandığını söyler. Grafik, sorunun başladığı andan itibaren renklenir.
@@ -73,7 +75,7 @@ Panele veya Windows saatinin yanındaki simgesine sağ tıkla ve **Ayarlar**'ı 
 | Donanım | Her seçimin yanında şu an okunan değer yazar. "Otomatik" yanlış işlemci sıcaklığını, fanı veya ağı gösteriyorsa başkasını seç. İki ekran kartın varsa hangisinin gösterileceğini seç |
 | Donanım, Diskler | Sıcaklık kendiliğinden bulunur. USB diskte elle seçmen gerekebilir |
 | Görünüm | Temayı, yazı boyutunu ve grafik türünü seç: ince çizgi veya dolu. "İnce ayar" içinde %50'ye kadar saydamlaşabilen arka plan ve tek tek renkler var |
-| Uyarılar | Sarı ve kırmızı sınırlarını ve değer düzeldikten sonra uyarının ne kadar kalacağını ayarla |
+| Uyarılar | Sarı ve kırmızı sınırlarını ve değer düzeldikten sonra uyarının ne kadar kalacağını ayarla. Disk sınırlarını değiştirmediğin sürece kendi sınırını bildiren NVMe diskte o geçerlidir |
 | Bölümler | İstemediklerini kapat, kalanları sürükleyerek sırala. Bir bölüme tıklayınca kendi seçenekleri açılır: kartın boyu, tıklayınca ne açılacağı, işlemci ve ekran kartında ayrıca karttaki değerler ve sıraları |
 | Genel | Dil, Windows ile başlatma, panelin ekranı ve kenarı, birimler: 12 veya 24 saat, °C veya °F, MB/sn veya Mbit/sn |
 | Hakkında | Yeni sürüme bak, onu kur ve her sürümde neyin değiştiğini gör |

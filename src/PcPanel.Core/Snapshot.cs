@@ -83,12 +83,16 @@ public sealed record Snapshot
     public bool CardRests { get; init; }
     /// <summary>Seven days up to today; empty while Details is closed.</summary>
     public IReadOnlyList<(DateOnly Day, double? KilowattHours, double Seconds)> EnergyWeek { get; init; } = [];
+    /// <summary>Null on a PC without a battery.</summary>
+    public BatteryInfo? Battery { get; init; }
     public History ChipPowerHistory { get; init; } = new();
     public History CoresPowerHistory { get; init; } = new();
     public History GpuPowerHistory { get; init; } = new();
     public History RestPowerHistory { get; init; } = new();
     public string CpuName { get; init; } = "";
     public string GpuName { get; init; } = "";
+    /// <summary>With its maker, as the driver names it.</summary>
+    public string GpuFullName { get; init; } = "";
     public string GpuSecondName { get; init; } = "SoC";
     /// <summary>Name of the disk with a second sensor.</summary>
     public string? SecondSensorDisk { get; init; }

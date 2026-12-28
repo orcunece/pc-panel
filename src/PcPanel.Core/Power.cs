@@ -140,6 +140,9 @@ public static class GraphicsPicker
         return [.. list];
     }
 
+    /// <summary>The card gives 0 MHz because it rests. With load, or for its voltage alone, a 0 only means that it does not tell.</summary>
+    public static bool Rests(double? megahertz, double? load) => megahertz == 0 && !(load >= 5);
+
     /// <summary>The card to read now. On battery a separate card can give way to the graphics inside the processor, or to nothing.</summary>
     public static int? Pick(IReadOnlyList<(string Name, GpuKind Kind)> cards, string chosen, bool battery, OnBattery rule)
     {

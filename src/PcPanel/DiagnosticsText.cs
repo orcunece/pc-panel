@@ -26,6 +26,7 @@ internal static class DiagnosticsText
             new("Windows", Environment.OSVersion.Version.ToString(3), CultureInfo.CurrentUICulture.TwoLetterISOLanguageName),
             new("Display", panel.Display.Replace("×", "x"), $"font {panel.Size().FontSize:0}, width {panel.Size().Width:0}"),
             new("Supply", SystemInfo.Battery() switch { (_, true) => "battery", (true, _) => "mains, there is a battery", _ => "mains" }),
+            .. now.Battery is BatteryInfo b ? new Finding[] { new("Battery", $"{b.State.ToString().ToLowerInvariant()}, {Number(b.Percent, " %")}, {Number(b.Watts, " W", "0.0")}", $"{Number(b.Full, "", "0.0")} of {Number(b.New, "", "0.0")} Wh, {Number(b.Cycles, "")} cycles") } : [],
             new("Sensor service", !installed ? "not installed" : live ? "runs" : "gives no values", driver is null ? "without PawnIO" : "PawnIO " + driver),
             new("AIDA64", s.UseAida ? c.Feed.ToString().ToLowerInvariant() : "turned off"),
         ];

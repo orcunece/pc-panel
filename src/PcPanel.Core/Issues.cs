@@ -50,9 +50,9 @@ public sealed class LevelWatch
     public bool Calm(string id) => entries.TryGetValue(id, out Entry? e) && e.CalmSince is not null;
 }
 
-public enum IssueKind { Temperature, Space, Vpn, NoSensors, Health }
+public enum IssueKind { Temperature, Space, Vpn, NoSensors, Health, Battery }
 
-/// <param name="Subject">cpu, gpu, mem, vram, vpn, sensors, service or a drive letter.</param>
+/// <param name="Subject">cpu, gpu, mem, vram, battery, vpn, sensors, service or a drive letter.</param>
 /// <param name="Limit">The first limit.</param>
 /// <param name="Lasting">How long it lasts already.</param>
 /// <param name="Calm">The value is fine again, the warning goes soon.</param>
@@ -66,6 +66,8 @@ public sealed record Issue(IssueKind Kind, Level Level, string Subject, double V
         IssueKind.Vpn => 15,
         // A drive that fails comes before everything, one that wears out before a full or warm one.
         IssueKind.Health => Level == Level.Red ? 25 : 12,
+        // Soon the PC goes off: before all that is only hot or full.
+        IssueKind.Battery => Level == Level.Red ? 22 : 11,
         IssueKind.Temperature => (int)Level * 10,
         _ => (int)Level * 10 - 1,
     };
@@ -140,6 +142,12 @@ public sealed class Assessor
         if (settings.Shows("gpu")) Check("gpu", IssueKind.Temperature, "gpu", s.GpuTemperature, settings.Limits["gpu"], 3);
         if (settings.Shows("mem")) Check("mem", IssueKind.Space, "mem", Snapshot.Percent(s.MemoryUsed, s.MemoryTotal), settings.Limits["mem"], 1);
         if (settings.Shows("gpu") && settings.Shows("vram")) Check("vram", IssueKind.Space, "vram", Snapshot.Percent(s.VideoUsed, s.VideoTotal), settings.Limits["mem"], 1);
+        if (settings.Shows("battery") && s.Battery is BatteryInfo battery)
+        {
+            // It only falls while the PC runs from it, and the plug ends it: nothing to watch for flicker.
+            levels["battery"] = battery.Level;
+            if (battery.Level != Level.Ok && settings.WarnBattery) issues.Add(new Issue(IssueKind.Battery, battery.Level, "battery", battery.Percent));
+        }
         var warned = new HashSet<string>();
         foreach (DriveInfoLine d in s.Drives)
         {

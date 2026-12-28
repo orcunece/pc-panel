@@ -2,7 +2,7 @@
 
 **English** | [Türkçe](README.tr.md)
 
-A panel for the Windows desktop: clock, weather, processor, graphics, power, memory, networks and drives, with
+A panel for the Windows desktop: clock, weather, processor, graphics, power, memory, battery, networks and drives, with
 a small mascot that shows how the PC feels. It stays at the edge of the screen behind your windows.
 
 ![The panel and its settings](docs/panel.png)
@@ -11,6 +11,8 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 - **Power** shows which part uses how much: the cores of the processor, the graphics and the rest of the
   chip. "Today" adds this up while the panel runs. It is not the whole PC: disks, fans and the display
   do not report their power.
+- On a laptop **Battery** shows the time that is left and the watts of the whole PC, and warns when it gets low. On battery the panel leaves a
+  separate graphics card alone and shows the one inside the processor; you can change that in Hardware.
 - Four themes: Graphite, Dusk, Anthracite and Daylight. Color means something: yellow and red for a passed limit, blue and
   green for download and upload.
 - A warning says what is wrong, for how long, and which program uses most. The graph has its color from the moment it began.
@@ -73,7 +75,7 @@ Right-click the panel, or its icon next to the Windows clock, and choose **Setti
 | Hardware | The value read now stands beside each choice. If "Automatic" shows the wrong processor temperature, fan or network, choose another. With two graphics cards, choose which one to show |
 | Hardware, Drives | The temperature is found by itself. For a USB disk you may have to choose it by hand |
 | Appearance | Choose a theme, the font size and the kind of graphs: thin line or solid. "Fine tuning" has the background, which can be see-through down to 50%, and single colors |
-| Warnings | Set the limits for yellow and red, and how long a warning stays after the value is fine again |
+| Warnings | Set the limits for yellow and red, and how long a warning stays after the value is fine again. While you do not change the limits for drives, an NVMe drive that names its own gets those |
 | Sections | Leave out what you do not need and drag the rest into your order. Click a section for its own options: the size of its card, what a click on it opens, and for processor and graphics the values on it and their order |
 | General | Language, start with Windows, the screen and edge of the panel, units: 12 or 24 hours, °C or °F, MB/s or Mbit/s |
 | About | Look for a new version, install it, and see what changed in each version |

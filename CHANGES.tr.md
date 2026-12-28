@@ -2,6 +2,13 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.16.0 (2026-12-28)
+- Dizüstü bilgisayarlarda pil kartı var: yüzde, kalan veya dolana kadar geçecek süre ve bütün bilgisayarın watt değeri. Ayrıntılar pilin sağlığını ve şarj sayısını gösteriyor.
+- Pil azalınca uyarı geliyor: %15'ten itibaren sarı, %7'den itibaren kırmızı, yalnız bilgisayar pildeyken. Uyarılar'dan kapatabilirsin.
+- Pildeyken ayrı ekran kartı okunmuyorsa ekran kartı bölümü gösterdiği kartın markasını yazıyor. Sıcaklık yoksa artık çizgi çıkmıyor, diğer kartın en yüksek sıcaklığı da kalmıyor.
+- Kendi uyarı sıcaklığını bildiren NVMe diskte kırmızı sınır artık o değer, sarı sınır 10° altı. Önceden bütün disklerde 60° ve 70° idi. Kendi seçtiğin sınırlar kalıyor.
+- Dinlenen NVIDIA kartının hızı ve voltajı için "boşta" yazıyor. Önceden çizgi vardı.
+
 ## 0.15.1 (2026-12-24)
 - Kurulum programı interneti neyin kullandığını söylüyor. Metin, sayfasındaki "Gizlilik" bağlantısında.
 - İlk pencerede yeni sürümün haber verilmesi için bir anahtar var. Önceden bunu yalnız ayarlardan kapatabiliyordun.

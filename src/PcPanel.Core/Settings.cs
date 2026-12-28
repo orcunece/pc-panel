@@ -46,7 +46,7 @@ public sealed class DisplaySize
 public sealed class Settings
 {
     public const int MaxCities = 5;
-    public static readonly string[] SectionIds = ["weather", "cpu", "gpu", "mem", "power", "net", "disk", "more"];
+    public static readonly string[] SectionIds = ["weather", "cpu", "gpu", "mem", "battery", "power", "net", "disk", "more"];
     public static readonly string[] AdapterIds = ["eth", "vpn", "ts", "wsl", "wifi", "wwan"];
     public static readonly string[] Fonts = ["Sofia Sans", "Segoe UI", "Bahnschrift", "Verdana"];
     public const int CurrentLook = 2;
@@ -98,6 +98,7 @@ public sealed class Settings
     /// <summary>Off by default: many people turn their VPN on only when they need it.</summary>
     public bool WarnVpn { get; set; }
     public bool WarnHealth { get; set; } = true;
+    public bool WarnBattery { get; set; } = true;
     /// <summary>Drives whose first warning the person has seen: it comes back only when the drive gets worse.</summary>
     public HashSet<string> SeenHealth { get; set; } = [];
     /// <summary>How many bad sectors such a drive had when its warning was seen. More of them mean that it got worse.</summary>

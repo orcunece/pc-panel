@@ -111,6 +111,10 @@ internal static class Texts
         ["Settings and log"] = "Ayarlar ve kayıt", ["Open the folder"] = "Klasörü aç", ["Made with"] = "Kullanılanlar",
         [".NET (Microsoft), LibreHardwareMonitor (MPL 2.0), PawnIO (GPL 2.0), Open-Meteo and GeoNames (CC BY 4.0), Sofia Sans (OFL)"] = ".NET (Microsoft), LibreHardwareMonitor (MPL 2.0), PawnIO (GPL 2.0), Open-Meteo ve GeoNames (CC BY 4.0), Sofia Sans (OFL)",
         ["PC Panel: © 2026 orcunece, MIT license. All license texts are in the folder of the program."] = "PC Panel: © 2026 orcunece, MIT lisansı. Bütün lisans metinleri programın klasöründedir.", ["What changed"] = "Neler değişti",
+        ["Battery"] = "Pil", ["Battery {0}"] = "Pil {0}", ["{0} left"] = "{0} kaldı", ["full in {0}"] = "{0} sonra dolu", ["on battery"] = "pilde", ["charging"] = "şarj oluyor", ["full"] = "dolu", ["plugged in"] = "fişte",
+        ["Plug in the charger."] = "Şarj aletini tak.", ["Charge cycles"] = "Şarj sayısı", ["Warn when the battery is low"] = "Pil azalınca uyar",
+        ["The watts are those of the whole PC. \"Power\" counts only processor and graphics."] = "Watt değeri bütün bilgisayarın tüketimidir. \"Güç\" yalnız işlemciyi ve ekran kartını sayar.",
+        ["On battery: {0}. The separate card is not read."] = "Pilde: {0}. Ayrı ekran kartı okunmuyor.",
         ["idle"] = "boşta", ["Limits of the drive itself: {0}"] = "Diskin kendi sınırları: {0}",
     };
 }

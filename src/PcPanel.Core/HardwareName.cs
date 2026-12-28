@@ -10,6 +10,10 @@ public static partial class HardwareName
     [GeneratedRegex(@"^(AMD|Intel|NVIDIA|Qualcomm)\s+(?=\S)", RegexOptions.IgnoreCase)] private static partial Regex Maker();
     [GeneratedRegex(@"\s+")] private static partial Regex Spaces();
 
+    /// <summary>The first word of the maker, for a place without room for the whole name; empty when it is not known.</summary>
+    public static string MakerOf(string? name) => new[] { "Intel", "AMD", "NVIDIA", "Qualcomm" }.FirstOrDefault(m => name?.Contains(m, StringComparison.OrdinalIgnoreCase) == true)
+        ?? (name?.Contains("Radeon", StringComparison.OrdinalIgnoreCase) == true ? "AMD" : "");
+
     public static string Short(string? name)
     {
         string s = Spaces().Replace(Marks().Replace(name ?? "", " "), " ").Trim(), whole = s;

@@ -18,13 +18,13 @@ public static class CardSizes
     /// <summary>What goes first. Each step is tried as a whole.</summary>
     private static readonly string[][] Steps =
     [
-        ["cpulist", "gpulist", "memlist"], ["power"], ["drives"], ["forecast"], ["net"], ["mem"], ["head"], ["weather"], ["cpugraph", "gpugraph"],
+        ["cpulist", "gpulist", "memlist"], ["power"], ["battery"], ["drives"], ["forecast"], ["net"], ["mem"], ["head"], ["weather"], ["cpugraph", "gpugraph"],
     ];
 
     /// <summary>What a card leaves out when it is small, by section.</summary>
     private static readonly Dictionary<string, string[]> Small = new()
     {
-        ["head"] = ["head"], ["weather"] = ["forecast", "weather"], ["cpu"] = ["cpulist"], ["gpu"] = ["gpulist"], ["mem"] = ["memlist", "mem"], ["power"] = ["power"], ["net"] = ["net"], ["disk"] = ["drives"],
+        ["head"] = ["head"], ["weather"] = ["forecast", "weather"], ["cpu"] = ["cpulist"], ["gpu"] = ["gpulist"], ["mem"] = ["memlist", "mem"], ["battery"] = ["battery"], ["power"] = ["power"], ["net"] = ["net"], ["disk"] = ["drives"],
     };
 
     /// <summary>Sections with a size.</summary>

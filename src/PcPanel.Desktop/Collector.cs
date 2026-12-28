@@ -14,6 +14,7 @@ public sealed class Collector : IDisposable
     private readonly Drives drives = new();
     private readonly DiskCounters counters = new();
     private readonly MachineReader machine;
+    private readonly BatteryReader battery;
     private readonly ServiceFeed service;
     private readonly SourceChooser sources = new();
     private readonly EnergyDay energy;
@@ -46,6 +47,7 @@ public sealed class Collector : IDisposable
     {
         this.energy = energy ?? new EnergyDay();
         machine = new MachineReader(log ?? (_ => { }));
+        battery = new BatteryReader(log ?? (_ => { }));
         // The first choice of each value is no news; a later change explains a number that jumps.
         sources.Changed = (value, before, after) => { if (before is not null) log?.Invoke($"{value}: from {before} to {after}"); };
         service = new ServiceFeed(() => clock.Elapsed, log ?? (_ => { }));
@@ -188,6 +190,8 @@ public sealed class Collector : IDisposable
         bool set = service.Installed, relied = set || settings is { UseAida: true, KnownAida: true };
         bool measuring = message is not null || feed == FeedState.Live || (set && now < TimeSpan.FromSeconds(15));
         drives.Refresh(now);
+        battery.Refresh(now);
+        BatteryInfo? charge = battery.Latest;
         IReadOnlyList<AdapterInfo> nics = adapters.Read(now, seconds, settings);
         const long MB = 1L << 20;
         long? Video(string? id) => aida.Number(id) is double mb ? (long)(mb * MB) : null;
@@ -227,6 +231,7 @@ public sealed class Collector : IDisposable
             GpuTemperature = gpuHeat,
             CpuName = HardwareName.Short(facts.Processor),
             GpuName = HardwareName.Short(card?.Name ?? shownCard),
+            GpuFullName = card?.Name ?? shownCard ?? "",
             GpuClock = Choose("gpu clock", card?.Clock, SensorPicker.GpuClock(all, gpuNumber)),
             GpuSecondTemperature = second,
             GpuIdle = card?.Idle ?? new HashSet<string>(),
@@ -236,6 +241,7 @@ public sealed class Collector : IDisposable
             EnergyToday = energy.WattHours / 1000,
             EnergySeconds = energy.Seconds,
             CardRests = machine.Resting,
+            Battery = charge,
             EnergyWeek = detailed ? energy.Week(DateOnly.FromDateTime(DateTime.Now)) : [],
             ChipPowerHistory = chipPower,
             CoresPowerHistory = coresPower,
@@ -268,6 +274,7 @@ public sealed class Collector : IDisposable
                 ["gpuvolt"] = extraCard?.Voltage is double volt ? volt.ToString("0.000", CultureInfo.CurrentCulture) + " V" : null, ["driver"] = driver.Date, ["ratio"] = aida["SDRAMFSB"], ["tim"] = aida["SMEMTIM"],
                 ["link"] = AdapterPicker.Carrier(nics)?.LinkSpeed is long s && s > 0 ? (s / 1_000_000) + " Mbps" : null, ["extip"] = aida["SEXTIPADDR"],
                 ["d2"] = extraHeat is double e ? Format.ShortTemperature(e, settings.PcFahrenheit) : null, ["board"] = board is double b ? Format.ShortTemperature(b, settings.PcFahrenheit) : null, ["aux"] = Temp("TAUX"),
+                ["bathealth"] = charge is { Health: double fit, Full: double holds, New: double size } ? $"{Format.Percent(fit)}, {holds.ToString("0.0", CultureInfo.CurrentCulture)} / {size.ToString("0.0", CultureInfo.CurrentCulture)} Wh" : null, ["batcycles"] = charge?.Cycles?.ToString(CultureInfo.CurrentCulture),
                 ["own"] = Own(ownUse.Panel), ["ownsvc"] = Own(ownUse.Service),
             },
         };
@@ -277,7 +284,9 @@ public sealed class Collector : IDisposable
         foreach ((string id, bool has) in parts) if (has) seenAt[id] = now; else if (seenAt.TryGetValue(id, out TimeSpan at) && now - at > SourceChooser.Hold) seenAt.Remove(id);
         (string Id, bool Has)[] answers = [("power", power.Total is not null), ("gpuload", shot.GpuLoad is not null), ("cputemp", shot.CpuTemperature is not null), ("gputemp", shot.GpuTemperature is not null), ("cpuclock", shot.CpuClock is not null), ("cpupower", shot.CpuPower is not null), ("cpufan", shot.CpuFan is not null), ("gpuclock", shot.GpuClock is not null), ("gpusoc", shot.GpuSecondTemperature is not null), ("gpufan", shot.GpuFan is not null), ("vram", shot.VideoUsed is not null), .. shot.Details.Where(d => !d.Key.StartsWith("own")).Select(d => (d.Key, d.Value is not null))];
         foreach ((string id, bool has) in answers) if (has) known.Add(id);
-        return shot with { Absent = new HashSet<string>([.. parts.Where(p => !seenAt.ContainsKey(p.Id)).Select(p => p.Id), .. answers.Where(f => !known.Contains(f.Id) && (f.Id == "power" || !relied || everLive)).Select(f => f.Id), .. set ? Array.Empty<string>() : ["ownsvc"]]) };
+        // A value that rests is there too.
+        known.UnionWith(shot.GpuIdle);
+        return shot with { Absent = new HashSet<string>([.. parts.Where(p => !seenAt.ContainsKey(p.Id)).Select(p => p.Id), .. answers.Where(f => !known.Contains(f.Id) && (f.Id is "power" or "bathealth" or "batcycles" || !relied || everLive)).Select(f => f.Id), .. set ? Array.Empty<string>() : ["ownsvc"]]) };
 
         DriveInfoLine Well(Drives.Volume v, DriveInfoLine line)
         {
