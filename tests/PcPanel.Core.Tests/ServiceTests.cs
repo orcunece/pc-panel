@@ -70,7 +70,15 @@ public class ServicePickerTests
         Assert.Equal((36.0, 47.0, null, null), (ServicePicker.Disk(Amd, 1), ServicePicker.Disk(Amd, 2), ServicePicker.Disk(Amd, 0), ServicePicker.Disk(Amd, (int?)null)));
         Assert.Equal(("Example SSD 1TB", 51.0), ServicePicker.SecondDisk(Amd));
         Assert.Equal(["Example SSD 1TB", "Example HDD 8TB"], ServicePicker.DiskNames(Amd));
+        Assert.Equal((74, null, null), (ServicePicker.DiskWarns(Amd, 1), ServicePicker.DiskWarns(Amd, 2), ServicePicker.DiskWarns(Amd, null)));
+        Assert.Equal((1, null), (ServicePicker.Numbered(Amd, " example ssd 1tb"), ServicePicker.Numbered(Amd, "Example")));
     }
+
+    [Theory]
+    [InlineData(-273)]
+    [InlineData(0)]
+    [InlineData(65262)]
+    public void A_drive_can_name_a_warning_that_is_none(double value) => Assert.Null(ServicePicker.DiskWarns([T("/nvme/1/10", "disk", "Warning Temperature", value, "Example SSD 1TB", 1)], 1));
 
     [Fact]
     public void Finds_the_package_on_an_Intel_PC()

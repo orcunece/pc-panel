@@ -20,15 +20,17 @@ public sealed class Collector : IDisposable
     private readonly ProgramRanking ranking = new(Environment.ProcessorCount);
     private readonly PcFacts facts = new();
     private readonly Hour cpuHour = new(), gpuHour = new();
-    private readonly Peak cpuPeak = new(), gpuPeak = new();
+    private readonly Peak cpuPeak = new();
+    private Peak gpuPeak = new();
     private (string Card, string? Date) driver = ("", null);
     private readonly OwnUse ownUse = new(Environment.ProcessorCount, Environment.ProcessId);
     private readonly History cpu = new(), gpu = new(), chipPower = new(), coresPower = new(), gpuPower = new(), restPower = new();
     // Kept while AIDA64 is closed, so the panel does not change its shape then.
     private readonly Dictionary<string, (string Disk, string Identity)> diskOf = [];
     private readonly HashSet<string> known = [];
+    private readonly Dictionary<string, int> warnsAt = [];
     /// <summary>What another graphics card may not have.</summary>
-    private static readonly string[] OfCard = ["gpuclock", "gpusoc", "gpufan", "vram", "gpu2", "gpuvideo", "gpumclk", "gpuvolt", "gpudyn"];
+    private static readonly string[] OfCard = ["gputemp", "gpumax", "gpuclock", "gpusoc", "gpufan", "vram", "gpu2", "gpuvideo", "gpumclk", "gpuvolt", "gpudyn"];
     /// <summary>When each part of the power was there last: another card can have other parts.</summary>
     private readonly Dictionary<string, TimeSpan> seenAt = [];
     private string gpuSecondName = "SoC";
@@ -130,7 +132,7 @@ public sealed class Collector : IDisposable
         // 0: no card, or not surely the shown one. Never show another card in its place.
         int gpuNumber = SensorPicker.SameGpu(all, machine.Cards.Count, settings.GpuNumber) ?? 0;
         string shown = card?.Name ?? (cardsKnown || gpuNumber == 0 ? shownGpu : "GPU " + gpuNumber);
-        if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); gpuHour.Clear(); foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); known.ExceptWith(OfCard); } shownGpu = shown; }
+        if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); gpuHour.Clear(); gpuPeak = new(); foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); known.ExceptWith(OfCard); } shownGpu = shown; }
         double? Choose(string value, double? first, string? id) => Pick(value, now, ("PC", first), ("AIDA64", aida.Number(id)));
 
         double? load = system.CpuLoad(), gpuLoad = Choose("gpu load", card?.Load, SensorPicker.GpuUse(all, gpuNumber));
@@ -227,6 +229,7 @@ public sealed class Collector : IDisposable
             GpuName = HardwareName.Short(card?.Name ?? shownCard),
             GpuClock = Choose("gpu clock", card?.Clock, SensorPicker.GpuClock(all, gpuNumber)),
             GpuSecondTemperature = second,
+            GpuIdle = card?.Idle ?? new HashSet<string>(),
             GpuFan = Choose("gpu fan", card?.Fan, SensorPicker.GpuFan(all, gpuNumber)),
             GpuPower = graphicsPower,
             Power = power,
@@ -279,7 +282,16 @@ public sealed class Collector : IDisposable
         DriveInfoLine Well(Drives.Volume v, DriveInfoLine line)
         {
             (DriveHealth health, double? life, string unit) = ServicePicker.Health(measured, v.Disk);
-            return line with { Health = health, Asked = ServicePicker.Sees(measured, v.Disk), Life = v.Kind == DriveKind.Ssd ? life : null, Sectors = ServicePicker.Sectors(measured, v.Disk), Unit = unit, Model = v.Model };
+            return line with { Health = health, Asked = ServicePicker.Sees(measured, v.Disk), Life = v.Kind == DriveKind.Ssd ? life : null, Sectors = ServicePicker.Sectors(measured, v.Disk), Unit = unit, Model = v.Model, Warns = Warning(v) };
+        }
+
+        // Kept while the service is silent: the limit must not jump then. It belongs to the disk the temperature is read from.
+        int? Warning(Drives.Volume v)
+        {
+            string? own = settings.DriveSensors.GetValueOrDefault(v.Letter);
+            string key = own ?? $"{v.Disk}|{v.Model}";
+            if (ServicePicker.DiskWarns(measured, own is null ? v.Disk : ServicePicker.Numbered(measured, own)) is int at) warnsAt[key] = at;
+            return warnsAt.TryGetValue(key, out int kept) ? kept : null;
         }
 
         static string? Own(OwnUse.Part? p) => p is OwnUse.Part use ? (use.Cpu is double share ? Format.Percent2(share) : Format.None) + " · " + (use.Bytes is long bytes ? Format.Number(bytes / 1048576.0) + " MB" : Format.None) : null;

@@ -50,6 +50,10 @@ internal static class Demo
         // A PC without AIDA64, as most are.
         Snapshot Usual(Snapshot s) => s with { Absent = new HashSet<string> { "cpuboard", "mult", "fsb", "vid", "gpufan", "gpuvolt", "mclk", "ratio", "tim", "aux", "extip" } };
         Draw("hour-usual", s => s.DetailsOpen = true, Usual);
+        // A card of NVIDIA that rests gives 0 for its clocks and its voltage.
+        Snapshot Resting(Snapshot s) => s with { GpuLoad = 0, GpuClock = null, GpuIdle = new HashSet<string> { "gpuclock", "gpuvolt", "gpumclk" }, Details = new Dictionary<string, string?>(s.Details) { ["gpuvolt"] = null, ["gpumclk"] = null } };
+        Draw("graphics-idle", _ => { }, Resting);
+        Draw("graphics-idle-details-english", s => (s.DetailsOpen, s.Language) = (true, "en"), Resting);
         Draw("week-first-day", s => s.DetailsOpen = true, s => Usual(s) with { EnergyWeek = Week(null, null, null, null, null, null, 0.31) });
         Draw("week-with-gaps-english", s => (s.DetailsOpen, s.Theme, s.Language) = (true, "Daylight", "en"), s => Usual(s) with { EnergyWeek = Week(0.42, null, null, 0.78, 0.66, 0.39, 0.31) });
         Draw("week-much", s => (s.DetailsOpen, s.Theme) = (true, "Anthracite"), s => Usual(s) with { EnergyWeek = Week(0.92, 1.14, 1.02, 14.86, 13.71, 0.88, 0.64) });
@@ -156,6 +160,9 @@ internal static class Demo
         Page("weather-hidden", "Weather", "tr", s => { s.Hidden.Add("weather"); s.Cities = [new City { Name = "London", Short = "LON" }]; });
         Page("weather-five", "Weather", "en", s => { Many(s); s.Fahrenheit = true; });
         Page("warnings-fahrenheit", "Warnings", "en", s => s.Fahrenheit = true);
+        Snapshot Named(Snapshot s) => s with { Drives = [.. s.Drives.Select(d => d.Letter switch { "C" => d with { Warns = 85 }, "D" => d with { Warns = 82 }, _ => d })] };
+        Page("warnings-drives", "Warnings", "en", values: Named);
+        Page("warnings-drives-turkish", "Warnings", "tr", values: Named);
         Page("hardware-long", "Hardware", "tr", s => (s.MainAdapter, s.VpnAdapter, s.CpuSensor) = ("Hyper-V Virtual Ethernet Adapter #2", "Cisco AnyConnect Secure Mobility Client", "/gone/temperature/0"), Worst);
         ScreenInfo[] two = [new("left", 1, true, new DisplayInfo(new PixelRect(0, 0, 3440, 1440), new PixelRect(0, 0, 3440, 1392), 1)), new("right", 2, false, new DisplayInfo(new PixelRect(3440, 0, 7280, 2160), new PixelRect(3440, 0, 7280, 2088), 1.5))];
         Page("general-displays", "General", "en", s => s.Display = "right", height: 1150, more: p => (p.SampleScreens, p.DisplayId) = (two, "right"));

@@ -806,11 +806,14 @@ internal sealed class PanelView
     /// <summary>The number alone, for a card and for the list in the settings.</summary>
     public static string ValueOf(string id, Snapshot data, Settings settings) => id switch
     {
-        "cpuclock" => Fact(data.CpuClock, " GHz", "0.00", 0.001), "gpuclock" => Fact(data.GpuClock, " GHz", "0.00", 0.001), "cpufan" => Fact(data.CpuFan, ""), "gpufan" => Fact(data.GpuFan, ""), "cpupower" => Fact(data.CpuPower, " W"), "gpupw" => Fact(data.GpuPower, " W"),
+        "cpuclock" => Fact(data.CpuClock, " GHz", "0.00", 0.001), "gpuclock" => data.GpuClock is null ? NoValue(id, data) : Fact(data.GpuClock, " GHz", "0.00", 0.001), "cpufan" => Fact(data.CpuFan, ""), "gpufan" => Fact(data.GpuFan, ""), "cpupower" => Fact(data.CpuPower, " W"), "gpupw" => Fact(data.GpuPower, " W"),
         "gpusoc" => Format.ShortTemperature(data.GpuSecondTemperature, settings.PcFahrenheit), CardValues.Memory => data.VideoTotal is null ? data.VideoUsed is long u ? Format.Gigabytes(u) + " GB" : Format.None : Format.Percent(Snapshot.Percent(data.VideoUsed, data.VideoTotal)),
         // Details says more, such as when the highest temperature was.
-        _ => data.Details.GetValueOrDefault(id)?.Split(" · ")[0].Replace(" MHz", "") ?? Format.None,
+        _ => data.Details.GetValueOrDefault(id)?.Split(" · ")[0].Replace(" MHz", "") ?? NoValue(id, data),
     };
+
+    /// <summary>A dash, or a word while the card only rests.</summary>
+    private static string NoValue(string id, Snapshot data) => data.GpuIdle.Contains(id) ? T("idle") : Format.None;
 
     private FrameworkElement Cpu(bool wide)
     {
@@ -1163,7 +1166,7 @@ internal sealed class PanelView
                     continue;
                 }
                 string Label() => id switch { "d2" when data.SecondSensorDisk is string disk => string.Format(T("{0}, sensor 2"), disk), "gpu2" => T(data.GpuSecondName), _ => T(label) };
-                Line(Small(Label, look.Dim), Name(() => data.Details.GetValueOrDefault(id) ?? Format.None));
+                Line(Small(Label, look.Dim), Name(() => data.Details.GetValueOrDefault(id) ?? NoValue(id, data)));
             }
             // Only the head: no drive says how it is.
             if (rows.Children.Count == 1 && fixedFacts.Length == 0) continue;

@@ -111,5 +111,6 @@ internal static class Texts
         ["Settings and log"] = "Ayarlar ve kayıt", ["Open the folder"] = "Klasörü aç", ["Made with"] = "Kullanılanlar",
         [".NET (Microsoft), LibreHardwareMonitor (MPL 2.0), PawnIO (GPL 2.0), Open-Meteo and GeoNames (CC BY 4.0), Sofia Sans (OFL)"] = ".NET (Microsoft), LibreHardwareMonitor (MPL 2.0), PawnIO (GPL 2.0), Open-Meteo ve GeoNames (CC BY 4.0), Sofia Sans (OFL)",
         ["PC Panel: © 2026 orcunece, MIT license. All license texts are in the folder of the program."] = "PC Panel: © 2026 orcunece, MIT lisansı. Bütün lisans metinleri programın klasöründedir.", ["What changed"] = "Neler değişti",
+        ["idle"] = "boşta", ["Limits of the drive itself: {0}"] = "Diskin kendi sınırları: {0}",
     };
 }

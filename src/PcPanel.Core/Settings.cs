@@ -150,6 +150,18 @@ public sealed class Settings
         ["cpu"] = new(90, 97), ["gpu"] = new(80, 90), ["disk"] = new(60, 70), ["full"] = new(85, 95), ["mem"] = new(85, 95),
     };
 
+    /// <summary>
+    /// The limits for the temperature of one drive. While nobody changed them, an NVMe drive that names its own warning gets red there
+    /// and yellow <see cref="BeforeWarning"/> degrees below. That only ever raises them: a drive that warns early keeps the usual ones.
+    /// </summary>
+    public Limit DriveLimit(DriveInfoLine d)
+    {
+        Limit set = Limits["disk"], usual = DefaultLimits()["disk"];
+        return d.Warns is int own && own > usual.Red && (set.Amber, set.Red) == (usual.Amber, usual.Red) ? new Limit(own - BeforeWarning, own) : set;
+    }
+
+    private const int BeforeWarning = 10;
+
     private const int LowestLimit = 20;
     private static int HighestLimit(string key) => key is "full" or "mem" ? 100 : 110;
 

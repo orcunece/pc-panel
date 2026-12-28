@@ -19,6 +19,8 @@ public sealed class MachineReader : IDisposable
         public Extra? More { get; init; }
         public string WindowsName { get; init; } = "";
         public double? Fan { get; init; }
+        /// <summary>What the card gives as 0 now, by the names of the panel.</summary>
+        public IReadOnlySet<string> Idle { get; init; } = new HashSet<string>();
     }
 
     /// <param name="Video">Load of the part that plays videos, in percent.</param>
@@ -157,7 +159,7 @@ public sealed class MachineReader : IDisposable
             return null;
         }
         long? Bytes(params string[] names) => Get(SensorType.SmallData, names) is double mb ? (long)(mb * (1 << 20)) : null;
-        // A card or chip that is on is never at 0 degrees or 0 MHz.
+        // Nothing that is on is at 0 degrees. A card of NVIDIA that rests does say 0 MHz and 0 V: no number, but no missing value either.
         static double? Real(double? v) => v > 0 ? v : null;
 
         (double? temperature, double? clock) = kernel?.Read(c.WindowsName) ?? default;
@@ -173,6 +175,8 @@ public sealed class MachineReader : IDisposable
         double? turns = c.Hardware.Sensors.Where(s => s.SensorType == SensorType.Fan).Select(s => (double?)s.Value).Max();
         // Intel graphics inside the processor has no memory of its own worth a bar.
         bool own = !(c.Hardware.HardwareType == HardwareType.GpuIntel && c.Card.Kind != GpuKind.Separate);
+        (string Id, double? Value)[] sleepy = c.Hardware.HardwareType == HardwareType.GpuNvidia
+            ? [("gpuclock", Get(SensorType.Clock, "GPU Core")), ("gpumclk", Get(SensorType.Clock, "GPU Memory")), ("gpuvolt", Get(SensorType.Voltage, "GPU Core", "GPU Core Voltage"))] : [];
         return new Graphics(now, c.Card.Name, c.Card.Kind, load, Real(Get(SensorType.Temperature, "GPU Core")) ?? temperature, hot ?? soc, hot is null ? "SoC" : "Hot spot",
             Real(Get(SensorType.Clock, "GPU Core")) ?? clock, power,
             own ? Bytes("GPU Memory Used", "D3D Dedicated Memory Used") : null, own ? Bytes("GPU Memory Total", "D3D Dedicated Memory Total") : null, Bytes("D3D Shared Memory Used"))
@@ -180,6 +184,7 @@ public sealed class MachineReader : IDisposable
             WindowsName = c.WindowsName.Length > 0 ? c.WindowsName : c.Hardware.Name,
             // The fans of a card may stand still; graphics inside the processor has none, but can say 0.
             Fan = c.Card.Kind == GpuKind.Separate ? turns : Real(turns),
+            Idle = new HashSet<string>(sleepy.Where(s => s.Value == 0).Select(s => s.Id)),
             More = !more ? null : new Extra(c.Hardware.Sensors.Where(s => s.SensorType == SensorType.Load && s.Name.StartsWith("D3D Video Decode", StringComparison.Ordinal)).Select(s => (double?)s.Value).Max(),
                 Real(Get(SensorType.Clock, "GPU Memory")), Real(Get(SensorType.Voltage, "GPU Core", "GPU Core Voltage"))),
         };

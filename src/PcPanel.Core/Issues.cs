@@ -127,27 +127,27 @@ public sealed class Assessor
         var levels = new Dictionary<string, Level>();
         var times = new Dictionary<string, TimeSpan>();
         TimeSpan stays = TimeSpan.FromSeconds(settings.WarningStays);
-        void Check(string id, IssueKind kind, string subject, double? value, string limit, double margin, long free = 0)
+        void Check(string id, IssueKind kind, string subject, double? value, Limit limit, double margin, long free = 0)
         {
-            Level level = watch.Update(id, value, settings.Limits[limit], margin, now, stays);
+            Level level = watch.Update(id, value, limit, margin, now, stays);
             levels[id] = level;
             if (level == Level.Ok) return;
             times[id] = watch.Lasting(id, now) ?? default;
-            issues.Add(new Issue(kind, level, subject, value ?? 0, free, settings.Limits[limit].Amber, times[id], watch.Calm(id)));
+            issues.Add(new Issue(kind, level, subject, value ?? 0, free, limit.Amber, times[id], watch.Calm(id)));
         }
 
-        if (settings.Shows("cpu")) Check("cpu", IssueKind.Temperature, "cpu", s.CpuTemperature, "cpu", 3);
-        if (settings.Shows("gpu")) Check("gpu", IssueKind.Temperature, "gpu", s.GpuTemperature, "gpu", 3);
-        if (settings.Shows("mem")) Check("mem", IssueKind.Space, "mem", Snapshot.Percent(s.MemoryUsed, s.MemoryTotal), "mem", 1);
-        if (settings.Shows("gpu") && settings.Shows("vram")) Check("vram", IssueKind.Space, "vram", Snapshot.Percent(s.VideoUsed, s.VideoTotal), "mem", 1);
+        if (settings.Shows("cpu")) Check("cpu", IssueKind.Temperature, "cpu", s.CpuTemperature, settings.Limits["cpu"], 3);
+        if (settings.Shows("gpu")) Check("gpu", IssueKind.Temperature, "gpu", s.GpuTemperature, settings.Limits["gpu"], 3);
+        if (settings.Shows("mem")) Check("mem", IssueKind.Space, "mem", Snapshot.Percent(s.MemoryUsed, s.MemoryTotal), settings.Limits["mem"], 1);
+        if (settings.Shows("gpu") && settings.Shows("vram")) Check("vram", IssueKind.Space, "vram", Snapshot.Percent(s.VideoUsed, s.VideoTotal), settings.Limits["mem"], 1);
         var warned = new HashSet<string>();
         foreach (DriveInfoLine d in s.Drives)
         {
             if (settings.Shows("disk") && settings.Shows("drv:" + d.Letter))
             {
                 // A stick with a system to install is full, and that is fine.
-                if (d.Kind != DriveKind.Removable) Check("full:" + d.Letter, IssueKind.Space, d.Letter, d.UsedPercent, "full", 1, d.FreeBytes);
-                Check("temp:" + d.Letter, IssueKind.Temperature, d.Letter, d.Temperature, "disk", 3);
+                if (d.Kind != DriveKind.Removable) Check("full:" + d.Letter, IssueKind.Space, d.Letter, d.UsedPercent, settings.Limits["full"], 1, d.FreeBytes);
+                Check("temp:" + d.Letter, IssueKind.Temperature, d.Letter, d.Temperature, settings.DriveLimit(d), 3);
             }
             // Someone who hides a drive from the panel still wants to know that it fails.
             string key = HealthKey(d);

@@ -104,11 +104,20 @@ public static class ServicePicker
     /// By name, for a disk chosen by hand. Two disks of one model are not told apart, also when one of
     /// them sleeps and has no temperature now.
     /// </summary>
-    public static double? Disk(IReadOnlyList<SensorValue> all, string name)
+    public static double? Disk(IReadOnlyList<SensorValue> all, string name) => Disk(all, Numbered(all, name));
+
+    /// <summary>The number of the one disk with this name; null when there is none or more than one.</summary>
+    public static int? Numbered(IReadOnlyList<SensorValue> all, string name)
     {
         int?[] same = [.. all.Where(s => s.Part == "disk" && s.Hardware.Trim().Equals(name.Trim(), StringComparison.OrdinalIgnoreCase)).Select(s => s.Disk).Distinct()];
-        return same.Length == 1 ? Disk(all, same[0]) : null;
+        return same.Length == 1 ? same[0] : null;
     }
+
+    /// <summary>The temperature from which an NVMe drive itself warns. Null for one that names none, or none that can be true.</summary>
+    public static int? DiskWarns(IReadOnlyList<SensorValue> all, int? disk) =>
+        disk is null ? null : all.FirstOrDefault(s => s is { Part: "disk", Kind: "temperature", Name: "Warning Temperature", Value: > 0 and <= HighestWarning } && s.Disk == disk)?.Value is double at ? (int)at : null;
+
+    private const int HighestWarning = 100;
 
     /// <summary>In the id of a health value the drive itself follows after this.</summary>
     public const string HealthPart = "/health/";

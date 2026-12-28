@@ -326,6 +326,48 @@ public class ChooseRequestTests
     }
 }
 
+public class DriveLimitTests
+{
+    private static DriveInfoLine Drive(int? warns, double? heat = null) => new("C", "", DriveKind.Ssd, 50, 1L << 40, heat) { Warns = warns };
+
+    [Theory]
+    [InlineData(85, 75, 85)]
+    [InlineData(74, 64, 74)]
+    // Never stricter than the usual limits.
+    [InlineData(70, 60, 70)]
+    [InlineData(65, 60, 70)]
+    [InlineData(null, 60, 70)]
+    public void A_drive_brings_its_own_limits(int? warns, int yellow, int red)
+    {
+        Limit l = new Settings().DriveLimit(Drive(warns));
+        Assert.Equal((yellow, red), (l.Amber, l.Red));
+    }
+
+    [Fact]
+    public void Numbers_of_the_person_come_first()
+    {
+        var s = new Settings();
+        s.SetLimit("disk", false, 55);
+        Assert.Same(s.Limits["disk"], s.DriveLimit(Drive(85)));
+    }
+
+    [Fact]
+    public void The_warning_uses_them()
+    {
+        var s = new Settings();
+        Issue[] After(double heat)
+        {
+            var a = new Assessor();
+            var shot = new Snapshot { Sensors = FeedState.Live, Drives = [Drive(85, heat)] };
+            a.Assess(shot, s, TimeSpan.Zero);
+            return [.. a.Assess(shot, s, TimeSpan.FromSeconds(6)).Issues];
+        }
+        Assert.Empty(After(69));
+        Assert.Equal((Level.Amber, 75), (After(76)[0].Level, After(76)[0].Limit));
+        Assert.Equal(Level.Red, After(85)[0].Level);
+    }
+}
+
 public class ToldIssueTests
 {
     private static readonly DateTime Start = new(2027, 1, 5, 9, 0, 0);

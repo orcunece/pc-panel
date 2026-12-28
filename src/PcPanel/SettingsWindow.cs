@@ -889,11 +889,27 @@ internal sealed class SettingsWindow : Window
             Limits("cpu", "cpu", T("Processor temperature"), true, () => Degrees(Now.CpuTemperature)),
             Limits("gpu", "gpu", T("Graphics temperature"), true, () => Degrees(Now.GpuTemperature)),
             Limits("disk", "ssd", T("Drive temperature"), true, () => Highest(Now.Drives.Select(d => d.Temperature), Degrees)),
+            OwnLimits(),
             Limits("full", "ssd", T("Drive full"), false, () => Highest(Now.Drives.Select(d => (double?)d.UsedPercent), Format.Percent)),
             Limits("mem", "mem", T("Memory and video memory"), false, () => Highest([Snapshot.Percent(Now.MemoryUsed, Now.MemoryTotal), Snapshot.Percent(Now.VideoUsed, Now.VideoTotal)], Format.Percent)),
             Gap(Line(Row(Widths(-1, 0), Label(T("Warning stays after the value is fine again")), Stays())), 12),
             Line(Row(Widths(-1, 38), Label(T("Warn if the VPN is lost")), Switch(T("Warn if the VPN is lost"), S.WarnVpn, v => { S.WarnVpn = v; Changed(); }))),
             Line(Row(Widths(-1, 38), Label(T("Warn when a drive wears out or fails")), Switch(T("Warn when a drive wears out or fails"), S.WarnHealth, v => { S.WarnHealth = v; Changed(); }))));
+    }
+
+    /// <summary>Names the drives that warn at their own limits and not at the numbers above.</summary>
+    private TextBlock OwnLimits()
+    {
+        TextBlock line = Gap(Quiet(""), 6, 28);
+        void Fill()
+        {
+            string[] drives = [.. Now.Drives.Select(d => (d.Letter, Own: S.DriveLimit(d))).Where(d => d.Own != S.Limits["disk"]).Select(d => $"{d.Letter} {Format.ShortTemperature(d.Own.Amber, S.PcFahrenheit)} / {Format.ShortTemperature(d.Own.Red, S.PcFahrenheit)}")];
+            string text = drives.Length == 0 ? "" : string.Format(T("Limits of the drive itself: {0}"), string.Join(", ", drives));
+            if (line.Text != text || text.Length == 0) (line.Text, line.Visibility) = (text, text.Length == 0 ? Visibility.Collapsed : Visibility.Visible);
+        }
+        Fill();
+        live.Add(Fill);
+        return line;
     }
 
     private WrapPanel Stays()

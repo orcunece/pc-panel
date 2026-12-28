@@ -43,6 +43,8 @@ public sealed record DriveInfoLine(string Letter, string Label, DriveKind Kind, 
     /// <summary>Which drive it is, from <see cref="HealthReadings.Unit"/>: two letters can be on one.</summary>
     public string Unit { get; init; } = "";
     public string Model { get; init; } = "";
+    /// <summary>The temperature from which the drive itself warns; null when it names none.</summary>
+    public int? Warns { get; init; }
 }
 
 public sealed record DetailLine(string Id, string Group, string? Value);
@@ -68,6 +70,8 @@ public sealed record Snapshot
     public double? GpuTemperature { get; init; }
     public double? GpuClock { get; init; }
     public double? GpuSecondTemperature { get; init; }
+    /// <summary>Values the card gives as 0 because it rests: there is a word for them instead of a dash.</summary>
+    public IReadOnlySet<string> GpuIdle { get; init; } = new HashSet<string>();
     /// <summary>Turns per minute of the fastest fan on the card.</summary>
     public double? GpuFan { get; init; }
     /// <summary>Only the graphics: never the power of a whole chip.</summary>
