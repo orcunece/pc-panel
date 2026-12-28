@@ -79,7 +79,11 @@ public sealed record Snapshot
     public PowerParts Power { get; init; } = new();
     public double EnergyToday { get; init; }
     public double EnergySeconds { get; init; }
-    /// <summary>On battery the separate graphics card is not read: its power is missing in the number.</summary>
+    /// <summary>Which kind of card is shown, on a PC that has both kinds; else null.</summary>
+    public GpuKind? GpuOfTwo { get; init; }
+    /// <summary>The card that works is shown by itself, so it can change at any time. The highest temperature is that of the separate one.</summary>
+    public bool GpuFollows { get; init; }
+    /// <summary>The separate graphics card is not read now: its power is missing in the number.</summary>
     public bool CardRests { get; init; }
     /// <summary>Seven days up to today; empty while Details is closed.</summary>
     public IReadOnlyList<(DateOnly Day, double? KilowattHours, double Seconds)> EnergyWeek { get; init; } = [];

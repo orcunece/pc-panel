@@ -11,8 +11,9 @@ a small mascot that shows how the PC feels. It stays at the edge of the screen b
 - **Power** shows which part uses how much: the cores of the processor, the graphics and the rest of the
   chip. "Today" adds this up while the panel runs. It is not the whole PC: disks, fans and the display
   do not report their power.
-- On a laptop **Battery** shows the time that is left and the watts of the whole PC, and warns when it gets low. On battery the panel leaves a
-  separate graphics card alone and shows the one inside the processor; you can change that in Hardware.
+- On a laptop **Battery** shows the time that is left and the watts of the whole PC, and warns when it gets low.
+- With two graphics cards in a laptop the panel shows the one that works: usually the one inside the processor, the separate card while a
+  game uses it. A separate card without work is left alone, so that it can sleep. You can choose one card in Hardware.
 - Four themes: Graphite, Dusk, Anthracite and Daylight. Color means something: yellow and red for a passed limit, blue and
   green for download and upload.
 - A warning says what is wrong, for how long, and which program uses most. The graph has its color from the moment it began.

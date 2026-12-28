@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- The version of the panel, the sensor service and the setup program. -->
-    <Version>0.16.0</Version>
+    <Version>0.16.1</Version>
     <!-- The same name and version in all files of our own: what signs them checks both. Their own name is in AssemblyTitle. -->
     <Product>PC Panel</Product>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>

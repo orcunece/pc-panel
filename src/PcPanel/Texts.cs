@@ -83,7 +83,7 @@ internal static class Texts
         ["Chosen display"] = "Seçtiğim ekran", ["The chosen display is off. The panel comes back to it by itself."] = "Seçtiğin ekran kapalı. Açılınca panel kendiliğinden oraya döner.", ["When this display is off, the panel goes to the main one and comes back later."] = "Bu ekran kapanırsa panel ana ekrana geçer, açılınca geri döner.", ["The panel follows the main display of Windows."] = "Panel, Windows'un ana ekranını izler.",
         ["On battery"] = "Pilde", ["Graphics inside the processor: {0}"] = "İşlemcideki grafik: {0}", ["The same card"] = "Aynı kart", ["Read no graphics card"] = "Ekran kartını okuma",
         ["Reading the separate card can keep it awake and empty the battery. When the PC is plugged in, it is shown again."] = "Ayrı kartı okumak onu uyanık tutup pili tüketebilir. Bilgisayar fişe takılınca ayrı kart yine gösterilir.",
-        ["On battery without the separate graphics card, which is not read. Measured today for {0} h {1} m."] = "Pilde, okunmayan ayrı ekran kartı olmadan. Bugün {0} s {1} dk ölçüldü.",
+        ["Without the separate graphics card, which is not read now. Measured today for {0} h {1} m."] = "Şu an okunmayan harici ekran kartı olmadan. Bugün {0} s {1} dk ölçüldü.",
         ["Mobile broadband"] = "Mobil internet", ["Network drive"] = "Ağ diski", ["Removable"] = "Çıkarılabilir",
         ["Energy, last 7 days"] = "Enerji, son 7 gün", ["Energy, {0}"] = "Enerji, {0}", ["total"] = "toplam", ["{0} h measured"] = "{0} saat ölçüldü", ["{0} min measured"] = "{0} dk ölçüldü", ["not measured"] = "ölçülmedi", ["Only processor and graphics, while the panel runs. Not the whole PC."] = "Yalnızca işlemci ve ekran kartı, panel çalışırken. Bütün PC değil.",
         ["Last hour"] = "Son 1 saat", ["line temperature, area load"] = "çizgi sıcaklık, dolgu yük", ["load"] = "yük", ["highest"] = "en çok",
@@ -114,7 +114,10 @@ internal static class Texts
         ["Battery"] = "Pil", ["Battery {0}"] = "Pil {0}", ["{0} left"] = "{0} kaldı", ["full in {0}"] = "{0} sonra dolu", ["on battery"] = "pilde", ["charging"] = "şarj oluyor", ["full"] = "dolu", ["plugged in"] = "fişte",
         ["Plug in the charger."] = "Şarj aletini tak.", ["Charge cycles"] = "Şarj sayısı", ["Warn when the battery is low"] = "Pil azalınca uyar",
         ["The watts are those of the whole PC. \"Power\" counts only processor and graphics."] = "Watt değeri bütün bilgisayarın tüketimidir. \"Güç\" yalnız işlemciyi ve ekran kartını sayar.",
-        ["On battery: {0}. The separate card is not read."] = "Pilde: {0}. Ayrı ekran kartı okunmuyor.",
+        ["built-in"] = "dahili", ["separate"] = "harici", ["{0}. It works now."] = "{0}. Şu an çalışan kart bu.",
+        ["{0}. The separate card has nothing to do and is not read."] = "{0}. Harici kartın işi yok, bu yüzden okunmuyor.",
+        ["On battery: {0}. The separate card is not read."] = "Pilde: {0}. Harici ekran kartı okunmuyor.",
+        ["\"Automatic\" shows the card that works: {0}, and the separate card while a game or another program uses it."] = "\"Otomatik\" çalışan kartı gösterir: {0}, bir oyun veya başka bir program kullandığı sürece de harici kart.",
         ["idle"] = "boşta", ["Limits of the drive itself: {0}"] = "Diskin kendi sınırları: {0}",
     };
 }

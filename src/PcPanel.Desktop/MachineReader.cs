@@ -54,7 +54,15 @@ public sealed class MachineReader : IDisposable
     public IReadOnlyList<Card> Cards => known;
     /// <summary>What Windows itself names, also cards the sensor library does not find.</summary>
     public IReadOnlyList<Card> WindowsCards => named;
-    /// <summary>On battery: there is a separate card, and it is left alone.</summary>
+    /// <summary>The card that works is shown by itself.</summary>
+    public bool Follows => follows;
+    private volatile bool follows;
+    /// <summary>Load of the separate card as Windows counts it, while <see cref="Follows"/>; for the diagnostics.</summary>
+    public double? SeparateLoad { get; private set; }
+    private readonly CardAtWork atWork = new();
+    private bool drawsAll;
+    private TimeSpan displaysAt = TimeSpan.FromMinutes(-1);
+    /// <summary>There is a separate card, and it is left alone now.</summary>
     public bool Resting => resting;
     private volatile bool resting;
 
@@ -64,7 +72,8 @@ public sealed class MachineReader : IDisposable
 
     /// <summary>Starts the next readings; one that still runs is not started twice.</summary>
     /// <param name="more">Details can be seen: also what only stands there.</param>
-    public void Refresh(TimeSpan now, string chosen, bool more, bool battery = false, OnBattery rule = OnBattery.Inside)
+    /// <param name="laptop">It has a battery: only there the shown card follows the work.</param>
+    public void Refresh(TimeSpan now, string chosen, bool more, bool laptop, bool battery, OnBattery rule)
     {
         if (Interlocked.Exchange(ref counting, 1) == 0)
             Task.Run(() =>
@@ -75,7 +84,7 @@ public sealed class MachineReader : IDisposable
         if (Interlocked.Exchange(ref busy, 1) == 1) return;
         Task.Run(() =>
         {
-            try { lock (gate) if (!closed) graphics = ReadGraphics(now, chosen, more, battery, rule); }
+            try { lock (gate) if (!closed) graphics = ReadGraphics(now, chosen, more, laptop, battery, rule); }
             catch (Exception e)
             {
                 // The graphics driver can be replaced or restarted at any time: start over after a minute.
@@ -101,15 +110,30 @@ public sealed class MachineReader : IDisposable
         return new Processor(now, chip, cores, inside, mhz > 0 && fastest > 0 ? mhz * fastest / 100 : null) { Clocks = clocks };
     }
 
-    private Graphics? ReadGraphics(TimeSpan now, string chosen, bool more, bool battery, OnBattery rule)
+    private Graphics? ReadGraphics(TimeSpan now, string chosen, bool more, bool laptop, bool battery, OnBattery rule)
     {
         if (computer is null && (openedAt == TimeSpan.MinValue || now - openedAt >= Again)) { openedAt = now; Open(); }
         // Only the shown card is asked: reading a second one would keep it awake.
-        int? at = GraphicsPicker.Pick([.. cards.Select(c => (c.Card.Name, c.Card.Kind))], chosen, battery, rule);
-        resting = battery && at != GraphicsPicker.Pick([.. cards.Select(c => (c.Card.Name, c.Card.Kind))], chosen);
+        (string Name, GpuKind Kind)[] all = [.. cards.Select(c => (c.Card.Name, c.Card.Kind))];
+        // Without a choice the setting for the battery is not to be seen, so it must not decide either.
+        if (chosen.Length == 0) rule = OnBattery.Inside;
+        int? working = laptop && chosen.Length == 0 ? GraphicsPicker.AtWork(all, chosen, Works(now)) : null;
+        int? at = working ?? GraphicsPicker.Pick(all, chosen, battery, rule);
+        (follows, resting) = (working is not null, at != GraphicsPicker.Pick(all, chosen));
         Graphics? g = at is int i ? ReadCard(now, cards[i], more) : null;
         broken = false;
         return g;
+    }
+
+    /// <summary>Whether the separate card works. Null when this PC has not both kinds, or Windows does not tell.</summary>
+    private bool? Works(TimeSpan now)
+    {
+        if (kernel is null || !GraphicsPicker.HasBoth(cards.Select(c => c.Card.Kind))) return null;
+        string Of(GpuKind kind) => cards.First(c => c.Card.Kind == kind).WindowsName;
+        SeparateLoad = kernel.Load(Of(GpuKind.Separate));
+        if (now - displaysAt >= TimeSpan.FromSeconds(5))
+            (drawsAll, displaysAt) = (GraphicsKernel.HasDisplay(Of(GpuKind.Separate)) && !GraphicsKernel.HasDisplay(Of(GpuKind.Integrated)), now);
+        return atWork.Update(SeparateLoad, drawsAll, now);
     }
 
     private void Open()

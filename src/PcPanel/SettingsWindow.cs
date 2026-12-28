@@ -977,7 +977,13 @@ internal sealed class SettingsWindow : Window
         if (source.FanSensors.Count > 0 || S.FanSensor.Length > 0) Add("fan", T("Fan"), Source(source.FoundFan, source.FanSensors, S.FanSensor, v => S.FanSensor = v, id => Format.Number(source.ValueOf(id.Length > 0 ? id : source.FoundFanId))), () => Format.Number(Now.CpuFan));
         if (source.GraphicsCards.Count > 0 || S.GraphicsCard.Length > 0)
             Add("gpu", T("Graphics card"), Source(source.FoundCard, source.GraphicsCards.Select(n => (n, n)), S.GraphicsCard, v => S.GraphicsCard = v), () => Degrees(Now.GpuTemperature));
-        if (source.CardInside is string inside)
+        if (source.CardInside is string automatic && S.GraphicsCard.Length == 0)
+        {
+            TextBlock how = Quiet(string.Format(T("\"Automatic\" shows the card that works: {0}, and the separate card while a game or another program uses it."), automatic));
+            how.Margin = new Thickness(28, 6, 0, 10);
+            all.Children.Add(how);
+        }
+        else if (source.CardInside is string inside)
         {
             ComboBox list = Combo(T("On battery"), [string.Format(T("Graphics inside the processor: {0}"), inside), T("The same card"), T("Read no graphics card")], (int)S.OnBattery, i => { S.OnBattery = (OnBattery)i; Changed(); });
             all.Children.Add(Line(Row(Widths(28, 172, -1), null, Side(Label(T("On battery"))), list), 42));

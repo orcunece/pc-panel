@@ -143,6 +143,20 @@ public static class GraphicsPicker
     /// <summary>The card gives 0 MHz because it rests. With load, or for its voltage alone, a 0 only means that it does not tell.</summary>
     public static bool Rests(double? megahertz, double? load) => megahertz == 0 && !(load >= 5);
 
+    /// <summary>
+    /// The card to read now on a laptop that has graphics inside the processor and a separate card, when the person chose none:
+    /// the one that works. Null: not such a PC, or Windows does not tell; then the plug decides, see the next method.
+    /// </summary>
+    /// <param name="works">Whether the separate card works, see <see cref="CardAtWork"/>.</param>
+    public static int? AtWork(IReadOnlyList<(string Name, GpuKind Kind)> cards, string chosen, bool? works)
+    {
+        if (chosen.Length > 0 || works is not bool separate) return null;
+        GpuKind wanted = separate ? GpuKind.Separate : GpuKind.Integrated;
+        return HasBoth(cards.Select(c => c.Kind)) ? Enumerable.Range(0, cards.Count).First(i => cards[i].Kind == wanted) : null;
+    }
+
+    public static bool HasBoth(IEnumerable<GpuKind> kinds) => kinds.Distinct().Count(k => k is GpuKind.Integrated or GpuKind.Separate) == 2;
+
     /// <summary>The card to read now. On battery a separate card can give way to the graphics inside the processor, or to nothing.</summary>
     public static int? Pick(IReadOnlyList<(string Name, GpuKind Kind)> cards, string chosen, bool battery, OnBattery rule)
     {
@@ -159,4 +173,49 @@ public static class GraphicsPicker
         int found = chosen.Length > 0 ? Find(c => c.Name == chosen) : Find(c => c.Kind == GpuKind.Separate) is int own and >= 0 ? own : cards.Count > 0 ? 0 : -1;
         return found < 0 ? null : found;
     }
+}
+
+/// <summary>
+/// Whether the separate card of a laptop works. It takes over after some seconds of real load and gives way only after a quiet
+/// minute, so that a loading screen or a program that looks for a card for a moment does not change the panel.
+/// </summary>
+public sealed class CardAtWork
+{
+    private const double Busy = 5, Quiet = 2;
+    private static readonly TimeSpan Start = TimeSpan.FromSeconds(5), End = TimeSpan.FromSeconds(60);
+    private readonly List<(TimeSpan At, double Load)> past = [];
+    private TimeSpan? busySince;
+    private TimeSpan since;
+
+    private TimeSpan? answered;
+
+    /// <summary>Null when Windows tells no load for a minute.</summary>
+    public bool? Works { get; private set; }
+
+    /// <param name="load">Load of the separate card in percent, as Windows counts it.</param>
+    /// <param name="drawsAll">All displays hang on the separate card, for example with the lid closed: it draws everything.</param>
+    public bool? Update(double? load, bool drawsAll, TimeSpan now)
+    {
+        if (drawsAll) { Set(true, now); answered = now; return Works; }
+        // A missing answer changes nothing at first, also at the start; a card that goes on without one leaves the choice to the plug.
+        answered ??= now;
+        if (load is not double percent)
+        {
+            if (now - answered > End) { Works = null; past.Clear(); busySince = null; }
+            else if (Works is null) Set(false, now);
+            return Works;
+        }
+        answered = now;
+        // After sleep the minutes before do not count.
+        if (past.Count > 0 && now - past[^1].At > End) { past.Clear(); busySince = null; }
+        past.Add((now, percent));
+        past.RemoveAll(p => now - p.At > End);
+        busySince = percent >= Busy ? busySince ?? now : null;
+        if (Works is null) Set(false, now);
+        if (Works == false && busySince is TimeSpan t && now - t >= Start) Set(true, now);
+        else if (Works == true && now - since >= End && now - past[0].At >= End - Start * 2 && past.Average(p => p.Load) < Quiet) Set(false, now);
+        return Works;
+    }
+
+    private void Set(bool works, TimeSpan now) { if (Works != works) (Works, since) = (works, now); }
 }

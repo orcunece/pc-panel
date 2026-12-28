@@ -11,8 +11,9 @@ bilgisayarın nasıl olduğunu gösterir. Panel ekranın kenarında, pencereleri
 - **Güç** hangi parçanın ne kadar harcadığını gösterir: işlemci çekirdekleri, ekran kartı ve çipin kalanı. "Bugün" değeri panel
   çalıştığı sürece bunları toplar. Bu, bütün bilgisayarın tüketimi değildir: diskler, fanlar ve ekran harcadıkları gücü
   bildirmez.
-- Dizüstünde **Pil** kalan süreyi ve bütün bilgisayarın watt değerini gösterir, azalınca uyarır. Pildeyken panel ayrı ekran kartına
-  dokunmaz ve işlemcinin içindekini gösterir; bunu Donanım'da değiştirebilirsin.
+- Dizüstünde **Pil** kalan süreyi ve bütün bilgisayarın watt değerini gösterir, azalınca uyarır.
+- Dizüstünde iki ekran kartı varsa panel çalışanı gösterir: çoğu zaman işlemcinin içindekini, oyun kullandığı sürece harici kartı. İşi
+  olmayan harici karta dokunmaz, böylece kart uyuyabilir. Donanım'da tek bir kart seçebilirsin.
 - Dört tema var: Grafit, Alacakaranlık, Antrasit ve Gün ışığı. Renklerin anlamı var: sarı ve kırmızı aşılan bir sınırı, mavi ve
   yeşil indirme ile yüklemeyi gösterir.
 - Uyarı neyin, ne kadar süredir sorunlu olduğunu ve en çok hangi programın kullandığını söyler. Grafik, sorunun başladığı andan itibaren renklenir.

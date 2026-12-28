@@ -2,6 +2,12 @@
 
 Ayarlar bu listeyi Hakkında sayfasının altında gösterir. İngilizcesi `CHANGES.md` dosyasındadır: ikisinde aynı sürümler ve maddeler vardır.
 
+## 0.16.1 (2026-12-28)
+- İki ekran kartı olan dizüstünde "Otomatik" artık çalışan kartı gösteriyor, fişte de pilde de: çoğu zaman işlemcinin içindekini, bir oyun veya başka bir program kullandığı sürece harici kartı. Önceden fişin takılı olup olmadığına bakıyordu. İşi olmayan harici kart okunmuyor.
+- Panel geri dönünce oyunun son saati ve en yüksek sıcaklığı silinmiyor.
+- İki tür ekran kartı da olan bilgisayarda kartın üstünde "dahili" veya "harici" yazıyor. Fareyle üzerine gelince tam adı çıkıyor.
+- Donanım'daki "Pilde" seçeneği yalnız kartı kendin seçtiysen görünüyor.
+
 ## 0.16.0 (2026-12-28)
 - Dizüstü bilgisayarlarda pil kartı var: yüzde, kalan veya dolana kadar geçecek süre ve bütün bilgisayarın watt değeri. Ayrıntılar pilin sağlığını ve şarj sayısını gösteriyor.
 - Pil azalınca uyarı geliyor: %15'ten itibaren sarı, %7'den itibaren kırmızı, yalnız bilgisayar pildeyken. Uyarılar'dan kapatabilirsin.

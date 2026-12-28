@@ -2,6 +2,12 @@
 
 The settings show this list at the bottom of the page About. The Turkish text is in `CHANGES.tr.md`: both have the same versions and points.
 
+## 0.16.1 (2026-12-28)
+- On a laptop with two graphics cards "Automatic" shows the card that works, plugged in or not: usually the one inside the processor, the separate card while a game or another program uses it. Before, the plug decided. The separate card is not read while it has nothing to do.
+- The last hour and the highest temperature of a game stay when the panel changes back.
+- On a PC with both kinds of graphics the card says "built-in" or "separate". The tool tip has the full name.
+- "On battery" in Hardware is there only when you chose a card yourself.
+
 ## 0.16.0 (2026-12-28)
 - Laptops have a card for the battery: percent, the time that is left or until it is full, and the watts of the whole PC. Details shows its health and charge cycles.
 - A warning when the battery is low: yellow from 15%, red from 7%, only while the PC runs from it. You can turn it off in Warnings.

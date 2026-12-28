@@ -40,7 +40,9 @@ internal static class DiagnosticsText
         [
             .. c.WindowsCards.Select(g => new Finding("Seen by Windows", g.Name, g.Kind switch { GpuKind.Integrated => "inside the processor", GpuKind.Separate => "separate", _ => "unknown kind" })),
             .. c.GraphicsCards.Select(n => new Finding("Card", n, PcFacts.Driver(n) is { } d ? "driver " + d.Version : "")),
-            new("Shown", c.FoundCard ?? "none", s.GraphicsCard.Length > 0 ? "chosen by hand" : "automatic"), new("Temperature", Number(now.GpuTemperature, " C"), c.SourceOf("gpu temperature")),
+            new("Shown", c.FoundCard ?? "none", s.GraphicsCard.Length > 0 ? "chosen by hand" : c.AtWork.Follows ? "automatic, the one that works" : "automatic"),
+            .. c.AtWork.Follows ? new Finding[] { new("Separate card", Number(c.AtWork.Load, " % load", "0.0"), "counted by Windows") } : [],
+            new("Temperature", Number(now.GpuTemperature, " C"), c.SourceOf("gpu temperature")),
             new("Load", Number(now.GpuLoad, " %"), c.SourceOf("gpu load")), new("Clock", Number(now.GpuClock, " MHz"), c.SourceOf("gpu clock")), new("Power", Number(now.GpuPower, " W", "0.0"), c.SourceOf("gpu power")),
         ];
         List<Finding> memory = [new("Modules", c.Facts.Memory?.Sizes ?? "unknown", c.Facts.Memory is { } m ? $"{m.Type ?? "unknown type"}, {m.Speed} MT/s" : "")];

@@ -191,7 +191,7 @@ internal sealed class PanelView
     {
         // Hidden weather is not asked for either.
         WeatherService.State w = settings.Shows("weather") ? weather(settings.Cities[city]) : new(null, false);
-        return string.Join('|', revision, data.NewVersion, data.Battery is null,
+        return string.Join('|', revision, data.NewVersion, data.Battery is null, data.GpuOfTwo is null,
             string.Join(',', Shown(data.Adapters).Select(a => a.Id + a.Connected + a.Name + a.Route + a.Best)), string.Join(',', Shown(data.Drives).Select(d => d.Letter + d.Kind + d.HasSensor + (d.Activity is not null))), data.CpuName, data.GpuName,
             string.Join(',', data.Absent.Order()), data.GpuSecondName, data.VideoTotal is null, data.TopCpu.Count > 0, Math.Min(data.TopMemory.Count, settings.TopMemory), city, w.Report?.Fetched.UtcTicks, w.Failed, w.Report is null ? w.Tried : null, Today(settings.Cities[city]));
     }
@@ -321,6 +321,15 @@ internal sealed class PanelView
 
     /// <summary>The title of a card that opens something.</summary>
     private Grid Opens(FrameworkElement title, string section) => GiveWay(Row(5, 0, title, Go(Target(section).Run is not null)));
+
+    /// <summary>The same where something stands beside the title: the arrow has no place of its own.</summary>
+    private Grid OpensTight(FrameworkElement title, string section)
+    {
+        FrameworkElement arrow = Go(Target(section).Run is not null);
+        Grid row = Row(5, -1, title, arrow);
+        arrow.Margin = new Thickness(arrow.Margin.Left, 0, -arrow.Margin.Left - arrow.Width, 0);
+        return row;
+    }
 
     /// <summary>An arrow that shows while the mouse is over the card or row around it. Its place is always kept.</summary>
     private FrameworkElement Go(bool opens)
@@ -743,7 +752,7 @@ internal sealed class PanelView
 
     private FrameworkElement Chip(string id, string name, Func<double?> load, Func<double?> temperature, History history, List<FrameworkElement> facts, FrameworkElement? extra)
     {
-        FrameworkElement title = Row(8, 1, [Icon(id, look.Icon), Opens(Title(name), id), .. id == "gpu" ? new UIElement[] { Instead() } : []]);
+        FrameworkElement title = id == "gpu" && data.GpuOfTwo is not null ? Row(8, 2, Icon(id, look.Icon), OpensTight(Title(name), id), Which()) : Row(8, 1, Icon(id, look.Icon), Opens(Title(name), id));
         FrameworkElement numbers;
         if (Absent(id + "temp")) numbers = Big(() => Format.Number(load()), "%", 36, 36);
         else
@@ -778,13 +787,21 @@ internal sealed class PanelView
         return Card(Column(title, At(numbers, top: 10), graph, lines, extra), Target(id));
     }
 
-    /// <summary>On battery another card than usual is shown: its maker, and the reason in the tool tip.</summary>
-    private TextBlock Instead()
+    private static string KindOf(GpuKind? kind) => kind switch { GpuKind.Integrated => T("built-in"), GpuKind.Separate => T("separate"), _ => "" };
+
+    /// <summary>On a PC with both kinds of graphics: which of them is shown. The tool tip has its name and the reason.</summary>
+    private TextBlock Which()
     {
-        bool Other() => data is { CardRests: true, GpuLoad: not null };
-        TextBlock maker = Small(() => Other() ? HardwareName.MakerOf(data.GpuFullName) : "", look.Dim);
-        Tell(maker, () => Other() ? string.Format(T("On battery: {0}. The separate card is not read."), data.GpuName) : null);
-        return maker;
+        TextBlock kind = Small(() => KindOf(data.GpuOfTwo), look.Dim);
+        // In a wide font this word gets shorter and not the title.
+        (kind.TextTrimming, kind.HorizontalAlignment) = (TextTrimming.CharacterEllipsis, HorizontalAlignment.Right);
+        Tell(kind, () => data.GpuOfTwo is not GpuKind shown ? null : string.Format(T((data.GpuFollows, shown) switch
+        {
+            (true, GpuKind.Integrated) => "{0}. The separate card has nothing to do and is not read.",
+            (true, _) => "{0}. It works now.",
+            _ => data.CardRests ? "On battery: {0}. The separate card is not read." : "{0}",
+        }), data.GpuFullName));
+        return kind;
     }
 
     /// <summary>When two do not fit beside each other, the word gets shorter and never the number.</summary>
@@ -1028,7 +1045,7 @@ internal sealed class PanelView
         Tell(head, () =>
         {
             var measured = TimeSpan.FromSeconds(data.EnergySeconds);
-            return string.Format(T(data.CardRests ? "On battery without the separate graphics card, which is not read. Measured today for {0} h {1} m." : OnlyGraphics ? "Now only the graphics card: the power of the processor is not known. Measured today for {0} h {1} m." : "Processor and graphics, measured for {0} h {1} m. Not the whole PC."), (int)measured.TotalHours, measured.Minutes);
+            return string.Format(T(data.CardRests ? "Without the separate graphics card, which is not read now. Measured today for {0} h {1} m." : OnlyGraphics ? "Now only the graphics card: the power of the processor is not known. Measured today for {0} h {1} m." : "Processor and graphics, measured for {0} h {1} m. Not the whole PC."), (int)measured.TotalHours, measured.Minutes);
         });
         return head;
     }
@@ -1210,7 +1227,7 @@ internal sealed class PanelView
                     }
                     continue;
                 }
-                string Label() => id switch { "d2" when data.SecondSensorDisk is string disk => string.Format(T("{0}, sensor 2"), disk), "gpu2" => T(data.GpuSecondName), _ => T(label) };
+                string Label() => id switch { "d2" when data.SecondSensorDisk is string disk => string.Format(T("{0}, sensor 2"), disk), "gpu2" => T(data.GpuSecondName), "gpumax" when data.GpuFollows => T(label) + ", " + T("separate"), _ => T(label) };
                 Line(Small(Label, look.Dim), Name(() => data.Details.GetValueOrDefault(id) ?? NoValue(id, data)));
             }
             // Only the head: no drive says how it is.

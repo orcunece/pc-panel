@@ -39,6 +39,7 @@ public sealed class Collector : IDisposable
     private bool everLive;
     private Dictionary<string, string?> details = [];
     private string shownGpu = "";
+    private bool followed;
     private TimeSpan last, programsAt = TimeSpan.MinValue;
     private (IReadOnlyList<ProgramUse> Cpu, IReadOnlyList<ProgramUse> Memory) programs = ([], []);
 
@@ -89,6 +90,8 @@ public sealed class Collector : IDisposable
     /// <summary>The graphics inside the processor of a laptop that also has a separate card; null on every other PC.</summary>
     public string? CardInside => sample is not null ? SampleInside : SystemInfo.Battery().Has && machine.Cards.Any(c => c.Kind == GpuKind.Separate) ? machine.Cards.FirstOrDefault(c => c.Kind == GpuKind.Integrated)?.Name : null;
     public string? SampleInside { get; set; }
+    /// <summary>For the diagnostics: whether the shown card follows the work, and the load of the separate one.</summary>
+    public (bool Follows, double? Load) AtWork => (machine.Follows, machine.SeparateLoad);
     public IReadOnlyList<int> AidaCards => sample is null ? SensorPicker.Gpus(aida.Values) : [];
     public string? FoundCard => sample is null ? shownCard : "Example Graphics";
     private string? shownCard;
@@ -125,7 +128,8 @@ public sealed class Collector : IDisposable
         bool detailed = seen && settings.DetailsOpen && settings.Shows("more");
         // Values that only stand in Details, unless one is on a card or the settings show what there is to choose.
         bool more = detailed || Choosing || (seen && CardValues.NeedsMore(settings));
-        machine.Refresh(now, settings.GraphicsCard, more, SystemInfo.Battery().On, settings.OnBattery);
+        (bool laptop, bool onBattery) = SystemInfo.Battery();
+        machine.Refresh(now, settings.GraphicsCard, more, laptop, onBattery, settings.OnBattery);
         MachineReader.Processor? own = machine.LatestProcessor(now);
         MachineReader.Graphics? card = machine.LatestGraphics(now);
         shownCard = card?.Name ?? shownCard;
@@ -134,7 +138,12 @@ public sealed class Collector : IDisposable
         // 0: no card, or not surely the shown one. Never show another card in its place.
         int gpuNumber = SensorPicker.SameGpu(all, machine.Cards.Count, settings.GpuNumber) ?? 0;
         string shown = card?.Name ?? (cardsKnown || gpuNumber == 0 ? shownGpu : "GPU " + gpuNumber);
-        if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); gpuHour.Clear(); gpuPeak = new(); foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); known.ExceptWith(OfCard); } shownGpu = shown; }
+        // The panel itself went from one card to the other: the last hour and the heat of a game stay to be seen.
+        bool follows = machine.Follows, kept = follows && followed;
+        // Another way to choose: a highest temperature of before could be that of the other card.
+        if (follows != followed) { gpuHour.Clear(); gpuPeak = new(); }
+        followed = follows;
+        if (shown != shownGpu) { if (shownGpu.Length > 0) { gpu.Clear(); gpuPower.Clear(); if (!kept) { gpuHour.Clear(); gpuPeak = new(); } foreach (string part in (string[])["pwcores", "pwgpu", "pwrest", "gpupw"]) seenAt.Remove(part); known.ExceptWith(OfCard); } shownGpu = shown; }
         double? Choose(string value, double? first, string? id) => Pick(value, now, ("PC", first), ("AIDA64", aida.Number(id)));
 
         double? load = system.CpuLoad(), gpuLoad = Choose("gpu load", card?.Load, SensorPicker.GpuUse(all, gpuNumber));
@@ -203,9 +212,9 @@ public sealed class Collector : IDisposable
         double? gpuHeat = Choose("gpu temperature", card?.Temperature, SensorPicker.GpuTemperature(all, gpuNumber));
         // Two sensors do not share a highest value.
         string? heatFrom = settings.CpuSensor.Length > 0 ? settings.CpuSensor : sources.SourceOf("cpu temperature") is "Service" ? ServicePicker.Cpu(measured, "")?.Id : "AIDA64";
-        string gpuHeatFrom = shown + "|" + sources.SourceOf("gpu temperature");
+        string gpuHeatFrom = follows ? "at work" : shown + "|" + sources.SourceOf("gpu temperature");
         cpuPeak.Add(heat, DateTime.Now, heatFrom ?? "");
-        gpuPeak.Add(gpuHeat, DateTime.Now, gpuHeatFrom);
+        if (!follows || card?.Kind == GpuKind.Separate) gpuPeak.Add(gpuHeat, DateTime.Now, gpuHeatFrom);
         // Also while nobody looks: that is what the last hour is for. One moment for both, so that their points stand under each other.
         DateTime moment = DateTime.UtcNow;
         cpuHour.Add(heat, load, moment, heatFrom ?? "");
@@ -241,6 +250,8 @@ public sealed class Collector : IDisposable
             EnergyToday = energy.WattHours / 1000,
             EnergySeconds = energy.Seconds,
             CardRests = machine.Resting,
+            GpuOfTwo = card is not null && GraphicsPicker.HasBoth(machine.Cards.Select(c => c.Kind)) && card.Kind != GpuKind.Unknown ? card.Kind : null,
+            GpuFollows = follows,
             Battery = charge,
             EnergyWeek = detailed ? energy.Week(DateOnly.FromDateTime(DateTime.Now)) : [],
             ChipPowerHistory = chipPower,

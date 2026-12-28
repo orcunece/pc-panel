@@ -58,7 +58,7 @@ internal static class Demo
             Absent = new HashSet<string>(Usual(s).Absent) { "cpufan", "gpusoc", "gpu2", "vpnip", "d2", "board" },
             Details = new Dictionary<string, string?>(s.Details) { ["bathealth"] = Format.Percent(94) + ", " + 56.4.ToString("0.0") + " / " + 60.0.ToString("0.0") + " Wh", ["batcycles"] = "38" },
         };
-        Snapshot Away(Snapshot s, BatteryInfo b) => WithBattery(s, b) with { CardRests = true, GpuName = "UHD Graphics", GpuFullName = "Intel(R) UHD Graphics", GpuLoad = 3, GpuTemperature = null, GpuClock = 700, Absent = new HashSet<string>(WithBattery(s, b).Absent) { "gputemp", "gpumax", "vram" } };
+        Snapshot Away(Snapshot s, BatteryInfo b) => WithBattery(s, b) with { CardRests = true, GpuOfTwo = GpuKind.Integrated, GpuFollows = true, GpuName = "UHD Graphics", GpuFullName = "Intel(R) UHD Graphics", GpuLoad = 3, GpuTemperature = null, GpuClock = 700, Absent = new HashSet<string>(WithBattery(s, b).Absent) { "gputemp", "gpumax", "vram" } };
         foreach (string language in (string[])["en", "tr"])
         {
             string end = language == "tr" ? "-turkish" : "";
@@ -73,6 +73,12 @@ internal static class Demo
         Draw("battery-new-time-dusk", s => s.Theme = "Dusk", s => Away(s, Charge(BatteryState.Draining, 98, null, 9.6)));
         Draw("battery-small", s => s.Sizes["battery"] = CardSize.Small, s => Away(s, Charge(BatteryState.Draining, 62, 220, 14.2)));
         Draw("battery-large-letters", _ => { }, s => Away(s, Charge(BatteryState.Draining, 100, 1085, 112)), fontSize: 20);
+        Snapshot Game(Snapshot s) => WithBattery(s, Charge(BatteryState.Full, 100, null, null)) with { GpuOfTwo = GpuKind.Separate, GpuFollows = true, GpuLoad = 93, GpuTemperature = 71, GpuClock = 2410 };
+        Draw("battery-game", _ => { }, Game);
+        Draw("battery-game-english", s => s.Language = "en", Game);
+        Draw("battery-game-english-verdana", s => (s.Language, s.Font) = ("en", "Verdana"), Game);
+        Draw("battery-drains-verdana", s => (s.Language, s.Font) = ("en", "Verdana"), s => Away(s, Charge(BatteryState.Draining, 62, 220, 14.2)));
+        Draw("battery-game-details", s => s.DetailsOpen = true, Game);
         // A card of NVIDIA that rests gives 0 for its clocks and its voltage.
         Snapshot Resting(Snapshot s) => s with { GpuLoad = 0, GpuClock = null, GpuIdle = new HashSet<string> { "gpuclock", "gpuvolt", "gpumclk" }, Details = new Dictionary<string, string?>(s.Details) { ["gpuvolt"] = null, ["gpumclk"] = null } };
         Draw("graphics-idle", _ => { }, Resting);
@@ -196,6 +202,7 @@ internal static class Demo
         Page("general-displays-turkish", "General", "tr", height: 1150, more: p => (p.SampleScreens, p.DisplayId) = (two, "left"));
         Page("general-display-off-turkish", "General", "tr", s => s.Display = "gone", height: 1150, more: p => (p.SampleScreens, p.DisplayId) = ([two[0]], "left"));
         Page("hardware-battery", "Hardware", "en", more: p => p.Collector.SampleInside = "Example Graphics inside");
+        Page("hardware-battery-chosen", "Hardware", "en", s => s.GraphicsCard = "Example Graphics", more: p => p.Collector.SampleInside = "Example Graphics inside");
         Page("hardware-battery-turkish", "Hardware", "tr", more: p => p.Collector.SampleInside = "Example Graphics inside");
         void Own(Settings s) => (s.Opens["gpu"], s.Opens["net"], s.Opens["mem"]) = (@"file:C:\Program Files\Example Tuner\Example Tuner.exe", "web:http://192.168.0.1/", ClickTargets.Nothing);
         Page("sections-clicks", "Sections", "en", Own, height: 1500, open: ["gpu", "mem", "net"]);
